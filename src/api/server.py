@@ -626,11 +626,10 @@ def serve_allowed_file(
             detail="Fichier introuvable."
         )
 
-    media_type = (
-        "text/javascript"
-        if target.suffix == ".js"
-        else "text/html"
-    )
+    media_type = {
+        ".js": "text/javascript",
+        ".html": "text/html",
+    }.get(target.suffix, "text/plain")
 
     return FileResponse(
         target,
@@ -669,6 +668,8 @@ THREE_FILES = frozenset({
     "build/three.module.js",
     "build/three.core.js",
     "examples/jsm/controls/OrbitControls.js",
+    # Notice MIT : OrbitControls.js n'en porte pas d'entete.
+    "LICENSE",
 })
 
 

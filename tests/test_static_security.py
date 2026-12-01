@@ -34,6 +34,7 @@ def client():
     "/vendor/three/build/three.module.js",
     "/vendor/three/build/three.core.js",
     "/vendor/three/examples/jsm/controls/OrbitControls.js",
+    "/vendor/three/LICENSE",
 ])
 def test_allowed_static_files(client, url):
 
@@ -88,6 +89,17 @@ def test_html_content_type(client):
     assert response.headers["content-type"].startswith(
         "text/html"
     )
+
+
+def test_three_licence_notice_is_served(client):
+
+    response = client.get("/vendor/three/LICENSE")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(
+        "text/plain"
+    )
+    assert "MIT License" in response.content.decode("utf-8")
 
 
 def test_javascript_with_version_parameter(client):
