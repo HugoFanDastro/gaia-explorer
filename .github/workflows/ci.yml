@@ -10,7 +10,9 @@
 #   tests are offline and use synthetic data.
 # - Least privilege: read-only access to the repository contents.
 # - Every action is pinned to a commit SHA (the tag it corresponds to is kept
-#   in the trailing comment). The SHAs were resolved from the GitHub API for
+#   in the trailing comment).
+# - External tools are installed outside the workspace, so a scan of the
+#   working tree only ever sees repository files. The SHAs were resolved from the GitHub API for
 #   the v7 tags of actions/checkout, actions/setup-python and actions/setup-node;
 #   a moved tag therefore cannot change what runs.
 
@@ -89,6 +91,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The scanner is extracted outside the workspace on purpose: its own
+      # README contains example credentials, and a copy living inside the
+      # scanned directory makes the working-tree scan report them (observed on
+      # the first CI run). RUNNER_TEMP is not part of the checkout.
       - name: Install gitleaks and verify its checksum
         shell: pwsh
         run: |
@@ -96,17 +102,20 @@ jobs:
           $version = "8.30.1"
           $expected = "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e"
           $url = "https://github.com/gitleaks/gitleaks/releases/download/v$version/gitleaks_${version}_windows_x64.zip"
-          Invoke-WebRequest -Uri $url -OutFile gitleaks.zip
-          $actual = (Get-FileHash gitleaks.zip -Algorithm SHA256).Hash.ToLower()
+          $archive = Join-Path $env:RUNNER_TEMP "gitleaks.zip"
+          $tools = Join-Path $env:RUNNER_TEMP "gitleaks-bin"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
           if ($actual -ne $expected) {
             throw "gitleaks checksum mismatch: $actual"
           }
-          Expand-Archive gitleaks.zip -DestinationPath gitleaks -Force
+          Expand-Archive $archive -DestinationPath $tools -Force
+          Add-Content -Path $env:GITHUB_PATH -Value $tools
 
       - name: Scan the full history
         shell: pwsh
-        run: .\gitleaks\gitleaks.exe git --no-banner --redact --config .gitleaks.toml .
+        run: gitleaks git --no-banner --redact --config .gitleaks.toml .
 
       - name: Scan the working tree
         shell: pwsh
-        run: .\gitleaks\gitleaks.exe dir --no-banner --redact --config .gitleaks.toml .
+        run: gitleaks dir --no-banner --redact --config .gitleaks.toml .

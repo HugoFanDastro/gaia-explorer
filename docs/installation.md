@@ -190,7 +190,8 @@ gitleaks git --staged --redact --config .gitleaks.toml .
 ```
 
 Gitleaks is not a Python dependency; install it from its official releases. The
-CI downloads a pinned version and verifies its SHA-256.
+CI downloads a pinned version, verifies its SHA-256, and extracts it outside
+the workspace so that the working-tree scan only sees repository files.
 
 ## Continuous integration
 
