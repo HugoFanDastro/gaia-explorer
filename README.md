@@ -185,7 +185,7 @@ python -m pytest -q          # Python
 Push-Location web; npm test; Pop-Location   # JavaScript
 ```
 
-At the current commit: **438 Python tests** and **256 JavaScript tests**, all
+At the current commit: **440 Python tests** and **256 JavaScript tests**, all
 passing. The suites are offline — network access and filesystem writes are
 mocked, and the offline test fails the run if either is attempted.
 
@@ -239,7 +239,14 @@ These are properties of the current implementation, not future work items:
   `Path.is_junction`); no cross-platform fallback exists yet.
 - **Single-machine, single-user server.** All data is held in RAM; the design
   targets a 100 pc catalogue, not the full release.
-- **The interface has not been validated visually or for accessibility.**
+- **Interface validation is partial.** It was inspected on 1 December 2026
+  against a synthetic 4,200-source catalogue: search by identifier, source
+  panel, HR diagram, time control, encounter rankings and the error paths were
+  exercised in a real browser. No accessibility audit has been performed, and
+  three HUD panels collide at 1440×900: the "Diagramme HR" button covers the
+  status lines, an open HR panel covers the time control, and the navigation
+  panel covers the bottom of the rankings list. Closing the HR panel restores
+  the time control.
 
 ## Roadmap
 
@@ -254,7 +261,8 @@ These are properties of the current implementation, not future work items:
 7. Scientific and technical corrections (uncertainty propagation, quality
    indicators, portability).
 8. Adaptation to Gaia DR4.
-9. Visual design pass.
+9. Visual design pass, including the panel collisions found on
+   1 December 2026.
 10. Final validation and publication.
 
 **Gaia DR4** is announced by ESA for **2 December 2026, 12:00 CET**. It is not
@@ -301,6 +309,11 @@ full-history and working-tree secret scan. It is executed on GitHub — see the
 secret scanning and push protection require GitHub Secret Protection for a
 private repository, so the gitleaks job is the control in place.
 
+Dependency updates are proposed monthly by Dependabot
+(`.github/dependabot.yml`) for `pip`, `npm` and GitHub Actions, grouped and
+with major versions excluded: an exact pin is only moved by hand, after the
+suites and the catalogue audit.
+
 ## Licence
 
 The original GAIA Explorer code is released under the **MIT licence**
@@ -311,7 +324,7 @@ Four distinct regimes apply and must not be confused:
 | Element | Terms |
 |---|---|
 | Original code (`src/`, `web/`, `tests/`, `tools/`, `config/`, documentation) | **MIT** |
-| Third-party dependencies | Their own licences, all permissive: BSD-3-Clause (numpy, pandas, astropy, astroquery, scipy, uvicorn, httpx, pyvo), MIT (plotly, pytest, fastapi, and three.js in the browser), Apache-2.0 (pyarrow, requests), MPL-2.0 (certifi). None of them is redistributed by this repository: `pip` and `npm` install them |
+| Third-party dependencies | Their own licences, all permissive: BSD-3-Clause (numpy, pandas, astropy, astroquery, scipy, uvicorn, httpx2, pyvo), MIT (plotly, pytest, fastapi), Apache-2.0 (pyarrow, requests), MPL-2.0 (certifi). `pip` and `npm` install them and nothing is vendored. three.js is the exception that matters: the local server sends its files to the browser, so its MIT notice is reproduced in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and served at `/vendor/three/LICENSE` |
 | Gaia data | **CC BY-NC 3.0 IGO** (ESA) — not covered by the MIT licence and not distributed here |
 | SIMBAD | Free service under **ODbL** (CDS Strasbourg) — queried at run time, not redistributed |
 

@@ -156,7 +156,7 @@ npm test
 Pop-Location
 ```
 
-Reference results at the current commit: **438 Python tests** and **256
+Reference results at the current commit: **440 Python tests** and **256
 JavaScript tests**, all passing. The suites are offline: network calls and
 filesystem writes are mocked, and `tests/test_offline.py` fails the run if the
 offline path attempts either.
@@ -206,7 +206,10 @@ to in a trailing comment, so a moved tag cannot change what the runner
 executes.
 
 It was executed on GitHub on 1 December 2026 and all three jobs passed (run
-46696081447, commit `3293df2`). GitHub's own secret scanning and push
+46696081447, commit `3293df2`). Dependency updates are proposed monthly by
+Dependabot (`.github/dependabot.yml`), grouped by ecosystem and limited to
+patch and minor versions; major versions are upgraded by hand. GitHub's own
+secret scanning and push
 protection are not available for private repositories without GitHub Secret
 Protection, so the gitleaks job is the control in place.
 

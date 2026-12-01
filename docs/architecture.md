@@ -131,8 +131,8 @@ reload instead of mixing buffers from two catalogues.
   camera, microphone and geolocation, and `Cache-Control: no-store` on API
   routes.
 - Static files are served through an explicit allowlist (`EXPLORER_FILES`,
-  `THREE_FILES`) with a resolved-path containment check; there is no generic
-  directory server.
+  `THREE_FILES`, which also exposes the three.js licence text) with a
+  resolved-path containment check; there is no generic directory server.
 - SIMBAD queries are the only outbound network calls made by the server, and
   they are bounded in time and concurrency.
 

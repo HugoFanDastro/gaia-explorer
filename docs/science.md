@@ -11,7 +11,9 @@ things that are easy to confuse:
 
 Status of this document: derived from the code at the current commit and from
 the unit tests. No independent astrometric cross-validation against an external
-catalogue has been performed.
+catalogue has been performed. Every formula below was re-read against the
+implementation on 1 December 2026 and the published constants were recomputed
+numerically; that is an internal review, not an independent expert assessment.
 
 ---
 
@@ -389,7 +391,7 @@ about seven digits from the interface would overstate the available precision.
 
 ## 10. What is validated, and what is not
 
-**Verified by automated tests (417 Python tests at this commit):** the
+**Verified by automated tests (440 Python tests at this commit):** the
 coordinate and velocity formulas on synthetic inputs, the analytic closest
 approach, the propagation limits and rejections, the region validator, the
 subdivision and recovery logic, the duplicate detection, the API contracts and

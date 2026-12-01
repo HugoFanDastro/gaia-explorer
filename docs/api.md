@@ -189,7 +189,7 @@ Same envelope as `/api/encounters`, with `unit: "km/s"` and results of the form
 |---|---|
 | `GET /explorer/` | The web client entry point (`index.html`) |
 | `GET /explorer/{filename}` | Allowlisted client asset (`*.js`, `index.html`) |
-| `GET /vendor/three/{filename}` | Allowlisted three.js files only |
+| `GET /vendor/three/{filename}` | Allowlisted three.js files and its MIT licence text (`LICENSE`) |
 
 Any other filename returns **404**, including files that exist on disk. There
 is no directory listing and no generic static mount.
