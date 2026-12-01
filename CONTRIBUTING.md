@@ -86,7 +86,10 @@ compatibility you have not tested.
   accepted.
 - Never commit generated reports, environment directories, catalogues,
   caches, logs or secrets.
-- Do not rewrite published history.
+- Do not rewrite published history, and never force-push.
+- The project is synchronised with the private repository
+  <https://github.com/HugoFanDastro/gaia-explorer>. Push only validated commits to `main` and
+  check the CI run of the pushed commit.
 
 ## Confidentiality
 

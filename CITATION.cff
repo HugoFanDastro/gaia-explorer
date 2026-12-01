@@ -11,6 +11,7 @@ message: "If you use this software, please cite it using the metadata below."
 title: "GAIA Explorer"
 type: software
 license: MIT
+repository-code: "https://github.com/HugoFanDastro/gaia-explorer"
 abstract: >-
   Interactive three-dimensional explorer of the Gaia DR3 stellar neighbourhood,
   with scientific tooling for distances, space velocities, temporal

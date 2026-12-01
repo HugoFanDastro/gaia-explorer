@@ -1,5 +1,7 @@
 # GAIA Explorer
 
+[![CI](https://github.com/HugoFanDastro/gaia-explorer/actions/workflows/ci.yml/badge.svg)](https://github.com/HugoFanDastro/gaia-explorer/actions/workflows/ci.yml)
+
 An interactive, three-dimensional explorer of the stellar neighbourhood built
 from the ESA **Gaia DR3** catalogue, with scientific tooling for kinematics,
 distances and stellar encounters.
@@ -246,9 +248,9 @@ These are properties of the current implementation, not future work items:
 3. Verified offline backup — done.
 4. Repository perimeter and first versioned baseline — done.
 5. Public documentation (this file and `docs/`) — done.
-6. Governance and automation: contribution guide, citation metadata, secret
-   scanning and a Windows CI workflow — written. The licence decision and the
-   first real CI run on GitHub remain open.
+6. Governance and automation: contribution guide, citation metadata, MIT
+   licence, secret scanning and a Windows CI workflow — done. The first CI run
+   on GitHub passed on 1 December 2026.
 7. Scientific and technical corrections (uncertainty propagation, quality
    indicators, portability).
 8. Adaptation to Gaia DR4.
@@ -293,9 +295,11 @@ metadata; it deliberately declares no version, DOI or release date, because
 nothing has been published yet.
 
 Secret scanning is configured in `.gitleaks.toml`, and
-`.github/workflows/ci.yml` prepares a Windows CI covering both suites and a
-full-history secret scan. **That workflow has not been executed on GitHub** —
-no remote exists yet — so CI is prepared, not proven.
+`.github/workflows/ci.yml` runs a Windows CI covering both suites plus a
+full-history and working-tree secret scan. It is executed on GitHub — see the
+[CI runs](https://github.com/HugoFanDastro/gaia-explorer/actions/workflows/ci.yml) — and passes on `main`. GitHub's own
+secret scanning and push protection require GitHub Secret Protection for a
+private repository, so the gitleaks job is the control in place.
 
 ## Licence
 

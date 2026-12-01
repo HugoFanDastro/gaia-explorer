@@ -205,8 +205,10 @@ static-asset tests request `/vendor/three/*`, which the server serves from
 to in a trailing comment, so a moved tag cannot change what the runner
 executes.
 
-**This workflow has not been executed on GitHub**: no remote exists yet. It is
-written and reviewed, not proven.
+It was executed on GitHub on 1 December 2026 and all three jobs passed (run
+46696081447, commit `3293df2`). GitHub's own secret scanning and push
+protection are not available for private repositories without GitHub Secret
+Protection, so the gitleaks job is the control in place.
 
 Two modules use Windows-only APIs:
 
