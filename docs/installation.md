@@ -214,9 +214,9 @@ It was executed on GitHub on 1 December 2026 and all three jobs passed (run
 46696081447, commit `3293df2`). Dependency updates are proposed monthly by
 Dependabot (`.github/dependabot.yml`), grouped by ecosystem and limited to
 patch and minor versions; major versions are upgraded by hand. GitHub's own
-secret scanning and push
-protection are not available for private repositories without GitHub Secret
-Protection, so the gitleaks job is the control in place.
+secret scanning, push protection and Dependabot alerts are enabled since
+the repository became public on 1 December 2026; the gitleaks job stays the
+control that runs on every push.
 
 Two modules use Windows-only APIs:
 

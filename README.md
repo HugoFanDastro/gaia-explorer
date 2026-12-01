@@ -338,7 +338,13 @@ Secret scanning is configured in `.gitleaks.toml`, and
 full-history and working-tree secret scan. It is executed on GitHub — see the
 [CI runs](https://github.com/HugoFanDastro/gaia-explorer/actions/workflows/ci.yml) — and passes on `main`. GitHub's own
 secret scanning and push protection require GitHub Secret Protection for a
-private repository, so the gitleaks job is the control in place.
+repository became public on 1 December 2026, so GitHub's own secret
+scanning, push protection and Dependabot alerts are enabled as well; the
+gitleaks job stays the control that runs on every push.
+
+Because the repository is public, every push is a publication: a commit that
+exposes a secret, a personal path or private data cannot be withdrawn by
+rewriting history. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Dependency updates are proposed monthly by Dependabot
 (`.github/dependabot.yml`) for `pip`, `npm` and GitHub Actions, grouped and

@@ -87,9 +87,12 @@ compatibility you have not tested.
 - Never commit generated reports, environment directories, catalogues,
   caches, logs or secrets.
 - Do not rewrite published history, and never force-push.
-- The project is synchronised with the private repository
+- The project is synchronised with the public repository
   <https://github.com/HugoFanDastro/gaia-explorer>. Push only validated commits to `main` and
-  check the CI run of the pushed commit.
+  check the CI run of the pushed commit. The repository is public since
+  1 December 2026: every push is a public, effectively irreversible
+  publication, and a commit that exposes a secret or private data cannot
+  be withdrawn by rewriting history.
 
 ## Confidentiality
 
