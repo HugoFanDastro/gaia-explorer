@@ -1,0 +1,99 @@
+
+import pytest
+
+from fastapi.testclient import TestClient
+
+from src.api.server import app
+
+
+@pytest.fixture
+def client():
+    return TestClient(app)
+
+
+@pytest.mark.parametrize("url", [
+    "/explorer/",
+    "/explorer/index.html",
+    "/explorer/explorer.js",
+    "/explorer/selection.js",
+    "/explorer/search.js",
+    "/explorer/navigation.js",
+    "/explorer/orbital_navigation.js",
+    "/explorer/stellar_material.js",
+    "/explorer/photometric_controls.js",
+    "/explorer/scientific_filters.js",
+    "/explorer/hr_diagram.js",
+    "/explorer/hr_science.js",
+    "/explorer/distance_tool.js",
+    "/explorer/distance_science.js",
+    "/explorer/kinematic_data.js",
+    "/explorer/time_controller.js",
+    "/explorer/time_science.js",
+    "/explorer/trajectories.js",
+    "/explorer/rankings.js",
+    "/vendor/three/build/three.module.js",
+    "/vendor/three/build/three.core.js",
+    "/vendor/three/examples/jsm/controls/OrbitControls.js",
+])
+def test_allowed_static_files(client, url):
+
+    response = client.get(url)
+
+    assert response.status_code == 200
+    assert len(response.content) > 0
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("url", [
+    "/explorer/package.json",
+    "/explorer/package-lock.json",
+    "/explorer/tests/hr_science.test.mjs",
+    "/explorer/node_modules/three/package.json",
+    "/vendor/three/package.json",
+    "/explorer/server.py",
+    "/explorer/.env",
+    "/explorer/.git/config",
+    "/explorer/.venv/pyvenv.cfg",
+    "/explorer/unknown.js",
+    "/explorer/%2e%2e/server.py",
+    "/explorer/%2e%2e/config/settings.py",
+    "/explorer/%2e%2e%2fserver.py",
+    "/explorer/%2e%2e%5cserver.py",
+    "/vendor/three/%2e%2e/package.json",
+    "/vendor/three/build/unknown.js",
+])
+def test_forbidden_static_files(client, url):
+
+    response = client.get(url)
+
+    assert response.status_code == 404
+
+
+def test_javascript_content_type(client):
+
+    response = client.get("/explorer/explorer.js")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(
+        "text/javascript"
+    )
+
+
+def test_html_content_type(client):
+
+    response = client.get("/explorer/")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(
+        "text/html"
+    )
+
+
+def test_javascript_with_version_parameter(client):
+
+    response = client.get(
+        "/explorer/stellar_material.js?v=2"
+    )
+
+    assert response.status_code == 200

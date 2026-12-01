@@ -1,0 +1,709 @@
+import {
+    fetchCatalogue,
+    validateApiResponse,
+    formatApiError
+} from "./binary_protocol.js";
+import * as THREE from "three";
+
+const SELECTION_TIMEOUT_MS = 5000;
+
+export function setupSelection(
+
+    scene,
+
+    camera,
+
+    renderer,
+
+    controls,
+
+    stars,
+
+    navigation,
+
+    hrDiagram = null,
+
+        distanceTool = null,
+    timeController = null,
+    trajectories = null
+
+) {
+
+    const panel = document.getElementById("source-panel");
+    const details = document.getElementById("source-details");
+
+    const closeButton = document.getElementById("close-source");
+    const centerButton = document.getElementById("center-source");
+
+    const canvas = renderer.domElement;
+
+    const positions = stars.geometry.attributes.position;
+
+    const projected = new THREE.Vector3();
+
+    const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 16, 16),
+        new THREE.MeshBasicMaterial({
+            color: 0xffdd55,
+            wireframe: true,
+            depthTest: false
+        })
+    );
+
+    marker.visible = false;
+    marker.renderOrder = 100;
+
+    scene.add(marker);
+
+    let selectedPosition = null;
+
+    let selectedIndex = null;
+
+let selectedData = null;
+
+let lastDetailsRevision = -1;
+
+let lastDetailsUpdate = 0;
+    let pointerStart = null;
+    let requestVersion = 0;
+    let activeController = null;
+
+
+    function format(value, digits = 2, unit = "") {
+
+        if (value === null || value === undefined) {
+            return "Non disponible";
+        }
+
+        return Number(value).toLocaleString("fr-FR", {
+            maximumFractionDigits: digits
+        }) + (unit ? " " + unit : "");
+
+    }
+
+
+    function addRow(label, value) {
+
+        const row = document.createElement("div");
+        row.className = "source-row";
+
+        const labelElement = document.createElement("span");
+        labelElement.className = "source-label";
+        labelElement.textContent = label;
+
+        const valueElement = document.createElement("span");
+        valueElement.className = "source-value";
+        valueElement.textContent = value;
+
+        row.append(labelElement, valueElement);
+        details.appendChild(row);
+
+    }
+
+
+    function showDetails(data) {
+
+        details.replaceChildren();
+
+        const scientificVisibility =
+    stars.geometry.attributes.scientificVisible;
+
+if (
+    scientificVisibility &&
+    scientificVisibility.getX(data.index) < 0.5
+) {
+
+    addRow(
+        "Visibilite",
+        "Masquee par les filtres scientifiques"
+    );
+
+}
+
+        addRow("Identifiant Gaia", data.source_id);
+
+if (timeController && selectedPosition) {
+
+    const status =
+        timeController.getMotionStatus(data.index);
+
+    const motionLabels = {
+
+        0: "Indisponible",
+
+        1: timeController.includesPartial()
+            ? "Partielle - RV supposee nulle"
+            : "Partielle - position maintenue fixe",
+
+        2: "Complete"
+
+    };
+
+    addRow(
+        "Cinematique",
+        motionLabels[status]
+    );
+
+    addRow(
+        "Epoque relative",
+        format(
+            timeController.getEpoch(),
+            0,
+            "ans"
+        )
+    );
+
+    addRow(
+        "Distance simulee au Soleil",
+        format(
+            selectedPosition.length(),
+            4,
+            "pc"
+        )
+    );
+
+}
+
+        addRow(
+            "Distance",
+            format(data.distance_pc, 3, "pc")
+        );
+
+        addRow(
+            "Distance",
+            format(data.distance_ly, 3, "a.l.")
+        );
+
+        addRow(
+            "Ascension droite",
+            format(data.ra_deg, 6, "°")
+        );
+
+        addRow(
+            "Declinaison",
+            format(data.dec_deg, 6, "°")
+        );
+
+        addRow(
+            "Parallaxe",
+            format(data.parallax_mas, 4, "mas")
+        );
+
+        addRow(
+            "Erreur parallaxe",
+            format(data.parallax_error_mas, 4, "mas")
+        );
+
+        addRow(
+            "Rapport signal/bruit",
+            format(data.parallax_snr)
+        );
+
+        addRow(
+            "Magnitude apparente G",
+            format(data.apparent_g_mag)
+        );
+
+        addRow(
+            "Magnitude absolue G",
+            format(data.absolute_g_mag)
+        );
+
+        addRow(
+            "Indice BP-RP",
+            format(data.bp_rp, 3)
+        );
+
+        addRow(
+            "Mouvement propre RA*",
+            format(data.pmra_mas_yr, 3, "mas/an")
+        );
+
+        addRow(
+            "Mouvement propre Dec",
+            format(data.pmdec_mas_yr, 3, "mas/an")
+        );
+
+        addRow(
+            "Vitesse radiale",
+            format(data.radial_velocity_km_s, 2, "km/s")
+        );
+
+    }
+
+
+    function findNearestSource(clientX, clientY) {
+
+        const rect = canvas.getBoundingClientRect();
+
+        const clickX = clientX - rect.left;
+        const clickY = clientY - rect.top;
+
+        const tolerance = 8;
+
+        let bestIndex = -1;
+        let bestDistance = tolerance * tolerance;
+        let bestDepth = Infinity;
+
+        camera.updateMatrixWorld();
+        stars.updateMatrixWorld();
+
+        const uniforms = stars.material.uniforms;
+
+const magnitudes =
+    stars.geometry.attributes.absoluteMagnitude;
+
+const validMagnitudes =
+    stars.geometry.attributes.magnitudeValid;
+
+const photometric =
+    uniforms?.uPhotometric?.value ?? false;
+
+const magnitudeLimit =
+    uniforms?.uMagnitudeLimit?.value ?? Infinity;
+
+const worldPosition = new THREE.Vector3();
+
+        const scientificVisibility =
+    stars.geometry.attributes.scientificVisible;
+
+        for (let i = 0; i < positions.count; i++) {
+
+            if (
+    scientificVisibility &&
+    scientificVisibility.getX(i) < 0.5
+) {
+
+    continue;
+
+}
+
+            if (timeController) {
+
+    timeController.getPosition(i, projected);
+
+} else {
+
+    projected.fromBufferAttribute(positions, i);
+
+}
+
+            projected.applyMatrix4(stars.matrixWorld);
+
+            if (
+    photometric &&
+    magnitudes &&
+    validMagnitudes &&
+    validMagnitudes.getX(i) > 0.5
+) {
+
+    worldPosition.copy(projected);
+
+    const distance = Math.max(
+        worldPosition.distanceTo(camera.position),
+        0.001
+    );
+
+    const apparentMagnitude =
+        magnitudes.getX(i) +
+        5 * Math.log10(distance / 10);
+
+    if (apparentMagnitude > magnitudeLimit) {
+
+        continue;
+
+    }
+
+}
+
+            projected.project(camera);
+
+            if (
+                projected.z < -1 ||
+                projected.z > 1 ||
+                projected.x < -1 ||
+                projected.x > 1 ||
+                projected.y < -1 ||
+                projected.y > 1
+            ) {
+                continue;
+            }
+
+            const screenX =
+                (projected.x + 1) * rect.width / 2;
+
+            const screenY =
+                (1 - projected.y) * rect.height / 2;
+
+            const dx = screenX - clickX;
+            const dy = screenY - clickY;
+
+            const distance = dx * dx + dy * dy;
+
+            if (
+                distance < bestDistance ||
+                (
+                    bestIndex >= 0 &&
+                    distance === bestDistance &&
+                    projected.z < bestDepth
+                )
+            ) {
+
+                bestIndex = i;
+                bestDistance = distance;
+                bestDepth = projected.z;
+
+            }
+
+        }
+
+        return bestIndex;
+
+    }
+
+
+    async function selectSource(index) {
+
+        const version = ++requestVersion;
+
+        if (activeController) {
+            activeController.abort();
+        }
+
+        activeController = new AbortController();
+
+        panel.hidden = false;
+        centerButton.disabled = true;
+
+        details.textContent = "Chargement...";
+
+        marker.visible = false;
+selectedPosition = null;
+selectedIndex = null;
+selectedData = null;
+
+hrDiagram?.setSelectedSource(null);
+distanceTool?.setSelectedSource(null);
+trajectories?.setSelectedSource(null);
+
+        try {
+
+            const response = await fetchCatalogue(
+                `/api/source/${index}`,
+                {
+                    signal: AbortSignal.any([
+    activeController.signal,
+    AbortSignal.timeout(SELECTION_TIMEOUT_MS)
+])
+                }
+            );
+
+            validateApiResponse(
+    response,
+    "Source introuvable."
+);
+
+            const data = await response.json();
+
+            if (version !== requestVersion) {
+                return;
+            }
+
+            if (data.index !== index) {
+                throw new Error("Index incoherent");
+            }
+
+            selectedIndex = index;
+selectedData = data;
+
+selectedPosition = new THREE.Vector3();
+
+if (timeController) {
+
+    timeController.getPosition(
+        index,
+        selectedPosition
+    );
+
+} else {
+
+    selectedPosition.fromBufferAttribute(
+        positions,
+        index
+    );
+
+}
+
+selectedPosition.applyMatrix4(
+    stars.matrixWorld
+);
+
+            marker.position.copy(selectedPosition);
+
+            const scientificVisibility =
+    stars.geometry.attributes.scientificVisible;
+
+marker.visible =
+    !scientificVisibility ||
+    scientificVisibility.getX(index) > 0.5;
+
+            showDetails(data);
+
+            hrDiagram?.setSelectedSource(index);
+
+            distanceTool?.setSelectedSource(data);
+
+            trajectories?.setSelectedSource(index);
+
+            centerButton.disabled = false;
+
+return true;
+
+        } catch (error) {
+
+            if (
+                error.name === "AbortError" ||
+                version !== requestVersion
+            ) {
+                return;
+            }
+
+            if (error.name === "TimeoutError") {
+
+    details.textContent =
+        "Delai de chargement de la source depasse.";
+
+} else {
+
+    details.textContent =
+        "ERREUR : " + formatApiError(error);
+
+}
+
+        }
+
+    }
+
+
+    function closeSelection() {
+
+    requestVersion++;
+
+    if (activeController) {
+
+        activeController.abort();
+
+    }
+
+    panel.hidden = true;
+
+    marker.visible = false;
+
+    selectedPosition = null;
+
+    selectedIndex = null;
+
+    selectedData = null;
+
+    centerButton.disabled = true;
+
+    hrDiagram?.setSelectedSource(null);
+
+    distanceTool?.setSelectedSource(null);
+
+    trajectories?.setSelectedSource(null);
+
+}
+
+    canvas.addEventListener("pointerdown", event => {
+
+        if (
+    navigation.isFlightMode() ||
+    navigation.isLooking() ||
+    event.altKey
+) {
+
+    pointerStart = null;
+
+    return;
+
+}
+
+        if (!event.isPrimary || event.button !== 0) {
+            pointerStart = null;
+            return;
+        }
+
+        pointerStart = {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY
+        };
+
+    });
+
+
+    canvas.addEventListener("pointercancel", () => {
+        pointerStart = null;
+    });
+
+
+    canvas.addEventListener("pointerup", event => {
+
+        if (
+    navigation.isFlightMode() ||
+    navigation.isLooking() ||
+    event.altKey
+) {
+
+    pointerStart = null;
+
+    return;
+
+}
+
+        if (
+            !pointerStart ||
+            pointerStart.id !== event.pointerId
+        ) {
+            return;
+        }
+
+        const movement = Math.hypot(
+            event.clientX - pointerStart.x,
+            event.clientY - pointerStart.y
+        );
+
+        pointerStart = null;
+
+        if (movement > 5) {
+            return;
+        }
+
+        const start = performance.now();
+
+        const index = findNearestSource(
+            event.clientX,
+            event.clientY
+        );
+
+        console.log(
+            "Recherche source :",
+            (performance.now() - start).toFixed(2),
+            "ms"
+        );
+
+        if (index >= 0) {
+            selectSource(index);
+        }
+
+    });
+
+
+    closeButton.addEventListener(
+        "click",
+        closeSelection
+    );
+
+
+    centerButton.addEventListener("click", () => {
+
+        if (!selectedPosition) {
+            return;
+        }
+
+        navigation.setMode("orbit");
+
+        const offset = camera.position.clone()
+            .sub(controls.target);
+
+        controls.target.copy(selectedPosition);
+
+        camera.position.copy(selectedPosition)
+            .add(offset);
+
+        controls.update();
+
+    });
+
+
+    function update() {
+
+    if (
+        selectedIndex === null ||
+        selectedPosition === null
+    ) {
+
+        marker.visible = false;
+
+        return;
+
+    }
+
+    const scientificVisibility =
+        stars.geometry.attributes.scientificVisible;
+
+    marker.visible =
+        !scientificVisibility ||
+        scientificVisibility.getX(selectedIndex) > 0.5;
+
+    if (
+        timeController &&
+        selectedIndex !== null &&
+        selectedPosition !== null
+    ) {
+
+        timeController.getPosition(
+            selectedIndex,
+            selectedPosition
+        );
+
+        selectedPosition.applyMatrix4(
+            stars.matrixWorld
+        );
+
+        marker.position.copy(
+            selectedPosition
+        );
+
+        const revision =
+            timeController.getRevision();
+
+        const now = performance.now();
+
+        if (
+            selectedData &&
+            revision !== lastDetailsRevision &&
+            now - lastDetailsUpdate >= 100
+        ) {
+
+            showDetails(selectedData);
+
+            lastDetailsRevision = revision;
+
+            lastDetailsUpdate = now;
+
+        }
+
+    }
+
+    const distance = camera.position.distanceTo(
+        marker.position
+    );
+
+    const size = Math.max(
+        0.005,
+        distance * 0.012
+    );
+
+    marker.scale.setScalar(size);
+
+}
+
+
+return {
+    update,
+    selectSource
+};
+
+}

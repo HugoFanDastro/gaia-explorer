@@ -1,0 +1,15 @@
+{
+  "name": "gaia-explorer-web",
+  "version": "1.0.0",
+  "description": "Interactive 3D stellar catalogue explorer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check:syntax": "node check_syntax.mjs",
+    "pretest": "npm run check:syntax",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  }
+}

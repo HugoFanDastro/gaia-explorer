@@ -1,0 +1,76 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+
+# JavaScript
+node_modules/
+npm-debug.log*
+
+# Local data
+/data/
+*.parquet
+*.fits
+*.vot
+
+# Temporary files and logs
+*.tmp
+*.log
+*.log.[0-9]*
+*.bak
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# Operating systems
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Build outputs
+build/
+dist/
+*.egg-info/
+
+# ---------------------------------------------------------------------------
+# Documentation interne de pilotage - ne jamais versionner
+# ---------------------------------------------------------------------------
+docs/internal/
+docs/GAIA_Explorer_Task.xml
+
+# Etat des outils et de l'EDI
+.freebuff/
+
+# Infrastructure personnelle non assainie
+scripts/*.ps1
+
+# Outils d'audit, de benchmark et de test manuel (exclusion provisoire)
+scripts/audit_*.py
+scripts/benchmark_*.py
+scripts/check_*.py
+scripts/test_*.py
+
+# Caches de donnees astronomiques
+cache/
+*.split
+
+# Rapports d'audit internes et archives
+audits/
+*.hc
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz

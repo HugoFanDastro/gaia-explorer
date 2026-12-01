@@ -1,0 +1,1864 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>GAIA Explorer</title>
+
+<style>
+
+#time-panel {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 390px;
+    max-width: calc(100vw - 40px);
+    max-height: 65vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 14px;
+    border: 1px solid #34465f;
+    border-radius: 12px;
+    background: rgba(8, 14, 25, 0.95);
+    color: #dce8f8;
+    font-size: 13px;
+    z-index: 90;
+}
+
+#time-panel summary {
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+#time-epoch {
+    text-align: center;
+    font-size: 20px;
+    font-weight: bold;
+    margin-top: 12px;
+    color: #a9ceff;
+}
+
+#time-relative {
+    text-align: center;
+    margin: 6px 0 12px;
+    color: #a2b3cb;
+}
+
+#time-slider {
+    width: 100%;
+    margin: 0;
+}
+
+.time-limits {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #92a4bc;
+}
+
+.time-buttons {
+    display: flex;
+    gap: 6px;
+    margin: 12px 0;
+}
+
+.time-buttons button {
+    flex: 1;
+    cursor: pointer;
+    background: #192b43;
+    color: #e2edff;
+    border: 1px solid #405776;
+    border-radius: 6px;
+    padding: 8px 4px;
+}
+
+#time-speed {
+    width: 100%;
+    margin: 6px 0;
+    padding: 6px;
+    background: #142136;
+    color: #e2edff;
+    border: 1px solid #405776;
+    border-radius: 5px;
+}
+
+.time-stat {
+    margin-top: 8px;
+}
+
+#time-warning {
+    color: #efbd65;
+    font-size: 12px;
+    margin-top: 10px;
+}
+
+.time-note {
+    color: #91a3bc;
+    font-size: 11px;
+    margin-top: 12px;
+    line-height: 1.5;
+}
+
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #03050b;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+
+        #info {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            padding: 14px;
+            background: rgba(10, 15, 25, 0.85);
+            border: 1px solid #293448;
+            border-radius: 8px;
+            pointer-events: none;
+            z-index: 10;
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        #info strong {
+            font-size: 17px;
+        }
+    </style>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "/vendor/three/build/three.module.js",
+            "three/addons/": "/vendor/three/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+
+<body>
+
+<div id="info">
+    <strong>GAIA Explorer</strong>
+    <div>Prototype WebGL</div>
+    <div id="status">Chargement...</div>
+    <div id="sources">Sources : --</div>
+    <div id="fps">FPS : --</div>
+    <div id="loading">Chargement : --</div>
+</div>
+
+<script type="module" src="./explorer.js"></script>
+
+
+<form id="search-form">
+
+    <input
+        id="search-input"
+        type="text"
+        placeholder="Nom d'etoile ou identifiant Gaia..."
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Nom astronomique ou identifiant Gaia"
+        maxlength="120"
+        required
+    >
+
+    <button type="submit">
+        Rechercher
+    </button>
+
+    <label style="width: 100%; font-size: 12px;">
+    <input type="checkbox" id="search-offline">
+    Recherche hors ligne uniquement
+</label>
+
+<div id="search-status" role="status"></div>
+
+</form>
+
+<style>
+
+    #search-form {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 420px;
+        max-width: 90vw;
+        padding: 12px;
+        background: rgba(10, 15, 25, 0.96);
+        border: 1px solid #354258;
+        border-radius: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        z-index: 90;
+        box-sizing: border-box;
+    }
+
+    #search-input {
+        flex: 1;
+        min-width: 0;
+        padding: 10px;
+        background: #080d17;
+        color: #e4eaff;
+        border: 1px solid #354258;
+        border-radius: 6px;
+        font-size: 13px;
+    }
+
+    #search-form button {
+        padding: 10px;
+        background: #24334b;
+        color: white;
+        border: 1px solid #455675;
+        border-radius: 6px;
+        cursor: pointer;
+    }
+
+    #search-status {
+        width: 100%;
+        color: #9daec8;
+        font-size: 12px;
+    }
+
+    #search-status:empty {
+        display: none;
+    }
+
+</style>
+
+<aside id="source-panel" hidden>
+    <button id="close-source">Fermer</button>
+
+    <h2 id="source-catalogue-title">Source Gaia</h2>
+
+    <div id="source-details"></div>
+
+
+    <button id="center-source">
+        Centrer sur la source
+    </button>
+
+    <section id="trajectory-section">
+
+        <h3>Trajectoire stellaire</h3>
+
+        <label>
+            <input
+                type="checkbox"
+                id="trajectory-enabled"
+            >
+            Afficher la trajectoire 3D
+        </label>
+
+        <div id="trajectory-information"
+             role="status"></div>
+
+        <button id="trajectory-jump" disabled>
+            Rejoindre le passage au plus pres
+        </button>
+
+        <div class="trajectory-legend">
+
+            <div style="color:#a58aff">
+                ━ Trajectoire passee
+            </div>
+
+            <div style="color:#55c9ef">
+                ━ Trajectoire future
+            </div>
+
+            <div style="color:#ffffff">
+                ○ Position <span id="trajectory-reference-epoch"></span>
+            </div>
+
+            <div style="color:#55ffb0">
+                ○ Passage au plus pres
+            </div>
+
+            <div style="color:#ffd568">
+                ┄ Distance minimale
+            </div>
+
+            <div style="color:#ffaa55">
+                → Vecteur vitesse (10 000 ans)
+            </div>
+
+        </div>
+
+        <p class="trajectory-note">
+            Modele rectiligne uniforme sur
++/- <span id="trajectory-horizon"></span> ans.
+            Incertitudes non propagees.
+            Qualite des vitesses non certifiee.
+        </p>
+
+    </section>
+</aside>
+
+<style>
+    #source-panel {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        width: 310px;
+        max-width: calc(100vw - 80px);
+        max-height: 85vh;
+        overflow-y: auto;
+        padding: 20px;
+        background: rgba(10, 15, 25, 0.96);
+        border: 1px solid #354258;
+        border-radius: 12px;
+        color: #e4eaff;
+        font-family: Arial, sans-serif;
+        z-index: 100;
+    }
+
+    #source-panel h2 {
+        font-size: 19px;
+    }
+
+    #source-panel button {
+        background: #24334b;
+        color: white;
+        border: 1px solid #455675;
+        padding: 8px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+    }
+
+    #source-details {
+        font-size: 13px;
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+        margin-bottom: 15px;
+    }
+
+    .source-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid #253044;
+        padding: 5px 0;
+    }
+
+    .source-label {
+        color: #9daec8;
+    }
+
+    .source-value {
+        text-align: right;
+    }
+
+
+#trajectory-section {
+    border-top: 1px solid #354258;
+    margin-top: 16px;
+    padding-top: 12px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+#trajectory-section h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+}
+
+#trajectory-information {
+    white-space: pre-line;
+    margin: 10px 0;
+    color: #b7d4ff;
+}
+
+#trajectory-jump {
+    width: 100%;
+    margin-bottom: 10px;
+}
+
+#trajectory-jump:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.trajectory-legend {
+    line-height: 1.8;
+    margin-top: 8px;
+}
+
+.trajectory-note {
+    font-size: 11px;
+    color: #9daec8;
+}
+</style>
+
+
+<aside id="navigation-panel">
+
+    <h3>Navigation</h3>
+
+    <div class="navigation-buttons">
+
+        <button id="navigation-mode">
+    Mode : orbital centre
+</button>
+
+        <button id="return-sun">
+            Retour au Soleil
+        </button>
+
+        <button id="global-view">
+            Vue globale
+        </button>
+
+    </div>
+
+    <label for="flight-speed">
+        Vitesse de vol :
+        <span id="flight-speed-label">1.00 pc/s</span>
+    </label>
+
+    <input
+        id="flight-speed"
+        type="range"
+        min="0.01"
+        max="20"
+        step="0.01"
+        value="1"
+    >
+
+    <div id="navigation-position"></div>
+
+    <div id="navigation-distance"></div>
+
+    <div id="navigation-hint">
+        Rotation et zoom autour de la cible.
+    </div>
+
+</aside>
+
+<style>
+
+#navigation-panel {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    width: 310px;
+    max-width: calc(100vw - 80px);
+    padding: 16px;
+    background: rgba(10, 15, 25, 0.96);
+    border: 1px solid #354258;
+    border-radius: 12px;
+    color: #e4eaff;
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+    z-index: 80;
+}
+
+#navigation-panel h3 {
+    margin: 0 0 12px;
+    font-size: 16px;
+}
+
+.navigation-buttons {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+#navigation-panel button {
+    flex: 1;
+    background: #24334b;
+    color: white;
+    border: 1px solid #455675;
+    border-radius: 6px;
+    padding: 8px;
+    cursor: pointer;
+}
+
+#flight-speed {
+    width: 100%;
+    margin: 10px 0;
+    accent-color: #80aaff;
+}
+
+#navigation-position,
+#navigation-distance {
+    line-height: 1.8;
+    font-variant-numeric: tabular-nums;
+}
+
+#navigation-hint {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #354258;
+    color: #9daec8;
+    line-height: 1.5;
+}
+
+</style>
+
+
+<aside id="photometric-panel">
+
+    <h3>Rendu stellaire</h3>
+
+    <label>
+
+        <input
+            id="photometric-mode"
+            type="checkbox"
+            checked
+        >
+
+        Luminosite dynamique
+
+    </label>
+
+    <div class="photometric-setting">
+
+        <label for="stellar-exposure">
+
+            Exposition :
+
+            <span id="stellar-exposure-label">
+                0.0
+            </span>
+
+        </label>
+
+        <input
+            id="stellar-exposure"
+            type="range"
+            min="-5"
+            max="10"
+            step="0.1"
+            value="0"
+        >
+
+    </div>
+
+    <div class="photometric-setting">
+
+        <label for="magnitude-limit">
+
+            Magnitude limite :
+
+            <span id="magnitude-limit-label">
+                18.0
+            </span>
+
+        </label>
+
+        <input
+            id="magnitude-limit"
+            type="range"
+            min="6"
+            max="30"
+            step="0.1"
+            value="18"
+        >
+
+    </div>
+
+</aside>
+
+<style>
+
+#photometric-panel {
+
+    position: fixed;
+
+    bottom: 20px;
+
+    right: 20px;
+
+    width: 250px;
+
+    max-width: calc(100vw - 80px);
+
+    padding: 16px;
+
+    background: rgba(10, 15, 25, 0.96);
+
+    border: 1px solid #354258;
+
+    border-radius: 12px;
+
+    color: #e4eaff;
+
+    font-family: Arial, sans-serif;
+
+    font-size: 12px;
+
+    z-index: 80;
+
+}
+
+#photometric-panel h3 {
+
+    margin: 0 0 12px;
+
+    font-size: 16px;
+
+}
+
+.photometric-setting {
+
+    margin-top: 12px;
+
+}
+
+.photometric-setting input {
+
+    width: 100%;
+
+    margin-top: 8px;
+
+    accent-color: #80aaff;
+
+}
+
+</style>
+
+
+<details id="scientific-panel">
+
+    <summary>Filtres scientifiques</summary>
+
+    <div class="filter-statistics">
+
+        <strong id="filter-count"></strong>
+
+        <div id="filter-percent"></div>
+
+        <small id="filter-time"></small>
+
+    </div>
+
+    <section class="filter-section">
+
+        <label>
+
+            <input
+                type="checkbox"
+                id="filter-distance-enabled"
+            >
+
+            Distance maximale au Soleil
+
+        </label>
+
+        <div id="filter-distance-label"></div>
+
+        <input
+            type="range"
+            id="filter-distance"
+            min="1"
+            max="100"
+            step="0.5"
+            value="100"
+        >
+
+    </section>
+
+    <section class="filter-section">
+
+        <label>
+
+            <input
+                type="checkbox"
+                id="filter-magnitude-enabled"
+            >
+
+            Magnitude absolue G
+
+        </label>
+
+        <div id="filter-magnitude-label"></div>
+
+        <small>Minimum</small>
+
+        <input
+            type="range"
+            id="filter-magnitude-min"
+            min="-10"
+            max="25"
+            step="0.1"
+            value="-10"
+        >
+
+        <small>Maximum</small>
+
+        <input
+            type="range"
+            id="filter-magnitude-max"
+            min="-10"
+            max="25"
+            step="0.1"
+            value="25"
+        >
+
+    </section>
+
+    <section class="filter-section">
+
+        <label>
+
+            <input
+                type="checkbox"
+                id="filter-color-enabled"
+            >
+
+            Indice de couleur BP-RP
+
+        </label>
+
+        <div id="filter-color-label"></div>
+
+        <small>Minimum</small>
+
+        <input
+            type="range"
+            id="filter-color-min"
+            min="-1"
+            max="6"
+            step="0.1"
+            value="-1"
+        >
+
+        <small>Maximum</small>
+
+        <input
+            type="range"
+            id="filter-color-max"
+            min="-1"
+            max="6"
+            step="0.1"
+            value="6"
+        >
+
+    </section>
+
+    <section class="filter-section">
+
+        <label>
+
+            <input
+                type="checkbox"
+                id="filter-snr-enabled"
+            >
+
+            Rapport signal/bruit minimal
+
+        </label>
+
+        <div id="filter-snr-label"></div>
+
+        <input
+            type="range"
+            id="filter-snr"
+            min="10"
+            max="200"
+            step="1"
+            value="10"
+        >
+
+    </section>
+
+    <section class="filter-section">
+
+        <strong>Mesures disponibles</strong>
+
+        <label class="filter-checkbox">
+
+            <input type="checkbox" id="filter-rv">
+
+            Vitesse radiale
+
+        </label>
+
+        <label class="filter-checkbox">
+
+            <input type="checkbox" id="filter-pm">
+
+            Mouvements propres
+
+        </label>
+
+        <label class="filter-checkbox">
+
+            <input
+                type="checkbox"
+                id="filter-color-available"
+            >
+
+            Indice BP-RP
+
+        </label>
+
+    </section>
+
+    <button id="filter-reset">
+
+        Reinitialiser les filtres
+
+    </button>
+
+</details>
+
+<style>
+
+#scientific-panel {
+
+    position: fixed;
+
+    top: 145px;
+
+    left: 20px;
+
+    width: 270px;
+
+    max-width: calc(100vw - 80px);
+
+    max-height: 48vh;
+
+    overflow-y: auto;
+
+    padding: 14px;
+
+    background: rgba(10, 15, 25, 0.96);
+
+    border: 1px solid #354258;
+
+    border-radius: 12px;
+
+    color: #e4eaff;
+
+    font-family: Arial, sans-serif;
+
+    font-size: 12px;
+
+    z-index: 85;
+
+}
+
+#scientific-panel summary {
+
+    cursor: pointer;
+
+    font-size: 14px;
+
+    font-weight: bold;
+
+}
+
+.filter-statistics {
+
+    margin-top: 12px;
+
+    line-height: 1.7;
+
+}
+
+#filter-count {
+
+    font-size: 18px;
+
+}
+
+#filter-time {
+
+    color: #9daec8;
+
+}
+
+.filter-section {
+
+    border-top: 1px solid #354258;
+
+    margin-top: 12px;
+
+    padding-top: 12px;
+
+    line-height: 1.6;
+
+}
+
+.filter-section input[type="range"] {
+
+    width: 100%;
+
+    accent-color: #80aaff;
+
+}
+
+.filter-section input:disabled {
+
+    opacity: 0.4;
+
+}
+
+.filter-checkbox {
+
+    display: block;
+
+    margin-top: 7px;
+
+}
+
+#filter-reset {
+
+    margin-top: 14px;
+
+    width: 100%;
+
+    background: #24334b;
+
+    color: white;
+
+    border: 1px solid #455675;
+
+    border-radius: 6px;
+
+    padding: 9px;
+
+    cursor: pointer;
+
+}
+
+</style>
+
+
+<button id="hr-open">
+
+    Diagramme HR
+
+</button>
+
+<aside id="hr-panel" hidden>
+
+    <header class="hr-header">
+
+        <strong>Diagramme couleur-magnitude</strong>
+
+        <button id="hr-close">Fermer</button>
+
+    </header>
+
+    <div class="hr-subtitle">
+
+        <span id="hr-catalogue-label">Gaia - Magnitudes non corrigees</span>
+        de l'extinction
+
+    </div>
+
+    <canvas
+        id="hr-canvas"
+        width="640"
+        height="440"
+    ></canvas>
+
+    <div id="hr-stats"></div>
+
+    <div id="hr-hover"></div>
+
+    <div class="hr-density">
+
+        Faible densite
+
+        <span class="hr-gradient"></span>
+
+        Forte densite
+
+    </div>
+
+    <div class="hr-buttons">
+
+        <button id="hr-reset-view">
+
+            Reinitialiser la vue
+
+        </button>
+
+        <button id="hr-clear-selection">
+
+            Effacer la selection HR
+
+        </button>
+
+    </div>
+
+    <div class="hr-hint">
+
+        Clic gauche + glisser : selection 3D.
+        Molette : zoom.
+        Clic droit ou Maj + clic gauche :
+        deplacement.
+
+        Fermer le panneau conserve le filtre HR.
+
+    </div>
+
+</aside>
+
+<style>
+
+#hr-open {
+
+    position: fixed;
+
+    top: 105px;
+
+    left: 20px;
+
+    z-index: 90;
+
+}
+
+#hr-panel[hidden] {
+
+    display: none !important;
+
+}
+
+#hr-panel {
+
+    position: fixed;
+
+    top: 50%;
+
+    left: 50%;
+
+    transform: translate(-50%, -50%);
+
+    width: 660px;
+
+    max-width: calc(100vw - 50px);
+
+    max-height: 85vh;
+
+    overflow: auto;
+
+    padding: 16px;
+
+    background: rgba(8, 13, 24, 0.98);
+
+    border: 1px solid #455675;
+
+    border-radius: 12px;
+
+    color: #e4eaff;
+
+    font-family: Arial, sans-serif;
+
+    font-size: 12px;
+
+    z-index: 120;
+
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+
+}
+
+.hr-header {
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: space-between;
+
+    gap: 10px;
+
+    font-size: 16px;
+
+}
+
+.hr-subtitle {
+
+    margin-top: 8px;
+
+    color: #a4b3cc;
+
+}
+
+#hr-canvas {
+
+    display: block;
+
+    width: 100%;
+
+    height: auto;
+
+    margin-top: 12px;
+
+    border: 1px solid #354258;
+
+    cursor: crosshair;
+
+    touch-action: none;
+
+}
+
+#hr-stats,
+
+#hr-hover {
+
+    margin-top: 8px;
+
+    line-height: 1.5;
+
+    min-height: 18px;
+
+}
+
+.hr-density {
+
+    display: flex;
+
+    align-items: center;
+
+    gap: 10px;
+
+    margin-top: 10px;
+
+    color: #a4b3cc;
+
+}
+
+.hr-gradient {
+
+    flex: 1;
+
+    height: 10px;
+
+    border-radius: 4px;
+
+    background: linear-gradient(
+        to right,
+        #282364,
+        #3269be,
+        #41c8be,
+        #ffd75a,
+        #fffff5
+    );
+
+}
+
+.hr-buttons {
+
+    display: flex;
+
+    flex-wrap: wrap;
+
+    gap: 8px;
+
+    margin-top: 12px;
+
+}
+
+#hr-panel button,
+
+#hr-open {
+
+    background: #24334b;
+
+    color: white;
+
+    border: 1px solid #455675;
+
+    border-radius: 6px;
+
+    padding: 8px 12px;
+
+    cursor: pointer;
+
+}
+
+.hr-hint {
+
+    margin-top: 12px;
+
+    line-height: 1.5;
+
+    color: #9daec8;
+
+}
+
+</style>
+
+
+<button id="distance-open">
+
+    Mesures interstellaires
+
+</button>
+
+<aside id="distance-panel" hidden>
+
+    <header class="distance-header">
+
+        <strong>Mesures interstellaires</strong>
+
+        <button id="distance-close">
+
+            Fermer
+
+        </button>
+
+    </header>
+
+    <div class="distance-section">
+
+        <small>Source actuellement selectionnee</small>
+
+        <div id="distance-current"></div>
+
+        <div class="distance-buttons">
+
+            <button id="distance-set-a">
+
+                Definir A
+
+            </button>
+
+            <button id="distance-set-b">
+
+                Definir B
+
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="distance-section">
+
+        <strong style="color:#ffda65">
+
+            Point A
+
+        </strong>
+
+        <div id="distance-point-a"></div>
+
+        <button id="distance-sun-a">
+
+            Soleil comme A
+
+        </button>
+
+    </div>
+
+    <div class="distance-section">
+
+        <strong style="color:#ff9475">
+
+            Point B
+
+        </strong>
+
+        <div id="distance-point-b"></div>
+
+        <button id="distance-sun-b">
+
+            Soleil comme B
+
+        </button>
+
+    </div>
+
+    <div class="distance-section">
+
+        <strong>Distance spatiale estimee</strong>
+
+        <div id="distance-results"></div>
+
+    </div>
+
+    <div class="distance-section">
+
+        <strong>Simulateur de voyage</strong>
+
+        <div class="distance-speed-row">
+
+            <input
+                id="distance-speed"
+                type="number"
+                min="0"
+                step="any"
+                value="17"
+                aria-label="Vitesse du voyage"
+            >
+
+            <select id="distance-speed-unit">
+
+                <option value="km-s">
+
+                    km/s
+
+                </option>
+
+                <option value="percent-c">
+
+                    % de c
+
+                </option>
+
+            </select>
+
+        </div>
+
+        <div id="distance-travel-result"></div>
+
+        <small>
+
+            Vitesse constante, positions fixes,
+            sans acceleration ni freinage.
+            Duree dans le referentiel du catalogue.
+
+        </small>
+
+    </div>
+
+    <div class="distance-buttons">
+
+        <button id="distance-focus">
+
+            Cadrer A et B
+
+        </button>
+
+        <button id="distance-swap">
+
+            Inverser A/B
+
+        </button>
+
+        <button id="distance-clear">
+
+            Effacer
+
+        </button>
+
+    </div>
+
+    <p class="distance-note">
+
+        Distances estimees a partir des
+        parallaxes Gaia. Les incertitudes
+        astrometriques ne sont pas propagees.
+
+    </p>
+
+</aside>
+
+<style>
+
+#distance-open {
+
+    position: fixed;
+
+    top: 190px;
+
+    left: 20px;
+
+    z-index: 80;
+
+}
+
+#distance-panel[hidden] {
+
+    display: none !important;
+
+}
+
+#distance-panel {
+
+    position: fixed;
+
+    top: 50%;
+
+    right: 20px;
+
+    transform: translateY(-50%);
+
+    box-sizing: border-box;
+
+    width: 365px;
+
+    max-width: calc(100vw - 40px);
+
+    max-height: 85vh;
+
+    overflow: auto;
+
+    padding: 16px;
+
+    border: 1px solid #455675;
+
+    border-radius: 12px;
+
+    background: rgba(8,13,24,0.98);
+
+    color: #e4eaff;
+
+    font: 12px Arial, sans-serif;
+
+    z-index: 110;
+
+}
+
+.distance-header {
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: space-between;
+
+    gap: 8px;
+
+    font-size: 15px;
+
+}
+
+.distance-section {
+
+    border-top: 1px solid #354258;
+
+    margin-top: 12px;
+
+    padding-top: 12px;
+
+    line-height: 1.6;
+
+    overflow-wrap: anywhere;
+
+}
+
+.distance-buttons {
+
+    display: flex;
+
+    flex-wrap: wrap;
+
+    gap: 6px;
+
+    margin-top: 10px;
+
+}
+
+.distance-result-row {
+
+    display: flex;
+
+    justify-content: space-between;
+
+    gap: 12px;
+
+    margin-top: 6px;
+
+}
+
+.distance-result-row strong {
+
+    text-align: right;
+
+}
+
+.distance-speed-row {
+
+    display: flex;
+
+    gap: 8px;
+
+    margin: 10px 0;
+
+}
+
+.distance-speed-row input {
+
+    width: 55%;
+
+    min-width: 0;
+
+}
+
+#distance-panel input,
+
+#distance-panel select,
+
+#distance-panel button,
+
+#distance-open {
+
+    box-sizing: border-box;
+
+    padding: 7px 10px;
+
+    background: #24334b;
+
+    border: 1px solid #455675;
+
+    border-radius: 6px;
+
+    color: white;
+
+}
+
+#distance-panel button,
+
+#distance-open {
+
+    cursor: pointer;
+
+}
+
+#distance-panel button:disabled {
+
+    opacity: 0.4;
+
+    cursor: default;
+
+}
+
+#distance-travel-result {
+
+    color: #8bc7ff;
+
+    margin-bottom: 8px;
+
+}
+
+.distance-note,
+
+#distance-panel small {
+
+    color: #9daec8;
+
+    line-height: 1.5;
+
+}
+
+</style>
+
+
+<details id="time-panel">
+
+    <summary>Exploration temporelle</summary>
+
+    <div id="time-epoch">
+    Initialisation...
+    </div>
+
+    <div id="time-relative">
+        Initialisation...
+    </div>
+
+    <input
+    id="time-slider"
+    type="range"
+    min="0"
+    max="0"
+    step="1"
+    value="0"
+    disabled
+>
+
+<div class="time-limits">
+    <span id="time-min-limit"></span>
+    <span id="time-max-limit"></span>
+</div>
+
+    <div class="time-buttons">
+
+        <button id="time-play">
+            Lecture
+        </button>
+
+        <button id="time-direction">
+            Vers le futur
+        </button>
+
+        <button id="time-reset">
+    Epoque de reference
+</button>
+
+    </div>
+
+    <label for="time-speed">
+        Vitesse temporelle
+    </label>
+
+    <select id="time-speed">
+
+        <option value="100">
+            100 ans/s
+        </option>
+
+        <option value="1000" selected>
+            1 000 ans/s
+        </option>
+
+        <option value="5000">
+            5 000 ans/s
+        </option>
+
+        <option value="10000">
+            10 000 ans/s
+        </option>
+
+        <option value="50000">
+            50 000 ans/s
+        </option>
+
+    </select>
+
+    <hr>
+
+    <label>
+
+        <input
+            id="time-partial"
+            type="checkbox"
+        >
+
+        Autoriser les extrapolations partielles
+
+    </label>
+
+    <div class="time-stat">
+        Sources animables :
+        <strong id="time-active">0</strong>
+    </div>
+
+    <div class="time-stat">
+        Sources maintenues fixes :
+        <strong id="time-fixed">0</strong>
+    </div>
+
+    <div id="time-warning" hidden>
+        Hypothese : vitesse radiale nulle
+        pour les sources partielles.
+    </div>
+
+    <div class="time-note">
+        Extrapolation rectiligne uniforme.
+        Les sources maintenues fixes ne sont
+        pas necessairement immobiles.
+    </div>
+
+</details>
+
+
+<button id="rankings-open">
+    Classements stellaires
+</button>
+
+<aside id="rankings-panel" hidden>
+
+    <div class="rankings-header">
+
+        <h2>Exploration cinematique</h2>
+
+        <button id="rankings-close"
+                aria-label="Fermer les classements">
+            X
+        </button>
+
+    </div>
+
+    <label class="rankings-control">
+
+        Classement
+
+        <select id="rankings-mode">
+
+            <option value="future">
+                Rencontres futures
+            </option>
+
+            <option value="past">
+                Rencontres passees
+            </option>
+
+            <option value="all">
+                Toutes les rencontres
+            </option>
+
+            <option value="speed">
+                Sources les plus rapides
+            </option>
+
+        </select>
+
+    </label>
+
+    <label class="rankings-control"
+           id="rankings-horizon-row">
+
+        Horizon temporel
+
+        <select id="rankings-horizon"></select>
+
+    </label>
+
+    <label class="rankings-control">
+
+        Nombre de resultats
+
+        <select id="rankings-limit">
+
+            <option value="10">10</option>
+
+            <option value="20" selected>20</option>
+
+            <option value="50">50</option>
+
+            <option value="100">100</option>
+
+        </select>
+
+    </label>
+
+    <div id="rankings-status" role="status"></div>
+
+    <p class="rankings-warning">
+
+        Estimations relatives au Soleil.
+        Modele rectiligne uniforme.
+        Incertitudes non propagees.
+        Qualite observationnelle non certifiee.
+        Classement independant des filtres de la carte.
+
+    </p>
+
+    <div id="rankings-results"></div>
+
+</aside>
+
+
+<style>
+
+#rankings-open {
+    position: fixed;
+    left: 20px;
+    top: 225px;
+    z-index: 20;
+    padding: 10px 14px;
+    background: #142238;
+    color: #e5efff;
+    border: 1px solid #425675;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#rankings-panel {
+    position: fixed;
+    left: 20px;
+    top: 270px;
+    width: 350px;
+    max-width: calc(100vw - 40px);
+    max-height: 65vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 15px;
+    z-index: 30;
+    background: rgba(8, 15, 27, 0.97);
+    color: #e5efff;
+    border: 1px solid #354258;
+    border-radius: 8px;
+    font-size: 12px;
+}
+
+#rankings-panel[hidden],
+#rankings-horizon-row[hidden] {
+    display: none;
+}
+
+.rankings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 15px;
+}
+
+.rankings-header h2 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.rankings-control {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 10px;
+}
+
+#rankings-panel select,
+#rankings-panel button {
+    background: #17243a;
+    color: #e5efff;
+    border: 1px solid #354258;
+    border-radius: 5px;
+    padding: 7px;
+    cursor: pointer;
+}
+
+#rankings-status {
+    white-space: pre-line;
+    color: #a7caff;
+    line-height: 1.6;
+    margin: 12px 0;
+}
+
+.rankings-warning {
+    color: #a8b4c9;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.ranking-result {
+    border-top: 1px solid #354258;
+    padding: 12px 0;
+    overflow-wrap: anywhere;
+}
+
+.ranking-result strong {
+    font-size: 12px;
+}
+
+.ranking-information {
+    white-space: pre-line;
+    color: #b7c9e5;
+    line-height: 1.7;
+    margin: 7px 0;
+}
+
+.ranking-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ranking-actions button {
+    flex: 1;
+}
+
+</style>
+
+
+</body>
+</html>
