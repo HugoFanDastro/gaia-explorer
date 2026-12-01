@@ -95,8 +95,8 @@ products once, and serves immutable binary buffers to the browser. Details in
 - Windows (only platform validated so far)
 - Python 3.14.7 and pip 26.3
 - Node.js 26.13.0 and npm 11.20.0
-- Approximately 1 GB of free disk space for the virtual environment, the
-  client dependencies and a 100 pc catalogue
+- About 700 MB of free disk space for the virtual environment, the client
+  dependencies and a 100 pc catalogue
 
 Dependencies are pinned in `requirements.txt`, `requirements-lock.txt`,
 `web/package.json` and `web/package-lock.json`.

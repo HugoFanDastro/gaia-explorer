@@ -9,7 +9,7 @@ the Astronomisches Rechen-Institut in Heidelberg
 
 The catalogue used during development contains **372,226 sources** within
 100 pc. That figure describes this particular extraction; it is not a property
-of Gaia DR3, which contains more than 1.4 billion sources.
+of Gaia DR3, which contains about 1.8 billion sources.
 
 ## Storage layout
 
