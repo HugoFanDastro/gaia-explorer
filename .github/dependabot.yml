@@ -1,0 +1,65 @@
+# Dependency update proposals.
+#
+# Monthly, not weekly: the project pins exact versions and every update has to
+# be read, tested and committed by hand. Grouping keeps the number of pull
+# requests low, and separate groups let a security fix be merged without
+# dragging an unrelated major version along.
+#
+# Nothing here is a paid feature: Dependabot version updates and alerts are
+# free on private repositories. Enabling the alerts themselves is a repository
+# setting (Settings -> Code security).
+
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      python-patch:
+        applies-to: "version-updates"
+        update-types:
+          - "patch"
+      python-minor:
+        applies-to: "version-updates"
+        update-types:
+          - "minor"
+    ignore:
+      # Major versions of the scientific stack are upgraded deliberately,
+      # after the test suite and the catalogue audit, never automatically.
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      javascript:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
