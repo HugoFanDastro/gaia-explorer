@@ -1,0 +1,169 @@
+# Architecture
+
+This document describes how GAIA Explorer is actually built. It reflects the
+code at the current commit, not a target design.
+
+## Runtime topology
+
+GAIA Explorer is a single-machine application composed of three pieces:
+
+| Piece | Technology | Role |
+|---|---|---|
+| Acquisition CLI | Python (`main.py`) | Queries the Gaia TAP service, builds the catalogue, writes the cache |
+| API server | FastAPI + uvicorn | Loads the catalogue into RAM, computes science products, serves binary buffers and the web interface |
+| Web client | Three.js (ES modules) | Renders the 3D scene, runs the interactive tools in the browser |
+
+The browser never talks to the Gaia archive. All remote astronomy access
+happens server-side or in the acquisition CLI.
+
+## Repository layout
+
+```
+main.py                        Acquisition / offline-loading CLI
+config/settings.py             Global constants and storage root resolution
+config/uvicorn_logging.json    Rotating log configuration
+src/catalogs/gaia.py           Acquisition orchestration, subdivision, recovery
+src/catalogs/tap.py            VOTable parsing and TAP status handling
+src/catalogs/network.py        Circuit breaker, request budget, bounded reads
+src/catalogs/simbad.py         Name resolution through astroquery/SIMBAD
+src/storage/cache.py           Atomic Parquet writes, split markers, quotas
+src/storage/cache_keys.py      Canonical radius key
+src/storage/acquisition_lock.py  Exclusive acquisition lock (Windows)
+src/storage/name_cache.py      JSON index of resolved names
+src/science/coordinates.py     RA/Dec/parallax to Cartesian XYZ
+src/science/kinematics.py      Velocity vectors, propagation, closest approach
+src/science/encounters.py      Encounter and velocity rankings
+src/science/photometry.py      Absolute magnitude and stellar colours
+src/science/search.py          Search by Gaia identifier
+src/science/name_search.py     Name to identifier resolution pipeline
+src/science/source_details.py  Serialisable per-source record
+src/science/validation.py      Scientific validation of a HEALPix region
+src/api/server.py              FastAPI application, binary buffers, security headers
+src/api/rankings.py            /api/encounters and /api/velocities
+src/visualization/map3d.py     Legacy Plotly 3D map used by main.py
+web/                           Three.js interface (ES modules + index.html)
+tests/                         pytest suite
+web/tests/                     Node test suite
+```
+
+`docs/internal/` exists on some machines but is excluded from version control.
+
+## Data flow
+
+### 1. Acquisition (CLI)
+
+```
+main.py
+  -> acquisition_lock()             exclusive lock on <data>/acquisition.lock
+  -> cleanup_acquisition_temporary_files()
+  -> fetch_nearby_stars()
+       -> fetch_region(pixel, level)  for each HEALPix region
+            -> cache hit?             return from disk
+            -> recover_cached_subtree()  rebuild from fully cached children
+            -> ADQL query            TAP /sync, bounded read, VOTable parsing
+            -> validate_region()     scientific checks
+            -> save_cache()          atomic Parquet write
+  -> save_cache()                   <data>/raw/gaia_dr3_full_sky_100pc.parquet
+```
+
+### 2. Server startup
+
+```
+lifespan()
+  -> load_cache(catalogue)          Parquet + schema and duplicate checks
+  -> compute_coordinates()          x, y, z in pc
+  -> compute_photometry()           absolute G magnitude
+  -> compute_stellar_colors()       RGB table
+  -> compute_kinematics()           velocity vectors + motion status
+  -> buffers in app.state           float32 / uint8 byte strings
+  -> SourceSearch, NameCache, SimbadResolver
+```
+
+### 3. Browser
+
+```
+index.html
+  -> explorer.js                    scene, renderer, animation loop
+  -> fetch /api/metadata            generation id, counts, buffer sizes
+  -> fetch /api/positions etc.      binary buffers decoded into typed arrays
+  -> modules                        navigation, selection, HR diagram,
+                                    distance tool, filters, time control,
+                                    trajectories, rankings, search
+```
+
+Three.js is served from `/vendor/three/` by the API; the client has no CDN
+dependency.
+
+## Binary protocol
+
+All large arrays travel as raw little-endian bytes with sizes and dtypes
+announced in `/api/metadata` (`binary_protocol_version: 1`).
+
+| Endpoint | Layout | dtype | Elements per source |
+|---|---|---|---|
+| `/api/positions` | x, y, z | float32 LE | 3 |
+| `/api/colors` | r, g, b | uint8 | 3 |
+| `/api/magnitudes` | absolute G magnitude | float32 LE | 1 |
+| `/api/kinematics` | vx, vy, vz (pc/yr), motion_status | float32 LE | 4 |
+| `/api/scientific` | distance_pc, bp_rp, parallax_snr, proper_motion_available, radial_velocity_available | float32 LE | 5 |
+
+`motion_status` is encoded as a float in the kinematic buffer and carries the
+integer values 0 (unavailable), 1 (partial) and 2 (complete).
+
+Every API response carries `X-GAIA-Catalogue-Generation`. A client that sends
+an outdated generation in the request header receives HTTP 409 so it can
+reload instead of mixing buffers from two catalogues.
+
+## Security model
+
+- The server binds to `127.0.0.1` only. It is not designed to be exposed.
+- OpenAPI, Swagger UI and ReDoc are disabled (`docs_url=None`, `openapi_url=None`).
+- Responses carry `Content-Security-Policy` (with a SHA-256 hash for the single
+  inline import map), `X-Frame-Options: DENY`, `X-Content-Type-Options:
+  nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` denying
+  camera, microphone and geolocation, and `Cache-Control: no-store` on API
+  routes.
+- Static files are served through an explicit allowlist (`EXPLORER_FILES`,
+  `THREE_FILES`) with a resolved-path containment check; there is no generic
+  directory server.
+- SIMBAD queries are the only outbound network calls made by the server, and
+  they are bounded in time and concurrency.
+
+## Concurrency and failure handling
+
+- A single acquisition at a time is enforced by an OS file lock on
+  `<data>/acquisition.lock`; a second attempt fails fast instead of corrupting
+  the cache.
+- Cache writes are atomic: content goes to a `.tmp` name, is checked against
+  storage quotas, then `replace()`-d into position.
+- Network resilience is layered: request timeout, retries with linear backoff,
+  a circuit breaker (5 consecutive failures, then a 120 s pause), a global
+  request budget of 5000 attempts, and a 32 MiB response cap read in 64 KiB
+  chunks.
+- A region that returns the query limit or times out is subdivided into four
+  child regions rather than truncated.
+
+## Storage
+
+See [data.md](data.md) for the on-disk layout, quotas and provenance rules.
+
+## Portability status
+
+The project currently runs on Windows only. Two modules use Windows-specific
+APIs:
+
+- `src/storage/acquisition_lock.py` imports `msvcrt` at module level.
+- `src/storage/cache.py` uses `Path.is_junction()`.
+
+Neither has a cross-platform fallback yet. The storage root is configurable
+through `GAIA_DATA_DIR` (see [installation.md](installation.md)), which removes
+the hard-coded path but does not by itself make the project portable.
+
+## Notable design trade-offs
+
+| Decision | Trade-off |
+|---|---|
+| Region selection by `source_id` range instead of a cone search | No extra ADQL geometry work and cacheable per pixel, but the region is an identifier range approximating a sky cell, not an exact RA/Dec cut |
+| `SELECT TOP n` without `ORDER BY` | Cheap, but a truncated result is an arbitrary subset; the code therefore treats reaching the limit as a failure signal and subdivides |
+| float32 buffers for the browser | Halves memory and transfer cost, at the price of precision in interactive measurements |
+| Whole catalogue in RAM | Very fast per-request responses for ~372k sources, but the approach will not scale to the full Gaia catalogue |

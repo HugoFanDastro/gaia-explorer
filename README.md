@@ -1,71 +1,107 @@
 # GAIA Explorer
 
-GAIA Explorer est une application interactive d'exploration
-tridimensionnelle du voisinage stellaire à partir des
-catalogues de la mission Gaia.
+An interactive, three-dimensional explorer of the stellar neighbourhood built
+from the ESA **Gaia DR3** catalogue, with scientific tooling for kinematics,
+distances and stellar encounters.
 
-## État du projet
+GAIA Explorer acquires a local subset of Gaia DR3 through ADQL/TAP, caches it
+per HEALPix region, and serves it to a WebGL client that lets you navigate the
+solar neighbourhood, inspect individual stars, plot the colour–magnitude
+diagram, propagate positions through time and rank close encounters with the
+Sun.
 
-- Version en développement : V1 PC
-- Catalogue actuellement utilisé : Gaia DR3
-- Époque de référence : J2016.0
-- Rayon du catalogue principal : 100 parsecs
-- Nombre de sources : 372 226
-- Critère de sélection : parallax_over_error >= 10
-- Adaptation à Gaia DR4 prévue
+> **Status: research prototype, in development.** It is not a validated
+> astrometric product. See [Limitations](#limitations) before drawing any
+> scientific conclusion from its output.
 
-## Fonctionnalités
+## Scientific objectives
 
-- Acquisition adaptative des données Gaia par régions HEALPix
-- Cache local et reprise des téléchargements
-- Exploration tridimensionnelle interactive
-- Navigation orbitale et vol libre
-- Recherche par identifiant Gaia et nom astronomique
-- Résolution des noms via SIMBAD
-- Mesures de distances interstellaires
-- Estimation des durées de voyage
-- Diagramme de Hertzsprung-Russell interactif
-- Filtres scientifiques et photométriques
-- Exploration temporelle sur +/- 100 000 ans
-- Trajectoires stellaires
-- Classements des vitesses spatiales
-- Recherche des rapprochements stellaires
+- Make a Gaia-derived stellar catalogue explorable in three dimensions without
+  downloading the full release.
+- Keep the acquisition reproducible and resumable, with an explicit and
+  auditable selection function.
+- Expose the derived quantities (distances, space velocities, propagated
+  positions, encounters) together with the hypotheses behind them, rather than
+  presenting them as measurements.
+- Provide a maintainable base that can be adapted to future Gaia data releases.
+
+## Features
+
+Everything listed here exists in the code and is exercised by the test suite,
+unless stated otherwise.
+
+**Acquisition**
+
+- Adaptive sky partition: HEALPix level 2 to 8, subdividing a region when it
+  reaches the row limit or times out.
+- Resumable cache with atomic writes, so an interrupted run never leaves a
+  partial catalogue file.
+- Recovery of a subdivided region from its cached children before any
+  re-download.
+- Duplicate detection at region and catalogue level, and scientific validation
+  of every region before it is cached.
+- Network resilience: request timeout, retries, circuit breaker, global request
+  budget, bounded response size.
+- Single-acquisition lock, so two runs cannot corrupt the cache.
+- Offline mode that loads the local catalogue and performs no network access.
+- Progress, throughput and remaining-time reporting during acquisition.
+
+**Interface**
+
+- WebGL 3D scene served locally (no CDN), with orbital and free-flight
+  navigation.
+- Source selection with a per-source panel (identifier, position, distance,
+  parallax and its uncertainty, proper motions, radial velocity, magnitudes,
+  colour index).
+- Search by Gaia identifier or by astronomical name, the latter resolved
+  through SIMBAD with a local cache.
+- Interactive Hertzsprung–Russell diagram (`M_G` versus `BP − RP`) linked to the
+  selection.
+- Distance measurement between two points, including the Sun, with travel-time
+  estimation at a configurable speed.
+- Scientific filters: distance, absolute magnitude, colour index, parallax
+  signal-to-noise, availability of proper motion and of radial velocity.
+- Time control over ±100,000 years with stellar trajectories.
+- Rankings of close encounters and of space velocities.
+
+**API**
+
+- Binary buffers (float32/uint8) for positions, colours, magnitudes,
+  kinematics and scientific attributes.
+- JSON records for individual sources, search, encounters and velocities.
+- Catalogue generation header so a client cannot silently mix two catalogues.
+- Security headers, loopback-only binding, allowlisted static assets.
 
 ## Architecture
 
-| Répertoire | Responsabilité |
-|---|---|
-| config/ | Configuration générale |
-| src/catalogs/ | Acquisition des catalogues |
-| src/storage/ | Cache et persistance |
-| src/science/ | Calculs scientifiques |
-| src/api/ | API FastAPI |
-| src/visualization/ | Visualisation Plotly historique |
-| web/ | Interface Three.js |
-| tests/ | Tests automatisés Python |
-| web/tests/ | Tests automatisés JavaScript |
+```
+main.py              acquisition / offline-loading CLI
+config/              constants and storage root
+src/catalogs/        TAP client, VOTable parsing, network resilience, SIMBAD
+src/storage/         Parquet cache, split markers, quotas, locks, name index
+src/science/         coordinates, kinematics, encounters, photometry, search
+src/api/             FastAPI application and ranking routes
+src/visualization/   legacy Plotly 3D map
+web/                 Three.js interface (ES modules)
+tests/, web/tests/   Python and JavaScript test suites
+```
 
-## Environnement de référence
+The server loads the catalogue into memory at startup, computes the science
+products once, and serves immutable binary buffers to the browser. Details in
+[docs/architecture.md](docs/architecture.md).
 
-- Windows
-- Python 3.14.7
-- pip 26.3
-- Node.js 26.13.0
-- npm 11.20.0
-- Three.js 0.187.0
+## Requirements
 
-Les dépendances Python directes sont définies dans
-requirements.txt.
+- Windows (only platform validated so far)
+- Python 3.14.7 and pip 26.3
+- Node.js 26.13.0 and npm 11.20.0
+- Approximately 1 GB of free disk space for the virtual environment, the
+  client dependencies and a 100 pc catalogue
 
-L'instantané de l'environnement Python est conservé
-dans requirements-lock.txt.
-
-Les dépendances JavaScript sont définies dans
-web/package.json et web/package-lock.json.
+Dependencies are pinned in `requirements.txt`, `requirements-lock.txt`,
+`web/package.json` and `web/package-lock.json`.
 
 ## Installation
-
-Depuis la racine du projet, dans PowerShell :
 
 ```powershell
 python -m venv .venv
@@ -77,131 +113,174 @@ npm ci
 Pop-Location
 ```
 
-La reconstruction complète de l'environnement verrouillé
-reste à valider dans un environnement isolé.
+Full instructions, including troubleshooting and the log-path limitation, are
+in [docs/installation.md](docs/installation.md).
 
-## Stockage des données
+## Storage configuration
 
-Les données sont stockées hors du répertoire du projet :
+Catalogues and caches are kept outside the repository. The root is resolved by
+`config/settings.py`:
 
-    C:\GAIA_Data
-
-Ce répertoire contient notamment les catalogues bruts,
-les caches, les journaux et les résultats d'audit.
-
-La configuration du stockage est définie dans
-config/settings.py.
-
-## Acquisition du catalogue
+1. `GAIA_DATA_DIR`, if set to a non-blank value;
+2. otherwise `C:\GAIA_Data` on Windows (`$HOME/GAIA_Data` elsewhere).
 
 ```powershell
+$env:GAIA_DATA_DIR = "D:\astronomy\gaia"
+```
+
+The layout under the root (`raw/`, `processed/`, `cache/`) is created at import
+time of the configuration module. See [docs/data.md](docs/data.md).
+
+## Acquiring data
+
+```powershell
+# full sky, 100 pc, without opening the legacy 3D map
 python main.py --full-sky --radius 100 --no-map
+
+# a 21-region sample, useful for a quick test
+python main.py --radius 100 --no-map
 ```
 
-Cette commande peut effectuer des requêtes distantes.
+Both commands contact the Gaia TAP service at Heidelberg. The result is written
+to `<GAIA_DATA_DIR>/raw/gaia_dr3_full_sky_100pc.parquet`.
 
-## Vérification hors ligne
-
-```powershell
-python main.py --full-sky --offline --no-map
-```
-
-Cette commande charge le catalogue local sans acquisition
-réseau.
-
-## Démarrage manuel
+## Running the application
 
 ```powershell
 python -m uvicorn src.api.server:app --host 127.0.0.1 --port 8000
 ```
 
-Interface locale :
+Then open <http://127.0.0.1:8000/explorer/>.
 
-    http://127.0.0.1:8000/explorer/
+The server binds to loopback only and is not designed to be exposed to a
+network. Do not start a second instance on the same port.
 
-Ne pas démarrer une seconde instance si le serveur est
-déjà actif.
+## Using the interface
 
-## Démarrage automatisé
+Once the scene is loaded, the tool panels provide:
 
-L'automatisation du démarrage et l'accès distant privé
-relèvent de l'installation locale du propriétaire. Ils ne
-font pas partie de ce dépôt et ne sont pas nécessaires à
-l'utilisation de l'application.
+| Tool | What it does |
+|---|---|
+| Search | Accepts a Gaia identifier (`1234…` or `Gaia DR3 1234…`) or an astronomical name; a name is resolved through the local cache, then SIMBAD |
+| Source panel | Shows the physical attributes of the selected star, with `null` for values the catalogue does not provide |
+| HR diagram | Plots `M_G` against `BP − RP` for the catalogue and highlights the current selection |
+| Distance tool | Measures the distance between two chosen points or from the Sun, and estimates travel time at a given speed |
+| Filters | Restrict the displayed set by distance, magnitude, colour, parallax S/N and data availability |
+| Time control | Moves the epoch within ±100,000 years and draws trajectories for sources with usable kinematics |
+| Rankings | Lists the closest encounters and the fastest stars, with the model assumptions stated |
+| Stellar rendering | Adjusts the magnitude limit and the point size of the rendered stars |
 
-## Tests automatisés
+Only stars with complete kinematics move in the time simulation by default;
+partial kinematics are available on request and assume a zero radial velocity.
 
-Python :
+## Tests
 
 ```powershell
-python -m pytest -q
+python -m pytest -q          # Python
+Push-Location web; npm test; Pop-Location   # JavaScript
 ```
 
-JavaScript :
+At the current commit: **417 Python tests** and **256 JavaScript tests**, all
+passing. The suites are offline — network access and filesystem writes are
+mocked, and the offline test fails the run if either is attempted.
 
-```powershell
-Push-Location web
-npm test
-Pop-Location
-```
+## Scientific methods
 
-Dernière référence validée au 1er décembre 2026 :
+A summary of what the code actually computes:
 
-- 410 tests Python réussis
-- 256 tests JavaScript réussis
-- 372 226 sources chargées hors ligne
+- **Selection:** Gaia DR3 `gaiadr3.gaia_source`, `parallax >= 1000/r` and
+  `parallax_over_error >= 10`.
+- **Partition:** HEALPix level 2–8 on the identifier range derived from the
+  source identifier encoding, with adaptive subdivision.
+- **Distances:** `d = 1000/ϖ` with ϖ in mas, giving pc.
+- **Positions:** heliocentric ICRS Cartesian coordinates.
+- **Velocities:** `v = v_r r̂ + (A μ_α*/ϖ) ê_α + (A μ_δ/ϖ) ê_δ`, with
+  `A = 4.74047046 km/s`.
+- **Propagation:** rectilinear uniform motion from epoch J2016.0.
+- **Encounters:** analytic minimum of the distance to the Sun.
+- **Photometry:** `M_G = m_G − 5 log10(d/10)`.
+- **Precision:** float64 for computation, float32 buffers for the browser.
 
-## Principes scientifiques
+Formulas, units, constants, hypotheses and biases are documented in
+[docs/science.md](docs/science.md). The HTTP interface is described in
+[docs/api.md](docs/api.md), data provenance and licensing in
+[docs/data.md](docs/data.md).
 
-- Conservation des mesures originales.
-- Coordonnées cartésiennes dans le repère ICRS.
-- Distances estimées par inversion de la parallaxe.
-- Calculs scientifiques principaux en float64.
-- Représentation graphique en float32.
-- Propagation temporelle rectiligne uniforme.
-- Distinction entre cinématique complète et partielle.
-- Absence de vitesse radiale non assimilée à une
-  mesure réelle.
+## Limitations
 
-## Limites scientifiques actuelles
+These are properties of the current implementation, not future work items:
 
-- La qualité observationnelle individuelle de toutes
-  les sources n'est pas certifiée.
-- Les distances issues des parallaxes sont des estimations.
-- Les accélérations gravitationnelles ne sont pas modélisées.
-- Les couleurs stellaires sont illustratives.
-- Les incertitudes et covariances ne sont pas encore
-  propagées dans toutes les fonctionnalités.
-- Certaines mesures interactives utilisent les données
-  graphiques float32.
-- Les classements de rapprochements constituent des
-  listes de candidats et non des prédictions certifiées.
+- **No uncertainty propagation.** Distances, velocities, propagated positions
+  and encounter parameters are point estimates. The API reports
+  `"uncertainties_propagated": false`.
+- **Distances are a first-order parallax inversion** (`1000/ϖ`), biased at low
+  signal-to-noise. The S/N cut reduces but does not remove the bias.
+- **Truncation bias.** Selecting on measured parallax biases the retained
+  sample towards overestimated parallaxes.
+- **54.4 % of the reference catalogue has no radial velocity**, so their
+  propagated positions assume a zero radial velocity.
+- **Rectilinear motion only** over ±100,000 years: no Galactic acceleration,
+  no gravitational interactions.
+- **No extinction or reddening correction**, so the colour–magnitude diagram is
+  a raw observational diagram.
+- **Illustrative stellar colours**, not a calibrated rendering.
+- **Untrusted individual quality.** Gaia quality indicators such as `ruwe` are
+  not yet used.
+- **Windows only.** Two modules use Windows-specific APIs (`msvcrt`,
+  `Path.is_junction`); no cross-platform fallback exists yet.
+- **Single-machine, single-user server.** All data is held in RAM; the design
+  targets a 100 pc catalogue, not the full release.
+- **The interface has not been validated visually or for accessibility.**
 
-## Sauvegardes
+## Roadmap
 
-Les sauvegardes hors ligne comprennent le projet et
-les données locales.
+1. Scientific audit of the DR3 pipeline — closed with reservations.
+2. Technical audit — closed.
+3. Verified offline backup — done.
+4. Repository perimeter and first versioned baseline — done.
+5. Public documentation (this file and `docs/`) — in progress.
+6. Licence decision, contribution guidelines, continuous integration and
+   automated secret scanning.
+7. Scientific and technical corrections (uncertainty propagation, quality
+   indicators, portability).
+8. Adaptation to Gaia DR4.
+9. Visual design pass.
+10. Final validation and publication.
 
-Elles sont conservées sur un support externe chiffré
-et contrôlées par empreintes SHA-256.
+**Gaia DR4** is announced by ESA for **2 December 2026, 12:00 CET**. It is not
+used by this project: `config/settings.py` refuses any release other than
+`DR3`. The identifier encoding, the available columns and the selection
+thresholds must be re-verified against the DR4 data model before any migration.
 
-La restauration complète reste à valider.
+## Data terms of use
 
-## Feuille de route
+The software and the data have **separate** legal regimes. The licence of this
+repository does not grant any right over the astronomical data.
 
-1. Audit scientifique DR3 - clôturé avec réserves.
-2. Audit technique - en cours.
-3. Corrections scientifiques et techniques.
-4. Adaptation à Gaia DR4.
-5. Refonte graphique et direction artistique.
-6. Documentation et validation finale.
+- **Gaia data** are distributed by ESA under **CC BY-NC 3.0 IGO**: attribution
+  is mandatory and commercial use requires prior authorisation. Catalogue
+  files, caches and extracts are therefore **not** distributed with this
+  software and must not be committed.
+- **SIMBAD**, operated at CDS Strasbourg, is used for name resolution; it
+  requests citation of Wenger et al. (2000).
 
-## Sources astronomiques
+Required acknowledgement when using this software with Gaia data:
 
-- Gaia : https://www.cosmos.esa.int/web/gaia
-- SIMBAD : https://simbad.cds.unistra.fr/
-- Gaia TAP Heidelberg : https://gaia.ari.uni-heidelberg.de/tap
+> This work has made use of data from the European Space Agency (ESA) mission
+> Gaia (<https://www.cosmos.esa.int/gaia>), processed by the Gaia Data
+> Processing and Analysis Consortium (DPAC,
+> <https://www.cosmos.esa.int/web/gaia/dpac/consortium>). Funding for the DPAC
+> has been provided by national institutions, in particular the institutions
+> participating in the Gaia Multilateral Agreement.
+
+Details, links and the redistribution rules are in [docs/data.md](docs/data.md).
 
 ## Licence
 
-Licence du projet non définie à ce stade.
+**No licence has been chosen yet.** Until one is added, the default rules of
+copyright apply and the code may not be reused or redistributed. A licence will
+be selected by the project owner before any public release.
+
+## Author
+
+Hugo_fan_dastro — <https://github.com/HugoFanDastro>

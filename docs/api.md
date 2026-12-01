@@ -1,0 +1,204 @@
+# HTTP API
+
+The API is served by FastAPI on `http://127.0.0.1:8000`. OpenAPI, Swagger UI
+and ReDoc are disabled: this document is the interface description.
+
+All routes except `/` and the static ones require a catalogue loaded at
+startup; if the catalogue cannot be loaded, the process fails to start.
+
+## Common behaviour
+
+| Header | Direction | Meaning |
+|---|---|---|
+| `X-GAIA-Catalogue-Generation` | response | Generation id of the loaded catalogue |
+| `X-GAIA-Catalogue-Generation` | request (optional) | Generation the client believes it has |
+
+If a request carries a generation that differs from the loaded one, the server
+answers **409** with a JSON body `{"detail": "Generation du catalogue obsolete."}`
+and the current generation header. API responses are always
+`Cache-Control: no-store`.
+
+Every response also carries the security headers described in
+[architecture.md](architecture.md#security-model).
+
+## Catalogue routes
+
+### `GET /`
+
+Liveness probe.
+
+```json
+{"application": "GAIA Explorer", "status": "online"}
+```
+
+### `GET /api/metadata`
+
+Protocol description and catalogue statistics. This is the entry point for any
+client that needs to decode the binary arrays.
+
+| Field | Meaning |
+|---|---|
+| `binary_protocol_version` | `1` |
+| `catalogue_generation` | Opaque id, changes at each load |
+| `release`, `radius_pc`, `source_count` | Catalogue identity |
+| `reference_epoch`, `max_simulation_years` | `2016.0`, `100000` |
+| `motion_complete_count`, `motion_partial_count`, `motion_unavailable_count` | Kinematic state counts |
+| `coordinate_unit`, `coordinate_frame`, `components`, `dtype`, `byte_order`, `position_bytes` | Position buffer description |
+| `kinematic_*` | Kinematic buffer description (components, dtype, size) |
+| `scientific_*` | Scientific buffer description (5 components) |
+| `color_*` | Colour buffer description |
+| `magnitude_*` | Absolute magnitude buffer description |
+| `catalogue_memory_bytes`, `loading_time_s` | Server-side statistics |
+
+### Binary buffers
+
+All are `application/octet-stream`, little-endian, in catalogue row order.
+
+| Route | Content |
+|---|---|
+| `GET /api/positions` | x, y, z — float32, pc |
+| `GET /api/colors` | r, g, b — uint8 |
+| `GET /api/magnitudes` | absolute G magnitude — float32 |
+| `GET /api/kinematics` | vx, vy, vz (pc/yr) and `motion_status` — float32 |
+| `GET /api/scientific` | distance_pc, bp_rp, parallax_snr, proper_motion_available, radial_velocity_available — float32 |
+
+### `GET /api/source/{index}`
+
+Per-source record by row index (not by `source_id`). Returns **404** if the
+index is out of range.
+
+```json
+{
+  "index": 289271,
+  "source_id": "…",
+  "distance_pc": 42.1,
+  "distance_ly": 137.3,
+  "ra_deg": 0.0,
+  "dec_deg": 0.0,
+  "parallax_mas": 23.7,
+  "parallax_error_mas": 0.02,
+  "parallax_snr": 1185.0,
+  "pmra_mas_yr": 0.0,
+  "pmdec_mas_yr": 0.0,
+  "radial_velocity_km_s": null,
+  "apparent_g_mag": 8.1,
+  "absolute_g_mag": 5.0,
+  "bp_rp": 0.8,
+  "position_pc": {"x": 0.0, "y": 0.0, "z": 0.0}
+}
+```
+
+Missing or non-finite values are returned as `null`, never as zero.
+
+### `GET /api/search?q=<query>`
+
+Search by Gaia identifier. The prefix `Gaia DR3 ` is accepted and stripped.
+The query must be 1–19 digits; anything else returns **404**.
+
+- **200** — the same record as `/api/source/{index}`
+- **404** — identifier absent from the local catalogue
+
+### `GET /api/search/name?q=<name>&offline=<bool>`
+
+Resolve an astronomical name through the local cache, then SIMBAD, then the
+catalogue.
+
+```json
+{
+  "query": "Sirius",
+  "status": "found",
+  "index": 12345,
+  "gaia_ids": ["…"],
+  "from_cache": false,
+  "provider": "SIMBAD",
+  "gaia_release": "DR3",
+  "server": "simbad.cds.unistra.fr",
+  "identifiers": ["…"],
+  "resolved_at": "2026-12-01T09:00:00+00:00"
+}
+```
+
+Status values: `found` (resolved and present locally),
+`not_in_local_catalogue`, `offline_unavailable`, `not_found`, `no_gaia_dr3`,
+`ambiguous`.
+
+- **400** — invalid name (empty or longer than 120 characters)
+- **503** — all SIMBAD mirrors unavailable
+
+With `offline=true` no network request is made; an uncached name returns
+`offline_unavailable`.
+
+## Ranking routes
+
+### `GET /api/encounters`
+
+Closest approaches of catalogue stars to the Sun, under rectilinear uniform
+motion.
+
+| Parameter | Type | Default | Range |
+|---|---|---|---|
+| `direction` | `all` \| `past` \| `future` | `all` | — |
+| `max_years` | float | 100000 | > 0, ≤ 100000 |
+| `limit` | int | 50 | 1–1000 |
+
+```json
+{
+  "release": "DR3",
+  "reference_epoch": 2016.0,
+  "direction": "all",
+  "max_years": 100000,
+  "model": "linear_uniform_motion",
+  "uncertainties_propagated": false,
+  "quality_validated": false,
+  "complete_motion_only": true,
+  "catalogue_source_count": 372226,
+  "eligible_source_count": 169740,
+  "count": 50,
+  "results": [
+    {
+      "index": 0,
+      "source_id": "…",
+      "current_distance_pc": 0.0,
+      "closest_time_years": 0.0,
+      "closest_epoch": 2016.0,
+      "closest_distance_pc": 0.0,
+      "closest_distance_ly": 0.0,
+      "speed_km_s": 0.0
+    }
+  ]
+}
+```
+
+`eligible_source_count` is the number of sources with complete kinematics, i.e.
+the population the ranking was computed from.
+
+### `GET /api/velocities`
+
+Space-velocity ranking.
+
+| Parameter | Type | Default | Range |
+|---|---|---|---|
+| `limit` | int | 50 | 1–1000 |
+
+Same envelope as `/api/encounters`, with `unit: "km/s"` and results of the form
+`{"index", "source_id", "speed_km_s"}`. Only complete kinematics are ranked.
+
+## Static routes
+
+| Route | Content |
+|---|---|
+| `GET /explorer/` | The web client entry point (`index.html`) |
+| `GET /explorer/{filename}` | Allowlisted client asset (`*.js`, `index.html`) |
+| `GET /vendor/three/{filename}` | Allowlisted three.js files only |
+
+Any other filename returns **404**, including files that exist on disk. There
+is no directory listing and no generic static mount.
+
+## Error model
+
+- Unhandled server exceptions return **500** `text/plain` with
+  `Cache-Control: no-store`; the exception text is not exposed to the client.
+- Validation errors return **400** or **422** depending on the route.
+- The API never returns a partial binary buffer: buffers are immutable for the
+  lifetime of a catalogue generation, and a generation mismatch is signalled
+  with 409 rather than mixed data.
