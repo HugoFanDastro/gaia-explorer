@@ -1,8 +1,8 @@
 ﻿# Continuous integration for GAIA Explorer.
 #
-# Validated locally before being written: the locked Python environment and
-# `npm ci` install from scratch, both suites pass, and the gitleaks scan is
-# clean. This workflow has NOT been executed on GitHub (no remote exists yet).
+# Validated locally before being written, then executed on GitHub: the locked
+# Python environment and `npm ci` install from scratch, all three jobs pass on
+# `main`, and both gitleaks scans are clean (run 46702566634, commit 9b964bf).
 #
 # Design constraints:
 # - Windows only, because that is the only validated platform.
