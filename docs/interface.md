@@ -70,10 +70,11 @@ element covering it: time slider, play button, `#sources`, `#fps`,
 navigation mode, magnitude limit, rankings close button, HR canvas. The document
 itself does not scroll, and neither rail scrolls at these three sizes.
 
-Captures are stored in `docs/internal/captures/` (not versioned). The 1366×768
-and 1440×900 captures show the whole layout; the 1920×1080 one was cropped by
-the capture tool and only the DOM measurements cover the right rail and the
-band at that size.
+Captures are stored in `docs/internal/captures/` (not versioned). Only the
+1366×768 one shows the complete layout: the 1440×900 and 1920×1080 captures were
+cropped by the capture tool before reaching the right rail, so the geometry of
+the right rail and of the band at those sizes rests on the DOM measurements
+above, not on the images.
 
 ## Accessibility
 
