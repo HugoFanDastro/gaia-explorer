@@ -1,0 +1,53 @@
+# Line ending and content policy.
+#
+# The repository stores text files with LF endings. Working trees may use the
+# platform native ending on checkout; Git normalises on commit, so diffs stay
+# stable across platforms.
+#
+# No mass renormalisation was performed when this file was introduced: existing
+# files keep the form they were committed with, and normalisation applies to
+# files as they are next modified.
+
+* text=auto
+
+# Source code and documentation: always LF in the working tree.
+*.py       text eol=lf
+*.js       text eol=lf
+*.mjs      text eol=lf
+*.html     text eol=lf
+*.css      text eol=lf
+*.json     text eol=lf
+*.md       text eol=lf
+*.txt      text eol=lf
+*.ini      text eol=lf
+*.cfg      text eol=lf
+*.toml     text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+.gitignore    text eol=lf
+.gitattributes text eol=lf
+
+# Windows scripts keep CRLF, which is what their interpreters and editors
+# expect on this platform.
+*.ps1      text eol=crlf
+*.psm1     text eol=crlf
+*.bat      text eol=crlf
+*.cmd      text eol=crlf
+
+# Astronomical data, archives and images: never converted, never diffed.
+*.parquet  binary
+*.fits     binary
+*.vot      binary
+*.xml.gz   binary
+*.hc       binary
+*.zip      binary
+*.7z       binary
+*.png      binary
+*.jpg      binary
+*.jpeg     binary
+*.gif      binary
+*.webp     binary
+*.ico      binary
+*.woff     binary
+*.woff2    binary
+*.ttf      binary
