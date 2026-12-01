@@ -1,0 +1,27 @@
+# Configuration Gitleaks du depot GAIA Explorer.
+#
+# Objectif : analyser le code du projet, pas les dependances installees.
+#
+# Les environnements virtuels et node_modules contiennent des fichiers de test
+# tiers (par exemple les tests de pyarrow) qui declenchent des regles
+# generiques sur des chaines de test. Ils ne sont pas versionnes et ne font pas
+# partie du code livre.
+#
+# Usage :
+#   gitleaks git .              # historique complet
+#   gitleaks git --staged .     # index, avant commit
+#   gitleaks dir .              # arbre de travail
+#
+# Les rapports produits doivent rester prives et ne jamais etre committes.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Environnements de dependances non versionnes"
+paths = [
+  '''\.venv/''',
+  '''/node_modules/''',
+  '''/__pycache__/''',
+  '''/\.pytest_cache/''',
+]
