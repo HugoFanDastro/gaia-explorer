@@ -262,8 +262,9 @@ thresholds must be re-verified against the DR4 data model before any migration.
 
 ## Data terms of use
 
-The software and the data have **separate** legal regimes. The licence of this
-repository does not grant any right over the astronomical data.
+The software and the data have **separate** legal regimes. The repository is
+MIT-licensed, but that licence covers the software only: it grants no right
+over the astronomical data.
 
 - **Gaia data** are distributed by ESA under **CC BY-NC 3.0 IGO**: attribution
   is mandatory and commercial use requires prior authorisation. Catalogue
@@ -298,9 +299,21 @@ no remote exists yet — so CI is prepared, not proven.
 
 ## Licence
 
-**No licence has been chosen yet.** Until one is added, the default rules of
-copyright apply and the code may not be reused or redistributed. A licence will
-be selected by the project owner before any public release.
+The original GAIA Explorer code is released under the **MIT licence**
+(Copyright (c) 2026 Hugo_fan_dastro); see [LICENSE](LICENSE).
+
+Four distinct regimes apply and must not be confused:
+
+| Element | Terms |
+|---|---|
+| Original code (`src/`, `web/`, `tests/`, `tools/`, `config/`, documentation) | **MIT** |
+| Third-party dependencies | Their own licences, all permissive: BSD-3-Clause (numpy, pandas, astropy, astroquery, scipy, uvicorn, httpx, pyvo), MIT (plotly, pytest, fastapi, and three.js in the browser), Apache-2.0 (pyarrow, requests), MPL-2.0 (certifi). None of them is redistributed by this repository: `pip` and `npm` install them |
+| Gaia data | **CC BY-NC 3.0 IGO** (ESA) — not covered by the MIT licence and not distributed here |
+| SIMBAD | Free service under **ODbL** (CDS Strasbourg) — queried at run time, not redistributed |
+
+The MIT licence covers only what the copyright holder wrote. It grants no right
+over the Gaia catalogue, over SIMBAD content, or over the dependencies the
+project declares.
 
 ## Author
 

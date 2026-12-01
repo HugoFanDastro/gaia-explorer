@@ -27,6 +27,7 @@
 *.cff      text eol=lf
 .gitignore    text eol=lf
 .gitattributes text eol=lf
+LICENSE       text eol=lf
 
 # Windows scripts keep CRLF, which is what their interpreters and editors
 # expect on this platform.

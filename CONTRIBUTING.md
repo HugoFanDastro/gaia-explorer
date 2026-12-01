@@ -3,9 +3,10 @@
 Thanks for considering a contribution. This document describes how the project
 is built, tested and reviewed, and what a change is expected to include.
 
-> **Status.** The project is a research prototype under active development. A
-> licence has not been chosen yet, so the default rules of copyright apply:
-> please open an issue before starting substantial work.
+> **Status.** The project is a research prototype under active development. The
+> original code is released under the MIT licence (see [LICENSE](LICENSE)),
+> which covers no astronomical data: please open an issue before starting
+> substantial work.
 
 ## Development installation
 

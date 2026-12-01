@@ -2,13 +2,15 @@
 #
 # Only verified information is declared here. Nothing has been published yet:
 # there is no version number, no release date, no DOI and no archived record,
-# and no licence has been chosen, so those fields are deliberately absent.
-# Add them once they exist and are confirmed by the project owner.
+# so those fields are deliberately absent; add them once they exist and are
+# confirmed by the project owner. The licence was chosen on 1 December 2026 and
+# covers the original software only, never the Gaia or SIMBAD data.
 
 cff-version: 1.2.0
 message: "If you use this software, please cite it using the metadata below."
 title: "GAIA Explorer"
 type: software
+license: MIT
 abstract: >-
   Interactive three-dimensional explorer of the Gaia DR3 stellar neighbourhood,
   with scientific tooling for distances, space velocities, temporal

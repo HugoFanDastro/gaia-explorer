@@ -53,6 +53,9 @@ See [science.md](science.md) for what those cuts mean and do not mean.
 
 ## Licensing of the data
 
+The software licence of this repository (MIT) covers the original code only.
+Nothing in this file is relicensed by it.
+
 ### Gaia
 
 Gaia data are distributed by ESA under the **Creative Commons
@@ -101,8 +104,9 @@ version control.
 
 - No catalogue, cache, FITS, VOTable or Parquet file is committed.
 - No audit report is committed.
-- Data licences are documented separately from the software licence; the
-  software licence (not yet chosen) does not cover the data.
+- Data licences are documented separately from the software licence: the MIT
+  licence of this repository covers the original code only, and grants no right
+  over the data, the caches or the SIMBAD content.
 - Any figure quoted from the data (source counts, completeness fractions) is
   measured on the local extraction and labelled as such.
 
