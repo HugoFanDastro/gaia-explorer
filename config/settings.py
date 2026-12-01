@@ -1,7 +1,29 @@
+import os
 from pathlib import Path
 
-# Stockage local, hors OneDrive
-DATA_DIR = Path(r"C:\GAIA_Data")
+# Racine du stockage local.
+#
+# Les donnees sont volontairement conservees hors de l'arborescence du code :
+# les catalogues et les caches sont volumineux et ne doivent jamais etre
+# versionnes.
+#
+# La racine peut etre remplacee par la variable d'environnement
+# GAIA_DATA_DIR. En son absence, l'emplacement Windows historique est
+# conserve a l'identique.
+DATA_DIR_ENV_VAR = "GAIA_DATA_DIR"
+
+if os.name == "nt":
+    DEFAULT_DATA_DIR = Path(r"C:\GAIA_Data")
+else:
+    DEFAULT_DATA_DIR = Path.home() / "GAIA_Data"
+
+_configured_data_dir = os.environ.get(DATA_DIR_ENV_VAR, "").strip()
+
+DATA_DIR = (
+    Path(_configured_data_dir).expanduser()
+    if _configured_data_dir
+    else DEFAULT_DATA_DIR
+)
 
 RAW_DIR = DATA_DIR / "raw"
 PROCESSED_DIR = DATA_DIR / "processed"
