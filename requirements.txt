@@ -8,5 +8,5 @@ scipy==1.18.1
 requests==2.34.2
 pytest==9.2.0
 fastapi==0.165.0
-uvicorn==0.54.0
+uvicorn==0.55.0
 httpx2==2.16.2
