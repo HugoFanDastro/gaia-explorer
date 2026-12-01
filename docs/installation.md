@@ -144,6 +144,11 @@ Then open <http://127.0.0.1:8000/explorer/>.
 The server loads the catalogue into memory at startup. Do not start a second
 instance on the same port; uvicorn will fail to bind.
 
+The interface was measured at 1366×768, 1440×900 and 1920×1080. Below about
+900 px of window height, opening the HR diagram and the time control together
+leaves a small plot; see [interface.md](interface.md) for the layout rules and
+the measured geometry.
+
 ## Running the tests
 
 ```powershell
@@ -156,7 +161,7 @@ npm test
 Pop-Location
 ```
 
-Reference results at the current commit: **440 Python tests** and **256
+Reference results at the current commit: **449 Python tests** and **256
 JavaScript tests**, all passing. The suites are offline: network calls and
 filesystem writes are mocked, and `tests/test_offline.py` fails the run if the
 offline path attempts either.

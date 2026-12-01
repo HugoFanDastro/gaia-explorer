@@ -178,6 +178,31 @@ Once the scene is loaded, the tool panels provide:
 Only stars with complete kinematics move in the time simulation by default;
 partial kinematics are available on request and assume a zero radial velocity.
 
+### Panel layout
+
+The panels sit in two fixed rails and a bottom band instead of being scattered
+over the scene: information and tools on the left, the selected source and the
+rendering controls on the right, the time control across the bottom. The HR
+diagram is bounded between the two rails and above the time band, so it can no
+longer cover another panel and the time slider stays usable while it is open.
+No stacking level was raised to obtain this: the panels are laid out in normal
+flow inside their rails.
+
+The layout was measured in the browser at **1366×768, 1440×900 and 1920×1080**:
+at each size no panel overlaps another and every control answers the pointer.
+On a 768-pixel-high window, opening the HR panel and the time band together
+leaves the diagram about 150 px high; on taller windows it returns to its
+natural size. See [docs/interface.md](docs/interface.md).
+
+### Accessibility
+
+The time slider, the HR canvas and the 3D canvas carry accessible names, the
+scene has a text description for assistive technology, and keyboard focus is
+visible on every control. The interface has **not** been audited against WCAG
+and no conformance level is claimed; a WebGL scene cannot be made equivalent to
+a textual description, and only the selected source and the diagram stats are
+available in text.
+
 ## Tests
 
 ```powershell
@@ -185,9 +210,14 @@ python -m pytest -q          # Python
 Push-Location web; npm test; Pop-Location   # JavaScript
 ```
 
-At the current commit: **440 Python tests** and **256 JavaScript tests**, all
+At the current commit: **449 Python tests** and **256 JavaScript tests**, all
 passing. The suites are offline — network access and filesystem writes are
 mocked, and the offline test fails the run if either is attempted.
+
+`tests/test_interface_structure.py` parses `web/index.html` and `web/explorer.js`
+without a browser and locks the layout decisions: panels belong to their rail,
+the rails neutralise inherited positioning, no z-index above 120 is introduced,
+the HR diagram stays bounded, and the accessible names are present.
 
 Read-only inspection scripts live in `tools/` and are not part of the suite:
 `audit_cache`, `audit_catalogue_integrity` and `benchmark_kinematics`. See
@@ -242,11 +272,11 @@ These are properties of the current implementation, not future work items:
 - **Interface validation is partial.** It was inspected on 1 December 2026
   against a synthetic 4,200-source catalogue: search by identifier, source
   panel, HR diagram, time control, encounter rankings and the error paths were
-  exercised in a real browser. No accessibility audit has been performed, and
-  three HUD panels collide at 1440×900: the "Diagramme HR" button covers the
-  status lines, an open HR panel covers the time control, and the navigation
-  panel covers the bottom of the rankings list. Closing the HR panel restores
-  the time control.
+  exercised in a real browser, at 1366×768, 1440×900 and 1920×1080. The four
+  panel collisions reported by the first audit are fixed and the geometry was
+  re-measured at each size. No accessibility audit has been performed, and no
+  WCAG conformance is claimed. Intermediate window sizes, other browsers than
+  the packaged Chromium and high-DPI scaling were not examined.
 
 ## Roadmap
 
@@ -261,8 +291,9 @@ These are properties of the current implementation, not future work items:
 7. Scientific and technical corrections (uncertainty propagation, quality
    indicators, portability).
 8. Adaptation to Gaia DR4.
-9. Visual design pass, including the panel collisions found on
-   1 December 2026.
+9. Visual design pass. The panel collisions found on 1 December 2026 were
+   corrected by a layout change (mission G08-B); the design pass itself is
+   still open.
 10. Final validation and publication.
 
 **Gaia DR4** is announced by ESA for **2 December 2026, 12:00 CET**. It is not

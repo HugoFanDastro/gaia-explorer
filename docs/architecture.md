@@ -101,6 +101,34 @@ index.html
 Three.js is served from `/vendor/three/` by the API; the client has no CDN
 dependency.
 
+### Interface layout
+
+`index.html` holds one stylesheet block per concern and a final block that
+replaced the per-panel absolute positioning:
+
+```
+#hud-left   .hud-dock   left rail, 350 px, flex column, scrolls if needed
+#hud-right  .hud-dock   right rail, 320 px, flex column, bottom-aligned
+#hr-panel               bounded box: top 150 px, bottom 76 px (265 px when
+                        the time band is open), width min(660px, 100vw - 780px)
+#time-panel             centred band, 620 px wide, closed by default
+```
+
+Each rail child is forced to `position: static; inset: auto`, so the panels
+stack in normal flow instead of covering one another; the rule uses id-based
+selectors (`#hud-left > *`) because the older per-panel `#id` rules carry
+`position: fixed` and win over a class-only selector. No stacking level was
+raised for this: the highest `z-index` in the page is still 120.
+
+The HR diagram is the only element that stays positioned; it is bounded so that
+it can neither reach the rails nor the time band, and `:has(#time-panel[open])`
+shrinks it when the band is expanded. Its canvas keeps its 640×440 ratio by
+capping the width against the viewport height, not by clamping the height.
+
+Details, the measured geometry at 1366×768, 1440×900 and 1920×1080, the
+accessible names and the remaining limitations are in
+[interface.md](interface.md).
+
 ## Binary protocol
 
 All large arrays travel as raw little-endian bytes with sizes and dtypes
