@@ -59,6 +59,16 @@ async function main() {
         window.innerHeight
     );
 
+    renderer.domElement.setAttribute("role", "img");
+    renderer.domElement.setAttribute(
+        "aria-label",
+        "Vue tridimensionnelle du voisinage solaire"
+    );
+    renderer.domElement.setAttribute(
+        "aria-describedby",
+        "scene-description"
+    );
+
     document.body.appendChild(renderer.domElement);
 
     let contextLost = false;
