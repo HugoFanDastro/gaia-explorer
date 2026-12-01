@@ -39,6 +39,13 @@ jobs:
       - name: Install locked dependencies
         run: python -m pip install -r requirements-lock.txt
 
+      # The static-asset tests request /vendor/three/*, which the server serves
+      # from web/node_modules/three. Without this install those requests return
+      # 404 and the suite fails, so the Python job needs the web build too.
+      - name: Install the Three.js build served by the API
+        working-directory: web
+        run: npm ci
+
       - name: Run the Python suite
         run: python -m pytest -q
 

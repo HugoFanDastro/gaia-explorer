@@ -197,7 +197,10 @@ CI downloads a pinned version and verifies its SHA-256.
 `.github/workflows/ci.yml` runs three jobs on `windows-latest`: the Python suite
 against the locked environment, `npm ci` followed by the syntax check and the
 JavaScript suite, and a gitleaks scan of the full history and the working tree.
-It requests read-only repository permissions and uses no secret.
+It requests read-only repository permissions and uses no secret. Because the
+static-asset tests request `/vendor/three/*`, which the server serves from
+`web/node_modules/three`, the Python job also runs `npm ci` in `web/` before
+`pytest`.
 
 **This workflow has not been executed on GitHub**: no remote exists yet. It is
 written and reviewed, not proven.
