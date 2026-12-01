@@ -149,14 +149,6 @@
 
 <body>
 
-<div id="info">
-    <strong>GAIA Explorer</strong>
-    <div>Prototype WebGL</div>
-    <div id="status">Chargement...</div>
-    <div id="sources">Sources : --</div>
-    <div id="fps">FPS : --</div>
-    <div id="loading">Chargement : --</div>
-</div>
 
 <script type="module" src="./explorer.js"></script>
 
@@ -239,74 +231,6 @@
 
 </style>
 
-<aside id="source-panel" hidden>
-    <button id="close-source">Fermer</button>
-
-    <h2 id="source-catalogue-title">Source Gaia</h2>
-
-    <div id="source-details"></div>
-
-
-    <button id="center-source">
-        Centrer sur la source
-    </button>
-
-    <section id="trajectory-section">
-
-        <h3>Trajectoire stellaire</h3>
-
-        <label>
-            <input
-                type="checkbox"
-                id="trajectory-enabled"
-            >
-            Afficher la trajectoire 3D
-        </label>
-
-        <div id="trajectory-information"
-             role="status"></div>
-
-        <button id="trajectory-jump" disabled>
-            Rejoindre le passage au plus pres
-        </button>
-
-        <div class="trajectory-legend">
-
-            <div style="color:#a58aff">
-                ━ Trajectoire passee
-            </div>
-
-            <div style="color:#55c9ef">
-                ━ Trajectoire future
-            </div>
-
-            <div style="color:#ffffff">
-                ○ Position <span id="trajectory-reference-epoch"></span>
-            </div>
-
-            <div style="color:#55ffb0">
-                ○ Passage au plus pres
-            </div>
-
-            <div style="color:#ffd568">
-                ┄ Distance minimale
-            </div>
-
-            <div style="color:#ffaa55">
-                → Vecteur vitesse (10 000 ans)
-            </div>
-
-        </div>
-
-        <p class="trajectory-note">
-            Modele rectiligne uniforme sur
-+/- <span id="trajectory-horizon"></span> ans.
-            Incertitudes non propagees.
-            Qualite des vitesses non certifiee.
-        </p>
-
-    </section>
-</aside>
 
 <style>
     #source-panel {
@@ -404,49 +328,6 @@
 </style>
 
 
-<aside id="navigation-panel">
-
-    <h3>Navigation</h3>
-
-    <div class="navigation-buttons">
-
-        <button id="navigation-mode">
-    Mode : orbital centre
-</button>
-
-        <button id="return-sun">
-            Retour au Soleil
-        </button>
-
-        <button id="global-view">
-            Vue globale
-        </button>
-
-    </div>
-
-    <label for="flight-speed">
-        Vitesse de vol :
-        <span id="flight-speed-label">1.00 pc/s</span>
-    </label>
-
-    <input
-        id="flight-speed"
-        type="range"
-        min="0.01"
-        max="20"
-        step="0.01"
-        value="1"
-    >
-
-    <div id="navigation-position"></div>
-
-    <div id="navigation-distance"></div>
-
-    <div id="navigation-hint">
-        Rotation et zoom autour de la cible.
-    </div>
-
-</aside>
 
 <style>
 
@@ -510,69 +391,6 @@
 </style>
 
 
-<aside id="photometric-panel">
-
-    <h3>Rendu stellaire</h3>
-
-    <label>
-
-        <input
-            id="photometric-mode"
-            type="checkbox"
-            checked
-        >
-
-        Luminosite dynamique
-
-    </label>
-
-    <div class="photometric-setting">
-
-        <label for="stellar-exposure">
-
-            Exposition :
-
-            <span id="stellar-exposure-label">
-                0.0
-            </span>
-
-        </label>
-
-        <input
-            id="stellar-exposure"
-            type="range"
-            min="-5"
-            max="10"
-            step="0.1"
-            value="0"
-        >
-
-    </div>
-
-    <div class="photometric-setting">
-
-        <label for="magnitude-limit">
-
-            Magnitude limite :
-
-            <span id="magnitude-limit-label">
-                18.0
-            </span>
-
-        </label>
-
-        <input
-            id="magnitude-limit"
-            type="range"
-            min="6"
-            max="30"
-            step="0.1"
-            value="18"
-        >
-
-    </div>
-
-</aside>
 
 <style>
 
@@ -633,190 +451,6 @@
 </style>
 
 
-<details id="scientific-panel">
-
-    <summary>Filtres scientifiques</summary>
-
-    <div class="filter-statistics">
-
-        <strong id="filter-count"></strong>
-
-        <div id="filter-percent"></div>
-
-        <small id="filter-time"></small>
-
-    </div>
-
-    <section class="filter-section">
-
-        <label>
-
-            <input
-                type="checkbox"
-                id="filter-distance-enabled"
-            >
-
-            Distance maximale au Soleil
-
-        </label>
-
-        <div id="filter-distance-label"></div>
-
-        <input
-            type="range"
-            id="filter-distance"
-            min="1"
-            max="100"
-            step="0.5"
-            value="100"
-        >
-
-    </section>
-
-    <section class="filter-section">
-
-        <label>
-
-            <input
-                type="checkbox"
-                id="filter-magnitude-enabled"
-            >
-
-            Magnitude absolue G
-
-        </label>
-
-        <div id="filter-magnitude-label"></div>
-
-        <small>Minimum</small>
-
-        <input
-            type="range"
-            id="filter-magnitude-min"
-            min="-10"
-            max="25"
-            step="0.1"
-            value="-10"
-        >
-
-        <small>Maximum</small>
-
-        <input
-            type="range"
-            id="filter-magnitude-max"
-            min="-10"
-            max="25"
-            step="0.1"
-            value="25"
-        >
-
-    </section>
-
-    <section class="filter-section">
-
-        <label>
-
-            <input
-                type="checkbox"
-                id="filter-color-enabled"
-            >
-
-            Indice de couleur BP-RP
-
-        </label>
-
-        <div id="filter-color-label"></div>
-
-        <small>Minimum</small>
-
-        <input
-            type="range"
-            id="filter-color-min"
-            min="-1"
-            max="6"
-            step="0.1"
-            value="-1"
-        >
-
-        <small>Maximum</small>
-
-        <input
-            type="range"
-            id="filter-color-max"
-            min="-1"
-            max="6"
-            step="0.1"
-            value="6"
-        >
-
-    </section>
-
-    <section class="filter-section">
-
-        <label>
-
-            <input
-                type="checkbox"
-                id="filter-snr-enabled"
-            >
-
-            Rapport signal/bruit minimal
-
-        </label>
-
-        <div id="filter-snr-label"></div>
-
-        <input
-            type="range"
-            id="filter-snr"
-            min="10"
-            max="200"
-            step="1"
-            value="10"
-        >
-
-    </section>
-
-    <section class="filter-section">
-
-        <strong>Mesures disponibles</strong>
-
-        <label class="filter-checkbox">
-
-            <input type="checkbox" id="filter-rv">
-
-            Vitesse radiale
-
-        </label>
-
-        <label class="filter-checkbox">
-
-            <input type="checkbox" id="filter-pm">
-
-            Mouvements propres
-
-        </label>
-
-        <label class="filter-checkbox">
-
-            <input
-                type="checkbox"
-                id="filter-color-available"
-            >
-
-            Indice BP-RP
-
-        </label>
-
-    </section>
-
-    <button id="filter-reset">
-
-        Reinitialiser les filtres
-
-    </button>
-
-</details>
 
 <style>
 
@@ -941,11 +575,6 @@
 </style>
 
 
-<button id="hr-open">
-
-    Diagramme HR
-
-</button>
 
 <aside id="hr-panel" hidden>
 
@@ -966,6 +595,9 @@
 
     <canvas
         id="hr-canvas"
+        role="img"
+        aria-label="Diagramme couleur-magnitude : magnitude absolue G en fonction de l'indice de couleur BP-RP"
+        aria-describedby="hr-stats"
         width="640"
         height="440"
     ></canvas>
@@ -1097,9 +729,13 @@
 
     display: block;
 
-    width: 100%;
-
+    /* Le canevas garde son rapport 640x440 : on borne sa largeur, la hauteur
+       suit. Sans cela, max-height ecrasait le diagramme verticalement.
+       Bande temporelle fermee, le diagramme dispose de toute la hauteur. */
+    width: min(100%, calc((100vh - 474px) * 1.4545));
     height: auto;
+    margin-left: auto;
+    margin-right: auto;
 
     margin-top: 12px;
 
@@ -1199,170 +835,7 @@
 </style>
 
 
-<button id="distance-open">
 
-    Mesures interstellaires
-
-</button>
-
-<aside id="distance-panel" hidden>
-
-    <header class="distance-header">
-
-        <strong>Mesures interstellaires</strong>
-
-        <button id="distance-close">
-
-            Fermer
-
-        </button>
-
-    </header>
-
-    <div class="distance-section">
-
-        <small>Source actuellement selectionnee</small>
-
-        <div id="distance-current"></div>
-
-        <div class="distance-buttons">
-
-            <button id="distance-set-a">
-
-                Definir A
-
-            </button>
-
-            <button id="distance-set-b">
-
-                Definir B
-
-            </button>
-
-        </div>
-
-    </div>
-
-    <div class="distance-section">
-
-        <strong style="color:#ffda65">
-
-            Point A
-
-        </strong>
-
-        <div id="distance-point-a"></div>
-
-        <button id="distance-sun-a">
-
-            Soleil comme A
-
-        </button>
-
-    </div>
-
-    <div class="distance-section">
-
-        <strong style="color:#ff9475">
-
-            Point B
-
-        </strong>
-
-        <div id="distance-point-b"></div>
-
-        <button id="distance-sun-b">
-
-            Soleil comme B
-
-        </button>
-
-    </div>
-
-    <div class="distance-section">
-
-        <strong>Distance spatiale estimee</strong>
-
-        <div id="distance-results"></div>
-
-    </div>
-
-    <div class="distance-section">
-
-        <strong>Simulateur de voyage</strong>
-
-        <div class="distance-speed-row">
-
-            <input
-                id="distance-speed"
-                type="number"
-                min="0"
-                step="any"
-                value="17"
-                aria-label="Vitesse du voyage"
-            >
-
-            <select id="distance-speed-unit">
-
-                <option value="km-s">
-
-                    km/s
-
-                </option>
-
-                <option value="percent-c">
-
-                    % de c
-
-                </option>
-
-            </select>
-
-        </div>
-
-        <div id="distance-travel-result"></div>
-
-        <small>
-
-            Vitesse constante, positions fixes,
-            sans acceleration ni freinage.
-            Duree dans le referentiel du catalogue.
-
-        </small>
-
-    </div>
-
-    <div class="distance-buttons">
-
-        <button id="distance-focus">
-
-            Cadrer A et B
-
-        </button>
-
-        <button id="distance-swap">
-
-            Inverser A/B
-
-        </button>
-
-        <button id="distance-clear">
-
-            Effacer
-
-        </button>
-
-    </div>
-
-    <p class="distance-note">
-
-        Distances estimees a partir des
-        parallaxes Gaia. Les incertitudes
-        astrometriques ne sont pas propagees.
-
-    </p>
-
-</aside>
 
 <style>
 
@@ -1559,12 +1032,16 @@
 
     <summary>Exploration temporelle</summary>
 
-    <div id="time-epoch">
-    Initialisation...
-    </div>
+    <div class="time-head">
 
-    <div id="time-relative">
+        <div id="time-epoch">
         Initialisation...
+        </div>
+
+        <div id="time-relative">
+            Initialisation...
+        </div>
+
     </div>
 
     <input
@@ -1574,6 +1051,7 @@
     max="0"
     step="1"
     value="0"
+    aria-label="Epoque relative depuis J2016.0, en annees"
     disabled
 >
 
@@ -1582,7 +1060,7 @@
     <span id="time-max-limit"></span>
 </div>
 
-    <div class="time-buttons">
+    <div class="time-controls">
 
         <button id="time-play">
             Lecture
@@ -1593,60 +1071,60 @@
         </button>
 
         <button id="time-reset">
-    Epoque de reference
-</button>
+            Epoque de reference
+        </button>
+
+        <label for="time-speed">
+            Vitesse
+        </label>
+
+        <select id="time-speed">
+
+            <option value="100">
+                100 ans/s
+            </option>
+
+            <option value="1000" selected>
+                1 000 ans/s
+            </option>
+
+            <option value="5000">
+                5 000 ans/s
+            </option>
+
+            <option value="10000">
+                10 000 ans/s
+            </option>
+
+            <option value="50000">
+                50 000 ans/s
+            </option>
+
+        </select>
 
     </div>
 
-    <label for="time-speed">
-        Vitesse temporelle
-    </label>
+    <div class="time-meta">
 
-    <select id="time-speed">
+        <label class="time-partial">
 
-        <option value="100">
-            100 ans/s
-        </option>
+            <input
+                id="time-partial"
+                type="checkbox"
+            >
 
-        <option value="1000" selected>
-            1 000 ans/s
-        </option>
+            Autoriser les extrapolations partielles
 
-        <option value="5000">
-            5 000 ans/s
-        </option>
+        </label>
 
-        <option value="10000">
-            10 000 ans/s
-        </option>
+        <div class="time-stat">
+            Animables : <strong id="time-active">0</strong>
+        </div>
 
-        <option value="50000">
-            50 000 ans/s
-        </option>
+        <div class="time-stat">
+            Fixes : <strong id="time-fixed">0</strong>
+        </div>
 
-    </select>
-
-    <hr>
-
-    <label>
-
-        <input
-            id="time-partial"
-            type="checkbox"
-        >
-
-        Autoriser les extrapolations partielles
-
-    </label>
-
-    <div class="time-stat">
-        Sources animables :
-        <strong id="time-active">0</strong>
-    </div>
-
-    <div class="time-stat">
-        Sources maintenues fixes :
-        <strong id="time-fixed">0</strong>
     </div>
 
     <div id="time-warning" hidden>
@@ -1663,91 +1141,7 @@
 </details>
 
 
-<button id="rankings-open">
-    Classements stellaires
-</button>
 
-<aside id="rankings-panel" hidden>
-
-    <div class="rankings-header">
-
-        <h2>Exploration cinematique</h2>
-
-        <button id="rankings-close"
-                aria-label="Fermer les classements">
-            X
-        </button>
-
-    </div>
-
-    <label class="rankings-control">
-
-        Classement
-
-        <select id="rankings-mode">
-
-            <option value="future">
-                Rencontres futures
-            </option>
-
-            <option value="past">
-                Rencontres passees
-            </option>
-
-            <option value="all">
-                Toutes les rencontres
-            </option>
-
-            <option value="speed">
-                Sources les plus rapides
-            </option>
-
-        </select>
-
-    </label>
-
-    <label class="rankings-control"
-           id="rankings-horizon-row">
-
-        Horizon temporel
-
-        <select id="rankings-horizon"></select>
-
-    </label>
-
-    <label class="rankings-control">
-
-        Nombre de resultats
-
-        <select id="rankings-limit">
-
-            <option value="10">10</option>
-
-            <option value="20" selected>20</option>
-
-            <option value="50">50</option>
-
-            <option value="100">100</option>
-
-        </select>
-
-    </label>
-
-    <div id="rankings-status" role="status"></div>
-
-    <p class="rankings-warning">
-
-        Estimations relatives au Soleil.
-        Modele rectiligne uniforme.
-        Incertitudes non propagees.
-        Qualite observationnelle non certifiee.
-        Classement independant des filtres de la carte.
-
-    </p>
-
-    <div id="rankings-results"></div>
-
-</aside>
 
 
 <style>
@@ -1858,6 +1252,916 @@
 }
 
 </style>
+
+
+
+<style>
+
+/* Disposition des panneaux (G08-B).
+   Deux colonnes en flux : plus aucun panneau n'est positionne en
+   absolu, donc plus aucun chevauchement n'est possible. Les valeurs
+   de z-index existantes sont conservees telles quelles. */
+
+.hud-dock {
+    position: fixed;
+    top: 16px;
+    bottom: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+    z-index: 40;
+    box-sizing: border-box;
+}
+
+#hud-left {
+    left: 16px;
+    width: 350px;
+    max-width: calc(100vw - 40px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+#hud-right {
+    right: 20px;
+    width: 320px;
+    max-width: calc(100vw - 40px);
+    justify-content: flex-end;
+}
+
+/* Un panneau de colonne suit le flux : aucune position absolue, aucune
+   taille fixe. La hauteur disponible est repartie par flexbox. */
+#hud-left > *,
+#hud-right > * {
+    position: static;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    pointer-events: auto;
+}
+
+#hud-left > #scientific-panel {
+    flex: 0 1 auto;
+    max-height: 40vh;
+    overflow-y: auto;
+}
+
+/* Seul element extensible de la colonne de gauche : il absorbe l'espace
+   restant et defile en interne si la liste depasse. */
+#hud-left > #rankings-panel {
+    flex: 1 1 auto;
+    min-height: 110px;
+    max-height: 55vh;
+    overflow-y: auto;
+}
+
+#hud-right > #source-panel,
+#hud-right > #distance-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+#hud-right > #photometric-panel {
+    flex: 0 0 auto;
+}
+
+/* Controle temporel compact : une bande empilee en lignes explicites, assez
+   basse pour que le diagramme HR reste utilisable au-dessus d'elle. */
+#time-panel {
+    width: 620px;
+    max-width: calc(100vw - 40px);
+    max-height: none;
+    padding: 10px 14px;
+}
+
+#time-panel[open] {
+    display: block;
+}
+
+#time-panel > hr {
+    display: none;
+}
+
+.time-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+}
+
+#time-epoch {
+    margin: 0;
+    font-size: 17px;
+    text-align: left;
+}
+
+#time-relative {
+    margin: 0;
+    text-align: left;
+}
+
+#time-slider {
+    width: 100%;
+    margin: 4px 0 0;
+}
+
+#time-panel .time-limits {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+}
+
+#time-panel .time-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+#time-panel .time-controls button {
+    flex: 0 0 auto;
+    padding: 7px 10px;
+}
+
+#time-panel .time-controls label {
+    font-size: 11px;
+}
+
+#time-panel .time-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 18px;
+    margin-top: 6px;
+    font-size: 11px;
+}
+
+#time-panel .time-meta label.time-partial {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#time-panel .time-stat {
+    margin: 0;
+}
+
+#time-panel #time-warning {
+    margin-top: 6px;
+}
+
+#time-panel .time-note {
+    margin: 6px 0 0;
+    font-size: 10.5px;
+}
+
+/* Focus visible : les panneaux sont des interfaces clavier autant que
+   souris, et la couleur d'accent existante suffit a les distinguer. */
+:focus-visible {
+    outline: 2px solid #7fb2ff;
+    outline-offset: 2px;
+}
+
+/* Texte reserve aux lecteurs d'ecran. */
+/* Diagramme HR : borne entre les deux colonnes et au-dessus du controle
+   temporel. Il n'est plus centre sur l'ecran, donc plus jamais pose sur un
+   autre panneau, et aucune valeur de z-index n'a ete augmentee. */
+:root {
+    /* Hauteur reservee a la bande temporelle ouverte, mesuree a 620 px de
+       large : le diagramme HR s'arrete au-dessus d'elle. */
+    --time-dock-height: 265px;
+}
+
+#hr-panel {
+    top: 150px;
+    bottom: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(660px, calc(100vw - 780px));
+    max-height: none;
+}
+
+/* Bande temporelle ouverte : le diagramme cede la hauteur necessaire. */
+/* Le panneau HR doit tenir entierement dans la hauteur restante : on resserre
+   les marges de sa chrome et on retire l'espace reserve a la ligne de survol
+   quand celle-ci est vide. */
+#hr-panel #hr-hover:empty {
+    display: none;
+}
+
+#hr-panel #hr-stats {
+    margin-top: 6px;
+    line-height: 1.4;
+}
+
+#hr-panel .hr-density {
+    margin-top: 8px;
+}
+
+#hr-panel .hr-buttons {
+    margin-top: 8px;
+}
+
+#hr-panel .hr-hint {
+    margin-top: 8px;
+    font-size: 10.5px;
+    line-height: 1.4;
+}
+
+body:has(#time-panel[open]) #hr-panel {
+    bottom: var(--time-dock-height);
+}
+
+/* Bande temporelle ouverte : le diagramme cede la hauteur occupee par elle. */
+body:has(#time-panel[open]) #hr-canvas {
+    width: min(100%, calc((100vh - 665px) * 1.4545));
+}
+
+/* Les panneaux defilants gardent un ascenseur discret, accorde au theme
+   sombre : les barres claires du systeme juraient avec la direction
+   artistique. */
+.hud-dock,
+#hr-panel,
+#source-panel,
+#rankings-panel,
+#scientific-panel {
+    scrollbar-width: thin;
+    scrollbar-color: #3a4a63 transparent;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+</style>
+
+<p id="scene-description" class="visually-hidden">
+    Vue tridimensionnelle du voisinage solaire, rendue en WebGL :
+    chaque point represente une source Gaia DR3 du catalogue local.
+    Les informations chiffrees sont disponibles dans les panneaux
+    voisins (source selectionnee, diagramme HR, classements).
+</p>
+
+<div id="hud-left" class="hud-dock">
+
+<div id="info">
+    <strong>GAIA Explorer</strong>
+    <div>Prototype WebGL</div>
+    <div id="status">Chargement...</div>
+    <div id="sources">Sources : --</div>
+    <div id="fps">FPS : --</div>
+    <div id="loading">Chargement : --</div>
+</div>
+
+
+<button id="hr-open">
+
+    Diagramme HR
+
+</button>
+
+
+<details id="scientific-panel">
+
+    <summary>Filtres scientifiques</summary>
+
+    <div class="filter-statistics">
+
+        <strong id="filter-count"></strong>
+
+        <div id="filter-percent"></div>
+
+        <small id="filter-time"></small>
+
+    </div>
+
+    <section class="filter-section">
+
+        <label>
+
+            <input
+                type="checkbox"
+                id="filter-distance-enabled"
+            >
+
+            Distance maximale au Soleil
+
+        </label>
+
+        <div id="filter-distance-label"></div>
+
+        <input
+            type="range"
+            id="filter-distance"
+            min="1"
+            max="100"
+            step="0.5"
+            value="100"
+        >
+
+    </section>
+
+    <section class="filter-section">
+
+        <label>
+
+            <input
+                type="checkbox"
+                id="filter-magnitude-enabled"
+            >
+
+            Magnitude absolue G
+
+        </label>
+
+        <div id="filter-magnitude-label"></div>
+
+        <small>Minimum</small>
+
+        <input
+            type="range"
+            id="filter-magnitude-min"
+            min="-10"
+            max="25"
+            step="0.1"
+            value="-10"
+        >
+
+        <small>Maximum</small>
+
+        <input
+            type="range"
+            id="filter-magnitude-max"
+            min="-10"
+            max="25"
+            step="0.1"
+            value="25"
+        >
+
+    </section>
+
+    <section class="filter-section">
+
+        <label>
+
+            <input
+                type="checkbox"
+                id="filter-color-enabled"
+            >
+
+            Indice de couleur BP-RP
+
+        </label>
+
+        <div id="filter-color-label"></div>
+
+        <small>Minimum</small>
+
+        <input
+            type="range"
+            id="filter-color-min"
+            min="-1"
+            max="6"
+            step="0.1"
+            value="-1"
+        >
+
+        <small>Maximum</small>
+
+        <input
+            type="range"
+            id="filter-color-max"
+            min="-1"
+            max="6"
+            step="0.1"
+            value="6"
+        >
+
+    </section>
+
+    <section class="filter-section">
+
+        <label>
+
+            <input
+                type="checkbox"
+                id="filter-snr-enabled"
+            >
+
+            Rapport signal/bruit minimal
+
+        </label>
+
+        <div id="filter-snr-label"></div>
+
+        <input
+            type="range"
+            id="filter-snr"
+            min="10"
+            max="200"
+            step="1"
+            value="10"
+        >
+
+    </section>
+
+    <section class="filter-section">
+
+        <strong>Mesures disponibles</strong>
+
+        <label class="filter-checkbox">
+
+            <input type="checkbox" id="filter-rv">
+
+            Vitesse radiale
+
+        </label>
+
+        <label class="filter-checkbox">
+
+            <input type="checkbox" id="filter-pm">
+
+            Mouvements propres
+
+        </label>
+
+        <label class="filter-checkbox">
+
+            <input
+                type="checkbox"
+                id="filter-color-available"
+            >
+
+            Indice BP-RP
+
+        </label>
+
+    </section>
+
+    <button id="filter-reset">
+
+        Reinitialiser les filtres
+
+    </button>
+
+</details>
+
+
+<button id="distance-open">
+
+    Mesures interstellaires
+
+</button>
+
+
+<button id="rankings-open">
+    Classements stellaires
+</button>
+
+
+<aside id="rankings-panel" hidden>
+
+    <div class="rankings-header">
+
+        <h2>Exploration cinematique</h2>
+
+        <button id="rankings-close"
+                aria-label="Fermer les classements">
+            X
+        </button>
+
+    </div>
+
+    <label class="rankings-control">
+
+        Classement
+
+        <select id="rankings-mode">
+
+            <option value="future">
+                Rencontres futures
+            </option>
+
+            <option value="past">
+                Rencontres passees
+            </option>
+
+            <option value="all">
+                Toutes les rencontres
+            </option>
+
+            <option value="speed">
+                Sources les plus rapides
+            </option>
+
+        </select>
+
+    </label>
+
+    <label class="rankings-control"
+           id="rankings-horizon-row">
+
+        Horizon temporel
+
+        <select id="rankings-horizon"></select>
+
+    </label>
+
+    <label class="rankings-control">
+
+        Nombre de resultats
+
+        <select id="rankings-limit">
+
+            <option value="10">10</option>
+
+            <option value="20" selected>20</option>
+
+            <option value="50">50</option>
+
+            <option value="100">100</option>
+
+        </select>
+
+    </label>
+
+    <div id="rankings-status" role="status"></div>
+
+    <p class="rankings-warning">
+
+        Estimations relatives au Soleil.
+        Modele rectiligne uniforme.
+        Incertitudes non propagees.
+        Qualite observationnelle non certifiee.
+        Classement independant des filtres de la carte.
+
+    </p>
+
+    <div id="rankings-results"></div>
+
+</aside>
+
+
+<aside id="navigation-panel">
+
+    <h3>Navigation</h3>
+
+    <div class="navigation-buttons">
+
+        <button id="navigation-mode">
+    Mode : orbital centre
+</button>
+
+        <button id="return-sun">
+            Retour au Soleil
+        </button>
+
+        <button id="global-view">
+            Vue globale
+        </button>
+
+    </div>
+
+    <label for="flight-speed">
+        Vitesse de vol :
+        <span id="flight-speed-label">1.00 pc/s</span>
+    </label>
+
+    <input
+        id="flight-speed"
+        type="range"
+        min="0.01"
+        max="20"
+        step="0.01"
+        value="1"
+    >
+
+    <div id="navigation-position"></div>
+
+    <div id="navigation-distance"></div>
+
+    <div id="navigation-hint">
+        Rotation et zoom autour de la cible.
+    </div>
+
+</aside>
+
+
+</div>
+
+<div id="hud-right" class="hud-dock">
+
+<aside id="source-panel" hidden>
+    <button id="close-source">Fermer</button>
+
+    <h2 id="source-catalogue-title">Source Gaia</h2>
+
+    <div id="source-details"></div>
+
+
+    <button id="center-source">
+        Centrer sur la source
+    </button>
+
+    <section id="trajectory-section">
+
+        <h3>Trajectoire stellaire</h3>
+
+        <label>
+            <input
+                type="checkbox"
+                id="trajectory-enabled"
+            >
+            Afficher la trajectoire 3D
+        </label>
+
+        <div id="trajectory-information"
+             role="status"></div>
+
+        <button id="trajectory-jump" disabled>
+            Rejoindre le passage au plus pres
+        </button>
+
+        <div class="trajectory-legend">
+
+            <div style="color:#a58aff">
+                ━ Trajectoire passee
+            </div>
+
+            <div style="color:#55c9ef">
+                ━ Trajectoire future
+            </div>
+
+            <div style="color:#ffffff">
+                ○ Position <span id="trajectory-reference-epoch"></span>
+            </div>
+
+            <div style="color:#55ffb0">
+                ○ Passage au plus pres
+            </div>
+
+            <div style="color:#ffd568">
+                ┄ Distance minimale
+            </div>
+
+            <div style="color:#ffaa55">
+                → Vecteur vitesse (10 000 ans)
+            </div>
+
+        </div>
+
+        <p class="trajectory-note">
+            Modele rectiligne uniforme sur
++/- <span id="trajectory-horizon"></span> ans.
+            Incertitudes non propagees.
+            Qualite des vitesses non certifiee.
+        </p>
+
+    </section>
+</aside>
+
+
+<aside id="distance-panel" hidden>
+
+    <header class="distance-header">
+
+        <strong>Mesures interstellaires</strong>
+
+        <button id="distance-close">
+
+            Fermer
+
+        </button>
+
+    </header>
+
+    <div class="distance-section">
+
+        <small>Source actuellement selectionnee</small>
+
+        <div id="distance-current"></div>
+
+        <div class="distance-buttons">
+
+            <button id="distance-set-a">
+
+                Definir A
+
+            </button>
+
+            <button id="distance-set-b">
+
+                Definir B
+
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="distance-section">
+
+        <strong style="color:#ffda65">
+
+            Point A
+
+        </strong>
+
+        <div id="distance-point-a"></div>
+
+        <button id="distance-sun-a">
+
+            Soleil comme A
+
+        </button>
+
+    </div>
+
+    <div class="distance-section">
+
+        <strong style="color:#ff9475">
+
+            Point B
+
+        </strong>
+
+        <div id="distance-point-b"></div>
+
+        <button id="distance-sun-b">
+
+            Soleil comme B
+
+        </button>
+
+    </div>
+
+    <div class="distance-section">
+
+        <strong>Distance spatiale estimee</strong>
+
+        <div id="distance-results"></div>
+
+    </div>
+
+    <div class="distance-section">
+
+        <strong>Simulateur de voyage</strong>
+
+        <div class="distance-speed-row">
+
+            <input
+                id="distance-speed"
+                type="number"
+                min="0"
+                step="any"
+                value="17"
+                aria-label="Vitesse du voyage"
+            >
+
+            <select id="distance-speed-unit">
+
+                <option value="km-s">
+
+                    km/s
+
+                </option>
+
+                <option value="percent-c">
+
+                    % de c
+
+                </option>
+
+            </select>
+
+        </div>
+
+        <div id="distance-travel-result"></div>
+
+        <small>
+
+            Vitesse constante, positions fixes,
+            sans acceleration ni freinage.
+            Duree dans le referentiel du catalogue.
+
+        </small>
+
+    </div>
+
+    <div class="distance-buttons">
+
+        <button id="distance-focus">
+
+            Cadrer A et B
+
+        </button>
+
+        <button id="distance-swap">
+
+            Inverser A/B
+
+        </button>
+
+        <button id="distance-clear">
+
+            Effacer
+
+        </button>
+
+    </div>
+
+    <p class="distance-note">
+
+        Distances estimees a partir des
+        parallaxes Gaia. Les incertitudes
+        astrometriques ne sont pas propagees.
+
+    </p>
+
+</aside>
+
+
+<aside id="photometric-panel">
+
+    <h3>Rendu stellaire</h3>
+
+    <label>
+
+        <input
+            id="photometric-mode"
+            type="checkbox"
+            checked
+        >
+
+        Luminosite dynamique
+
+    </label>
+
+    <div class="photometric-setting">
+
+        <label for="stellar-exposure">
+
+            Exposition :
+
+            <span id="stellar-exposure-label">
+                0.0
+            </span>
+
+        </label>
+
+        <input
+            id="stellar-exposure"
+            type="range"
+            min="-5"
+            max="10"
+            step="0.1"
+            value="0"
+        >
+
+    </div>
+
+    <div class="photometric-setting">
+
+        <label for="magnitude-limit">
+
+            Magnitude limite :
+
+            <span id="magnitude-limit-label">
+                18.0
+            </span>
+
+        </label>
+
+        <input
+            id="magnitude-limit"
+            type="range"
+            min="6"
+            max="30"
+            step="0.1"
+            value="18"
+        >
+
+    </div>
+
+</aside>
+
+
+</div>
 
 
 </body>
