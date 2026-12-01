@@ -1,0 +1,25 @@
+# Citation metadata for GAIA Explorer.
+#
+# Only verified information is declared here. Nothing has been published yet:
+# there is no version number, no release date, no DOI and no archived record,
+# and no licence has been chosen, so those fields are deliberately absent.
+# Add them once they exist and are confirmed by the project owner.
+
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+title: "GAIA Explorer"
+type: software
+abstract: >-
+  Interactive three-dimensional explorer of the Gaia DR3 stellar neighbourhood,
+  with scientific tooling for distances, space velocities, temporal
+  propagation and close stellar encounters.
+authors:
+  - alias: "Hugo_fan_dastro"
+    website: "https://github.com/HugoFanDastro"
+keywords:
+  - astronomy
+  - astrometry
+  - "Gaia DR3"
+  - "stellar kinematics"
+  - "data visualisation"
+  - "scientific software"

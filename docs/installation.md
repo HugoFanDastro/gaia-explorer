@@ -33,8 +33,11 @@ npm ci
 Pop-Location
 ```
 
-A clean rebuild of the locked environment has not yet been validated on a
-fresh machine; `requirements-lock.txt` is the reference to use for that test.
+The locked environment has been validated from scratch on **1 December 2026**:
+a new Python 3.14.7 virtual environment installed from `requirements-lock.txt`
+runs the full Python suite, and `npm ci` in a copy of `web/` reinstalls
+`three@0.187.0` and passes the JavaScript suite. No dependency had to be
+changed or upgraded for the test.
 
 ## Storage configuration
 
@@ -73,14 +76,37 @@ filesystem side effect, and that an unwritable root fails at import.
 
 Existing data is never moved or rewritten by these settings.
 
-### Known limitation: log location
+### Log location
 
-`config/uvicorn_logging.json` contains an absolute path
-(`C:/GAIA_Data/logs/uvicorn.log`). The uvicorn log configuration file format
-does not support environment variable expansion, so **changing `GAIA_DATA_DIR`
-does not move the log file**. Make sure `C:/GAIA_Data/logs/` exists and is
-writable, or pass a different `--log-config` file, when using a custom data
-directory. Aligning the two is tracked as a follow-up.
+Server logs follow the data directory. `config/logging_config.py` resolves the
+file path from the storage root, and the application installs the rotating file
+handler at startup:
+
+```
+<root>/logs/uvicorn.log      rotating, 5 MiB per file, 3 backups, UTF-8
+```
+
+With `GAIA_DATA_DIR` unset this resolves to `C:\GAIA_Data\logs\uvicorn.log`,
+the historical location, so an existing installation is unaffected.
+
+`config/uvicorn_logging.json` no longer contains any machine path: it describes
+console output only and is still accepted by `uvicorn --log-config`. If a file
+handler pointing elsewhere is already attached — for instance from an older
+configuration file — it is replaced at startup, so the log cannot silently stay
+in a previous directory.
+
+To materialise an equivalent resolved configuration file:
+
+```powershell
+python -m config.logging_config
+```
+
+This writes `<root>/logs/uvicorn_logging.json` and prints the path.
+
+Messages emitted by uvicorn *before* the application starts ("Started server
+process", "Waiting for application startup") go to the console only and are not
+repeated in the file. A supervisor that redirects the console to its own file
+still captures them.
 
 ## Acquiring the catalogue
 
@@ -130,12 +156,51 @@ npm test
 Pop-Location
 ```
 
-Reference results at the current commit: **417 Python tests** and **256
+Reference results at the current commit: **438 Python tests** and **256
 JavaScript tests**, all passing. The suites are offline: network calls and
 filesystem writes are mocked, and `tests/test_offline.py` fails the run if the
 offline path attempts either.
 
-## Portability
+`npm test` also runs a syntax check of every `.js`/`.mjs` file first (the
+`pretest` hook).
+
+## Manual verification tools
+
+`tools/` holds read-only scripts that inspect an existing installation. They
+are not part of the automated suite and are never run by the CI.
+
+```powershell
+python -m tools.audit_cache                       # validate the HEALPix cache
+python -m tools.audit_catalogue_integrity         # rebuild and compare
+python -m tools.benchmark_kinematics              # kinematic chain, timings
+```
+
+Every tool takes its paths from `--data-dir` or `--catalogue`, never from a
+hard-coded path, performs no network access, and writes nothing. Exit codes:
+`0` success, `1` failed check, `2` missing inputs. See
+[tools/README.md](../tools/README.md).
+
+## Secret scanning
+
+The repository ships a `.gitleaks.toml` configuration. Scan before pushing:
+
+```powershell
+gitleaks git --redact --config .gitleaks.toml .
+gitleaks git --staged --redact --config .gitleaks.toml .
+```
+
+Gitleaks is not a Python dependency; install it from its official releases. The
+CI downloads a pinned version and verifies its SHA-256.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs three jobs on `windows-latest`: the Python suite
+against the locked environment, `npm ci` followed by the syntax check and the
+JavaScript suite, and a gitleaks scan of the full history and the working tree.
+It requests read-only repository permissions and uses no secret.
+
+**This workflow has not been executed on GitHub**: no remote exists yet. It is
+written and reviewed, not proven.
 
 Two modules use Windows-only APIs:
 
@@ -156,4 +221,4 @@ check are the minimum requirements.
 | `Une autre acquisition GAIA est deja en cours` | Lock held by another process | Wait for it to finish; do not delete the lock file while a process runs |
 | Port 8000 already in use | A previous server is still running | Reuse or stop the existing instance |
 | `Service SIMBAD indisponible` | Both SIMBAD mirrors failed or are saturated | Retry later; offline name search returns `offline_unavailable` instead |
-| Log file errors on a custom data directory | Log path is absolute in `config/uvicorn_logging.json` | Create `C:/GAIA_Data/logs/` or supply a custom `--log-config` |
+| `Journal serveur indisponible : ...` at startup | `<root>/logs/` is not writable | The server still starts; fix permissions or point `GAIA_DATA_DIR` at a writable directory |

@@ -21,7 +21,8 @@ happens server-side or in the acquisition CLI.
 ```
 main.py                        Acquisition / offline-loading CLI
 config/settings.py             Global constants and storage root resolution
-config/uvicorn_logging.json    Rotating log configuration
+config/logging_config.py       File log resolution, aligned on the storage root
+config/uvicorn_logging.json    Console-only log template (holds no machine path)
 src/catalogs/gaia.py           Acquisition orchestration, subdivision, recovery
 src/catalogs/tap.py            VOTable parsing and TAP status handling
 src/catalogs/network.py        Circuit breaker, request budget, bounded reads
@@ -44,6 +45,11 @@ src/visualization/map3d.py     Legacy Plotly 3D map used by main.py
 web/                           Three.js interface (ES modules + index.html)
 tests/                         pytest suite
 web/tests/                     Node test suite
+tools/                         Manual, read-only verification tools
+.github/workflows/ci.yml       Windows CI (written, not yet executed on GitHub)
+.gitleaks.toml                 Secret scan configuration
+CONTRIBUTING.md                Contribution guide
+CITATION.cff                   Citation metadata
 ```
 
 `docs/internal/` exists on some machines but is excluded from version control.
@@ -70,6 +76,7 @@ main.py
 
 ```
 lifespan()
+  -> configure_uvicorn_file_logging()  <root>/logs/uvicorn.log
   -> load_cache(catalogue)          Parquet + schema and duplicate checks
   -> compute_coordinates()          x, y, z in pc
   -> compute_photometry()           absolute G magnitude
@@ -142,6 +149,21 @@ reload instead of mixing buffers from two catalogues.
   chunks.
 - A region that returns the query limit or times out is subdivided into four
   child regions rather than truncated.
+
+## Logging
+
+Two layers, with a single owner for the file:
+
+- `config/uvicorn_logging.json` is a console-only template, usable with
+  `uvicorn --log-config`. It deliberately contains no machine path.
+- `config/logging_config.py` resolves the file handler from the storage root
+  and `src/api/server.py` applies it at startup. A handler pointing to another
+  directory is removed, so the log always follows `GAIA_DATA_DIR`.
+
+The file handler is attached to the `uvicorn` logger and to the root logger.
+`uvicorn.error` and `uvicorn.access` inherit from `uvicorn` by propagation;
+attaching to them as well would write every line twice. A failure to create the
+log directory is reported and does not prevent the server from starting.
 
 ## Storage
 

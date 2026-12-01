@@ -128,8 +128,11 @@ Catalogues and caches are kept outside the repository. The root is resolved by
 $env:GAIA_DATA_DIR = "D:\astronomy\gaia"
 ```
 
-The layout under the root (`raw/`, `processed/`, `cache/`) is created at import
-time of the configuration module. See [docs/data.md](docs/data.md).
+The layout under the root (`raw/`, `processed/`, `cache/`, and `logs/` for the
+server log) is created as needed. The three data sub-directories are created at
+import time of the configuration module; the log directory is created when the
+server starts. The log file follows the same root, so moving `GAIA_DATA_DIR`
+moves the logs too. See [docs/data.md](docs/data.md).
 
 ## Acquiring data
 
@@ -180,9 +183,13 @@ python -m pytest -q          # Python
 Push-Location web; npm test; Pop-Location   # JavaScript
 ```
 
-At the current commit: **417 Python tests** and **256 JavaScript tests**, all
+At the current commit: **438 Python tests** and **256 JavaScript tests**, all
 passing. The suites are offline — network access and filesystem writes are
 mocked, and the offline test fails the run if either is attempted.
+
+Read-only inspection scripts live in `tools/` and are not part of the suite:
+`audit_cache`, `audit_catalogue_integrity` and `benchmark_kinematics`. See
+[tools/README.md](tools/README.md).
 
 ## Scientific methods
 
@@ -238,9 +245,10 @@ These are properties of the current implementation, not future work items:
 2. Technical audit — closed.
 3. Verified offline backup — done.
 4. Repository perimeter and first versioned baseline — done.
-5. Public documentation (this file and `docs/`) — in progress.
-6. Licence decision, contribution guidelines, continuous integration and
-   automated secret scanning.
+5. Public documentation (this file and `docs/`) — done.
+6. Governance and automation: contribution guide, citation metadata, secret
+   scanning and a Windows CI workflow — written. The licence decision and the
+   first real CI run on GitHub remain open.
 7. Scientific and technical corrections (uncertainty propagation, quality
    indicators, portability).
 8. Adaptation to Gaia DR4.
@@ -274,6 +282,19 @@ Required acknowledgement when using this software with Gaia data:
 > participating in the Gaia Multilateral Agreement.
 
 Details, links and the redistribution rules are in [docs/data.md](docs/data.md).
+
+## Contributing and citation
+
+[CONTRIBUTING.md](CONTRIBUTING.md) describes the development installation, code
+conventions, testing, commit policy, confidentiality rules and the current
+compatibility limits. [CITATION.cff](CITATION.cff) carries the citation
+metadata; it deliberately declares no version, DOI or release date, because
+nothing has been published yet.
+
+Secret scanning is configured in `.gitleaks.toml`, and
+`.github/workflows/ci.yml` prepares a Windows CI covering both suites and a
+full-history secret scan. **That workflow has not been executed on GitHub** —
+no remote exists yet — so CI is prepared, not proven.
 
 ## Licence
 

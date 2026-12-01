@@ -24,6 +24,8 @@ the configurable root (`GAIA_DATA_DIR`, default `C:\GAIA_Data`):
 <root>/cache/simbad/name_index.json          resolved name index
 <root>/processed/                            reserved for derived products
 <root>/audits/                               integrity reports (internal)
+<root>/logs/uvicorn.log                      server log (follows this root)
+<root>/logs/uvicorn_logging.json             optional generated log config
 <root>/acquisition.lock                      acquisition lock file
 ```
 
