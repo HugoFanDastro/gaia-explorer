@@ -19,6 +19,10 @@ from config.settings import (
     GAIA_RELEASE,
     GAIA_CATALOGUE_PREFIX
 )
+
+from config.logging_config import (
+    configure_uvicorn_file_logging
+)
 from src.catalogs.gaia import COLUMNS
 from src.storage.cache import load_cache
 
@@ -64,6 +68,12 @@ CATALOGUE_PATH = (
 async def lifespan(app: FastAPI):
 
     start = perf_counter()
+
+    try:
+        log_file = configure_uvicorn_file_logging()
+        print(f"Journal serveur : {log_file}")
+    except OSError as error:
+        print(f"Journal serveur indisponible : {error}")
 
     print("Chargement du catalogue Gaia...")
 
