@@ -1,3 +1,7 @@
+from src.science.search_validation import (
+    validate_search_text
+)
+
 
 class AstronomicalNameSearch:
 
@@ -14,13 +18,7 @@ class AstronomicalNameSearch:
 
     def search(self, name, offline=False):
 
-        name = str(name).strip()
-
-        if not name or len(name) > 120:
-
-            raise ValueError(
-                "Nom astronomique invalide."
-            )
+        name = validate_search_text(name)
 
         result = self.cache.get(name)
 

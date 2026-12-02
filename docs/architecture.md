@@ -37,6 +37,7 @@ src/science/encounters.py      Encounter and velocity rankings
 src/science/photometry.py      Absolute magnitude and stellar colours
 src/science/search.py          Search by Gaia identifier
 src/science/name_search.py     Name to identifier resolution pipeline
+src/science/search_validation.py  Shared search input validation and identifier bounds
 src/science/source_details.py  Serialisable per-source record
 src/science/validation.py      Scientific validation of a HEALPix region
 src/api/server.py              FastAPI application, binary buffers, security headers
@@ -163,6 +164,47 @@ reload instead of mixing buffers from two catalogues.
   resolved-path containment check; there is no generic directory server.
 - SIMBAD queries are the only outbound network calls made by the server, and
   they are bounded in time and concurrency.
+
+### Search input validation
+
+Search validation is centralized in `src/science/search_validation.py`.
+The module defines the shared maximum query length and the upper numerical
+bound for Gaia source identifiers.
+
+The validation sequence is:
+
+1. Check the input type.
+2. Enforce the 120-code-point limit before trimming.
+3. Reject Unicode categories `Cc`, `Cs`, `Zl` and `Zp`.
+4. Strip surrounding whitespace.
+5. Reject empty queries.
+
+Local identifier searches additionally validate the decimal representation
+and the positive signed 64-bit numerical range before performing an index
+lookup.
+
+Astronomical name searches validate their input before consulting the
+name cache. On an online cache miss, the SIMBAD resolver independently
+validates the query before acquiring a bounded concurrency slot.
+
+This design keeps validation rules consistent across the local catalogue,
+the name-resolution pipeline and the external resolver. It also avoids
+unnecessary cache access and remote work for invalid inputs.
+
+The implementation uses only the Python standard library and introduces
+no additional dependency.
+
+Automated tests cover boundary lengths, Unicode compatibility, malformed
+identifiers, control characters, cache isolation and rejection before
+SIMBAD concurrency-slot acquisition.
+
+#### Limitations
+
+Input validation is not a substitute for context-appropriate output
+escaping, safe remote query construction or HTTP request-size limits.
+Unicode format characters (category `Cf`) are not universally rejected.
+HTML-like text is not prohibited by the shared validator and must be
+handled safely by downstream consumers.
 
 ## Concurrency and failure handling
 

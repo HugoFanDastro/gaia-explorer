@@ -73,6 +73,8 @@ unless stated otherwise.
 - JSON records for individual sources, search, encounters and velocities.
 - Catalogue generation header so a client cannot silently mix two catalogues.
 - Security headers, loopback-only binding, allowlisted static assets.
+- Centralized search input validation, bounded query length, Gaia identifier
+  range checks, and rejection of control characters before cache or SIMBAD access.
 
 ## Architecture
 

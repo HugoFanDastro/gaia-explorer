@@ -1,10 +1,15 @@
-
 import re
+
 from threading import BoundedSemaphore
 from requests.adapters import HTTPAdapter
 from datetime import datetime, timezone
 from config.settings import GAIA_RELEASE
 from astroquery.simbad import Simbad
+
+from src.science.search_validation import (
+    validate_search_text,
+    MAX_GAIA_SOURCE_ID
+)
 
 
 SIMBAD_SERVERS = (
@@ -34,11 +39,12 @@ def extract_gaia_ids(identifiers):
 
             source_id = match.group(1)
 
-            if 0 < int(source_id) <= 2**63 - 1:
+            if 0 < int(source_id) <= MAX_GAIA_SOURCE_ID:
 
                 gaia_ids.add(source_id)
 
     return sorted(gaia_ids, key=int)
+
 
 class SimbadTimeoutAdapter(HTTPAdapter):
 
@@ -58,6 +64,7 @@ class SimbadTimeoutAdapter(HTTPAdapter):
             )
 
         return super().send(request, **kwargs)
+
 
 class SimbadResolver:
 
@@ -90,6 +97,8 @@ class SimbadResolver:
 
     def resolve(self, name):
 
+        name = validate_search_text(name)
+
         if not self._slots.acquire(blocking=False):
             raise SimbadUnavailableError(
                 "Service SIMBAD temporairement sature."
@@ -104,14 +113,6 @@ class SimbadResolver:
             self._slots.release()
 
     def _resolve(self, name):
-
-        name = str(name).strip()
-
-        if not name or len(name) > 120:
-
-            raise ValueError(
-                "Nom astronomique invalide."
-            )
 
         errors = []
 

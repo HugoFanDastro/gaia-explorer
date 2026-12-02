@@ -1,5 +1,12 @@
 import re
+
 from config.settings import GAIA_RELEASE
+
+from src.science.search_validation import (
+    validate_search_text,
+    MAX_GAIA_SOURCE_ID
+)
+
 
 class SourceSearch:
 
@@ -19,7 +26,19 @@ class SourceSearch:
 
     def search(self, query):
 
-        query = str(query).strip()
+        # Compatibilite avec les appels internes
+        # utilisant directement un identifiant entier.
+
+        if type(query) is int:
+            query = str(query)
+
+        try:
+
+            query = validate_search_text(query)
+
+        except ValueError:
+
+            return None
 
         query = re.sub(
             rf"^Gaia\s+{re.escape(GAIA_RELEASE)}\s+",
@@ -32,5 +51,8 @@ class SourceSearch:
             return None
 
         source_id = int(query)
+
+        if not 0 < source_id <= MAX_GAIA_SOURCE_ID:
+            return None
 
         return self.index_by_id.get(source_id)

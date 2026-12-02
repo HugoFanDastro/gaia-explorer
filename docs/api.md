@@ -93,12 +93,43 @@ Missing or non-finite values are returned as `null`, never as zero.
 ### `GET /api/search?q=<query>`
 
 Search by Gaia identifier. The prefix `Gaia DR3 ` is accepted and stripped.
-The query must be 1–19 digits; anything else returns **404**.
+
+Input validation:
+
+- The decoded query must contain at most 120 Unicode code points before
+  surrounding whitespace is stripped.
+- Control characters, surrogate code points, line separators and paragraph
+  separators are rejected (Unicode categories `Cc`, `Cs`, `Zl` and `Zp`).
+- The identifier must contain between 1 and 19 ASCII decimal digits after
+  removal of the optional catalogue-release prefix.
+- The numerical identifier must be strictly positive and no greater than
+  `2**63 - 1`.
+- Leading zeroes are accepted.
+- Invalid identifiers and identifiers absent from the local catalogue
+  return HTTP 404.
 
 - **200** — the same record as `/api/source/{index}`
 - **404** — identifier absent from the local catalogue
 
 ### `GET /api/search/name?q=<name>&offline=<bool>`
+
+
+Input validation:
+
+- The same centralized text validation rules apply: a maximum of 120
+  Unicode code points before trimming, a non-empty trimmed query, and
+  rejection of Unicode categories `Cc`, `Cs`, `Zl` and `Zp`.
+- Accented letters, Greek letters, apostrophes and other permitted Unicode
+  characters are preserved.
+- Queries rejected by the shared text validator return HTTP 400 before
+  any name-cache lookup or remote SIMBAD resolution.
+- Missing required query parameters or invalid parameter types may
+  return HTTP 422.
+- The SIMBAD resolver independently validates its input before acquiring
+  a concurrency slot.
+- Offline mode does not initiate a remote SIMBAD request.
+- An HTTP 200 response does not necessarily indicate a successful stellar
+  match; callers must inspect the response status field.
 
 Resolve an astronomical name through the local cache, then SIMBAD, then the
 catalogue.
