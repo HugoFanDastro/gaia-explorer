@@ -37,8 +37,11 @@ export function setupDistanceTool(
     const results =
         document.getElementById("distance-results");
 
-    const travelResult =
-        document.getElementById("distance-travel-result");
+    const travelYears =
+        document.getElementById("travel-years");
+
+    const travelDays =
+        document.getElementById("travel-days");
 
     const speedInput =
         document.getElementById("distance-speed");
@@ -244,9 +247,14 @@ measurementGroup.visible = !panel.hidden;
 
     function updateTravel() {
 
-        travelResult.textContent = "";
+        if (!travelYears || !travelDays) {
+            return;
+        }
 
         if (measurement === null) {
+
+            travelYears.textContent = "—";
+            travelDays.textContent = "";
 
             return;
 
@@ -274,25 +282,21 @@ measurementGroup.visible = !panel.hidden;
 
             );
 
-            travelResult.textContent =
+            travelYears.textContent =
+                format(travel.years, 6) + " ans";
 
-                "Duree estimee : " +
-
-                format(travel.years, 6) +
-
-                " ans (" +
-
+            travelDays.textContent =
+                "soit " +
                 format(travel.days, 2) +
-
-                " jours).";
+                " jours, à vitesse constante.";
 
         } catch {
 
-            travelResult.textContent =
+            travelYears.textContent = "—";
 
+            travelDays.textContent =
                 "Indique une vitesse strictement " +
-
-                "positive et inferieure ou egale a c.";
+                "positive et inférieure ou égale à c.";
 
         }
 

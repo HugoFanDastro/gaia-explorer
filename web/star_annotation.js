@@ -1,14 +1,20 @@
-import * as THREE from "three";
+import { createScreenProjector } from "./star_projection.js";
 
 /**
  * Annotation stellaire : reticule et etiquette de la source selectionnee.
  *
- * Reprise fidele du prototype (reticule a quatre branches, filet, nom en
- * Fraunces italique, valeurs en JetBrains Mono) sans jamais ecrire de
- * HTML dynamique : seuls `textContent` et `transform` sont utilises.
+ * Reprise du prototype (reticule a quatre branches, filet, nom en italique,
+ * valeurs en monospace) sans jamais ecrire de HTML dynamique : seuls
+ * `textContent` et `transform` sont utilises.
+ *
+ * Synchronisation (DA-R07) : la projection passe par `star_projection.js`, qui
+ * rafraichit les matrices de la camera avant de projeter. L'annotation est donc
+ * exactement sur la position rendue par la frame courante, avec la meme epoque
+ * temporelle (la position propagee est fournie par `selection.getSelected()`).
  *
  * Cout par image : une projection de vecteur et une ecriture de style.
- * Les textes ne sont reecrits que lorsque la selection ou l'epoque change.
+ * Les textes ne sont reecrits que lorsque la selection, l'epoque ou le nom
+ * changent.
  */
 
 function formatNumber(value, digits) {
@@ -47,7 +53,9 @@ export function setupStarAnnotation(camera, selection, options = {}) {
 
     const release = options.catalogueRelease ?? "";
 
-    const projected = new THREE.Vector3();
+    const canvas = options.canvas ?? null;
+
+    const projector = createScreenProjector(camera);
 
     let lastKey = null;
 
@@ -64,6 +72,22 @@ export function setupStarAnnotation(camera, selection, options = {}) {
 
     }
 
+    function displayName(selected) {
+
+        const custom = options.getName?.(selected);
+
+        if (typeof custom === "string" && custom.trim() !== "") {
+            return custom.trim();
+        }
+
+        const sourceId = selected?.data?.source_id;
+
+        return release
+            ? "Gaia " + release + " " + (sourceId ?? "")
+            : String(sourceId ?? "Source Gaia");
+
+    }
+
     function update() {
 
         const selected = selection?.getSelected?.() ?? null;
@@ -73,23 +97,21 @@ export function setupStarAnnotation(camera, selection, options = {}) {
             return;
         }
 
-        const width = window.innerWidth;
-        const height = window.innerHeight;
+        // Meme dimensions que le canvas, pas que la fenetre : les deux
+        // coincident aujourd'hui, mais la projection ne doit pas en dependre.
+        const width = canvas?.clientWidth || window.innerWidth;
+        const height = canvas?.clientHeight || window.innerHeight;
 
-        projected.copy(selected.position).project(camera);
+        const point = projector.project(selected.position, width, height);
 
         if (
-            projected.z < -1 ||
-            projected.z > 1 ||
-            Math.abs(projected.x) > 1.2 ||
-            Math.abs(projected.y) > 1.2
+            !point.visible ||
+            Math.abs(point.ndcX) > 1.2 ||
+            Math.abs(point.ndcY) > 1.2
         ) {
             hide();
             return;
         }
-
-        const x = (projected.x + 1) * width / 2;
-        const y = (1 - projected.y) * height / 2;
 
         if (hidden) {
             hidden = false;
@@ -97,10 +119,10 @@ export function setupStarAnnotation(camera, selection, options = {}) {
         }
 
         marker.style.transform =
-            "translate3d(" + x.toFixed(1) + "px, " +
-            y.toFixed(1) + "px, 0)";
+            "translate3d(" + point.x.toFixed(1) + "px, " +
+            point.y.toFixed(1) + "px, 0)";
 
-        const flip = x > width * 0.62;
+        const flip = point.x > width * 0.62;
 
         if (layer.dataset.flip !== (flip ? "1" : "0")) {
             layer.dataset.flip = flip ? "1" : "0";
@@ -108,12 +130,15 @@ export function setupStarAnnotation(camera, selection, options = {}) {
 
         const data = selected.data ?? {};
 
+        const name = displayName(selected);
+
         const key = [
             selected.index,
             data.source_id,
             data.distance_pc,
             data.absolute_g_mag,
-            release
+            release,
+            name
         ].join("|");
 
         if (key === lastKey) {
@@ -122,9 +147,7 @@ export function setupStarAnnotation(camera, selection, options = {}) {
 
         lastKey = key;
 
-        nameLabel.textContent = release
-            ? "Gaia " + release + " " + (data.source_id ?? "")
-            : String(data.source_id ?? "Source Gaia");
+        nameLabel.textContent = name;
 
         metaLabel.textContent =
             formatNumber(data.distance_pc, 2) + " pc · G " +
@@ -132,6 +155,14 @@ export function setupStarAnnotation(camera, selection, options = {}) {
 
     }
 
-    return { update };
+    return {
+
+        update,
+
+        invalidate() {
+            lastKey = null;
+        }
+
+    };
 
 }

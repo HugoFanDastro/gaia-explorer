@@ -30,14 +30,23 @@ import { setupRankings } from "./rankings.js";
 import { createCameraAutopilot } from "./camera_autopilot.js";
 import { setupDistanceRings } from "./distance_rings.js";
 import { setupStarAnnotation } from "./star_annotation.js";
+import { setupDesignations } from "./designations.js";
 import { setupAtlasShell } from "./atlas_shell.js";
 
 /**
- * Halo du Soleil : une seule texture generee au chargement, un seul sprite.
- * Le Soleil reste une sphere de rayon fixe dans le repere du catalogue.
+ * Soleil : un seul sprite, donc une seule projection.
+ *
+ * Le rendu precedent superposait une sphere opaque et un sprite de halo :
+ * la silhouette d'une sphere proche n'est pas centree sur la projection de
+ * son centre, si bien que les deux couches se decalaient sous certains angles
+ * (DA-R08). Le disque et le halo sont desormais dessines dans la meme texture,
+ * autour du meme centre, et le sprite fait toujours face a la camera : les
+ * deux couches restent concentriques a toute distance et sous tout angle.
+ *
+ * La position scientifique du Soleil reste l'origine du repere catalogue.
  */
 
-function createSunGlow(textureSize = 128) {
+function createSunDisc(textureSize = 128) {
 
     const canvas = document.createElement("canvas");
 
@@ -52,14 +61,22 @@ function createSunGlow(textureSize = 128) {
 
     const center = textureSize / 2;
 
+    // Coeur : disque net, de la couleur du Soleil dans l'interface.
+    context.beginPath();
+    context.arc(center, center, center * 0.135, 0, Math.PI * 2);
+    context.fillStyle = "rgba(255, 210, 122, 1)";
+    context.fill();
+
+    // Halo : meme centre, degrade sans frontiere visible.
     const gradient = context.createRadialGradient(
         center, center, 0,
         center, center, center
     );
 
-    gradient.addColorStop(0, "rgba(255, 244, 224, 0.9)");
-    gradient.addColorStop(0.18, "rgba(255, 210, 122, 0.42)");
-    gradient.addColorStop(0.55, "rgba(242, 179, 94, 0.10)");
+    gradient.addColorStop(0, "rgba(255, 244, 224, 0.80)");
+    gradient.addColorStop(0.14, "rgba(255, 232, 200, 0.48)");
+    gradient.addColorStop(0.36, "rgba(242, 203, 140, 0.15)");
+    gradient.addColorStop(0.68, "rgba(242, 179, 94, 0.05)");
     gradient.addColorStop(1, "rgba(242, 179, 94, 0)");
 
     context.fillStyle = gradient;
@@ -507,39 +524,35 @@ async function main() {
 
     scene.add(stars);
 
-    // Representation du Soleil : sphere chaude et halo doux, sans disque
-    // opaque qui masquerait les sources proches.
+    // Representation du Soleil : un disque chaud et son halo dans la meme
+    // texture, donc rigoureusement concentriques (voir createSunDisc).
 
-    const sun = new THREE.Mesh(
-        new THREE.SphereGeometry(0.35, 16, 16),
-        new THREE.MeshBasicMaterial({
-            color: 0xffd27a
-        })
-    );
+    let sun = null;
 
-    sun.position.set(0, 0, 0);
+    const sunTexture = createSunDisc();
 
-    scene.add(sun);
+    if (sunTexture) {
 
-    const sunGlowTexture = createSunGlow();
-
-    let sunGlow = null;
-
-    if (sunGlowTexture) {
-
-        sunGlow = new THREE.Sprite(
+        sun = new THREE.Sprite(
             new THREE.SpriteMaterial({
-                map: sunGlowTexture,
+                map: sunTexture,
                 transparent: true,
                 depthWrite: false,
+                depthTest: true,
                 blending: THREE.AdditiveBlending,
-                opacity: 0.7
+                opacity: 0.85
             })
         );
 
-        sunGlow.scale.setScalar(2.6);
+        // Meme diametre apparent que la sphere precedente (0,7 unite au
+        // coeur) pour conserver l'apparence validee par le proprietaire.
+        sun.scale.setScalar(2.6);
 
-        scene.add(sunGlow);
+        sun.position.set(0, 0, 0);
+
+        sun.renderOrder = -1;
+
+        scene.add(sun);
 
     }
 
@@ -607,10 +620,21 @@ async function main() {
         catalogueRelease
     );
 
+    const designations = setupDesignations();
+
     const annotation = setupStarAnnotation(
         camera,
         selection,
-        { catalogueRelease }
+        {
+            catalogueRelease,
+            canvas: renderer.domElement,
+            getName: () => designations.getName()
+        }
+    );
+
+    document.addEventListener(
+        "gaia:designation-name",
+        () => annotation.invalidate()
     );
 
     const shell = setupAtlasShell({
