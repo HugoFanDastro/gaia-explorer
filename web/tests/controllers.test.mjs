@@ -240,7 +240,7 @@ test("Recherche Gaia : selection et centrage", async t => {
 
     const status = await env.search("123");
 
-    assert.match(status, /Source trouvee/);
+    assert.match(status, /Source trouvée/);
     assert.match(status, /Catalogue local/);
 
     assert.deepEqual(env.selected, [42]);
@@ -275,7 +275,7 @@ test("Recherche nominale connectee", async t => {
 
     const status = await env.search("Proxima Centauri");
 
-    assert.match(status, /Source trouvee/);
+    assert.match(status, /Source trouvée/);
     assert.match(status, /SIMBAD/);
 
     assert.deepEqual(env.selected, [17]);
@@ -321,7 +321,7 @@ test("Recherche hors ligne sans correspondance", async t => {
 
     const status = await env.search("Unknown", true);
 
-    assert.match(status, /non disponible hors ligne/);
+    assert.match(status, /indisponible hors ligne/);
 
     assert.deepEqual(env.selected, []);
 
@@ -397,7 +397,7 @@ test("Recherche : timeout", async t => {
 
     const status = await env.search("123");
 
-    assert.match(status, /Delai de recherche depasse/);
+    assert.match(status, /Délai de recherche dépassé/);
 
     assert.equal(env.form.button.disabled, false);
 
@@ -420,7 +420,7 @@ test("Recherche : selection interrompue", async t => {
 
     const status = await env.search("123");
 
-    assert.match(status, /Selection interrompue/);
+    assert.match(status, /Sélection interrompue/);
 
     assert.equal(
         env.get("center-source").clickCount, 0
@@ -1522,7 +1522,7 @@ for (const [label, query] of [
 
         const status = await env.search(query);
 
-        assert.match(status, /Source trouvee/);
+        assert.match(status, /Source trouvée/);
 
         assert.match(status, /Catalogue local/);
 
@@ -1621,7 +1621,7 @@ for (const [apiStatus, expectedMessage] of [
 
     [
         "ambiguous",
-        "Plusieurs correspondances Gaia DR4 possibles."
+        "Plusieurs correspondances Gaia possibles : choisissez une source."
     ]
 
 ]) {

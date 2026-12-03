@@ -1,4 +1,3 @@
-
 import {
     fetchCatalogue,
     validateApiResponse,
@@ -6,7 +5,33 @@ import {
 } from "./binary_protocol.js";
 
 const LOCAL_SEARCH_TIMEOUT_MS = 5000;
+
 const REMOTE_SEARCH_TIMEOUT_MS = 20000;
+
+const MESSAGES = {
+
+    not_found:
+        "Objet astronomique non trouvé.",
+
+    ambiguous:
+        "Plusieurs correspondances Gaia possibles : choisissez une source.",
+
+    not_in_local_catalogue:
+        "Objet absent du catalogue Gaia local.",
+
+    offline_unavailable:
+        "Correspondance indisponible hors ligne.",
+
+    unverified:
+        "Correspondance non vérifiée : aucune sélection automatique."
+};
+
+const ORIGINS = {
+    cache: "cache local",
+    designations: "désignations en cache",
+    alias: "alias documenté",
+    simbad: "SIMBAD"
+};
 
 export function setupSearch(
     selection,
@@ -21,6 +46,8 @@ export function setupSearch(
 
     const offline = document.getElementById("search-offline");
 
+    const suggestions = document.getElementById("search-suggestions");
+
     const button = form.querySelector("button");
 
     const centerButton = document.getElementById(
@@ -29,25 +56,81 @@ export function setupSearch(
 
     let searching = false;
 
-    const messages = {
+    function messageFor(apiStatus) {
 
-        not_found:
-            "Objet astronomique non trouve.",
+        if (apiStatus === "no_gaia_" + catalogueRelease.toLowerCase()) {
 
-        ["no_gaia_" + catalogueRelease.toLowerCase()]:
-            "Objet connu, mais sans correspondance Gaia " +
-            catalogueRelease + ".",
+            return "Objet connu, mais sans correspondance Gaia " +
+                catalogueRelease + ".";
 
-        ambiguous:
-            "Plusieurs correspondances Gaia " +
-            catalogueRelease + " possibles.",
+        }
 
-        not_in_local_catalogue:
-            "Objet absent du catalogue Gaia local.",
+        return MESSAGES[apiStatus] ?? "Correspondance indisponible.";
 
-        offline_unavailable:
-            "Correspondance non disponible hors ligne."
-    };
+    }
+
+    function clearSuggestions() {
+
+        if (!suggestions) {
+            return;
+        }
+
+        suggestions.replaceChildren();
+        suggestions.hidden = true;
+
+    }
+
+    function showSuggestions(candidates) {
+
+        if (!suggestions || !Array.isArray(candidates) || !candidates.length) {
+            return;
+        }
+
+        const buttons = candidates
+            .filter(candidate => Number.isInteger(candidate.index))
+            .map(candidate => {
+
+                const choice = document.createElement("button");
+
+                choice.type = "button";
+                choice.className = "sugg-btn";
+                choice.textContent =
+                    "Gaia " + catalogueRelease + " " + candidate.gaia_id;
+
+                choice.setAttribute(
+                    "aria-label",
+                    "Sélectionner Gaia " + catalogueRelease + " " +
+                    candidate.gaia_id
+                );
+
+                choice.addEventListener("click", async () => {
+
+                    const selected = await selection.selectSource(
+                        candidate.index
+                    );
+
+                    if (selected) {
+                        centerButton.click();
+                        status.textContent = "Source sélectionnée : " +
+                            choice.textContent + ".";
+                    }
+
+                    clearSuggestions();
+
+                });
+
+                return choice;
+
+            });
+
+        if (!buttons.length) {
+            return;
+        }
+
+        suggestions.replaceChildren(...buttons);
+        suggestions.hidden = false;
+
+    }
 
     form.addEventListener("submit", async event => {
 
@@ -78,12 +161,15 @@ export function setupSearch(
                 catalogueRelease + ".";
 
             return;
+
         }
 
         searching = true;
         button.disabled = true;
 
-        status.textContent = "Recherche en cours...";
+        clearSuggestions();
+
+        status.textContent = "Recherche en cours…";
 
         const start = performance.now();
 
@@ -148,9 +234,9 @@ export function setupSearch(
 
             if (!isGaiaId && data.status !== "found") {
 
-                status.textContent =
-                    messages[data.status] ||
-                    "Correspondance indisponible.";
+                status.textContent = messageFor(data.status);
+
+                showSuggestions(data.candidates);
 
                 return;
 
@@ -163,7 +249,7 @@ export function setupSearch(
             if (!selected) {
 
                 status.textContent =
-                    "Selection interrompue ou impossible.";
+                    "Sélection interrompue ou impossible.";
 
                 return;
 
@@ -175,26 +261,21 @@ export function setupSearch(
 
             const origin = isGaiaId
                 ? "Catalogue local"
-                : data.from_cache
-                    ? "Cache SIMBAD"
-                    : "SIMBAD";
+                : ORIGINS[data.origin] ??
+                    (data.from_cache ? "Cache SIMBAD" : "SIMBAD");
 
             status.textContent =
-                "Source trouvee : " +
-                query +
-                " | " +
-                origin +
-                " | " +
-                elapsed.toFixed(1) +
-                " ms";
+                "Source trouvée : " + query +
+                " · " + origin +
+                " · " + elapsed.toFixed(0) + " ms";
 
         } catch (error) {
 
             if (error.name === "TimeoutError") {
 
                 status.textContent =
-                    "Delai de recherche depasse. " +
-                    "Reessayez ou utilisez le mode hors ligne.";
+                    "Délai de recherche dépassé. " +
+                    "Réessayez ou utilisez le mode hors ligne.";
 
             } else {
 

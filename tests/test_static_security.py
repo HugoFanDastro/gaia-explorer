@@ -15,6 +15,14 @@ def client():
     "/explorer/",
     "/explorer/index.html",
     "/explorer/atlas.css",
+    "/explorer/favicon.svg",
+    "/explorer/star_projection.js",
+    "/explorer/designations.js",
+    "/explorer/designations_loader.js",
+    "/explorer/fonts/inter.woff2",
+    "/explorer/fonts/space-grotesk.woff2",
+    "/explorer/fonts/ibm-plex-sans.woff2",
+    "/explorer/fonts/ibm-plex-mono-400.woff2",
     "/explorer/atlas_shell.js",
     "/explorer/camera_autopilot.js",
     "/explorer/distance_rings.js",
@@ -98,6 +106,15 @@ def test_html_content_type(client):
     assert response.headers["content-type"].startswith(
         "text/html"
     )
+
+
+def test_favicon_content_type(client):
+
+    response = client.get("/explorer/favicon.svg")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+    assert b"<svg" in response.content
 
 
 def test_css_and_font_content_types(client):

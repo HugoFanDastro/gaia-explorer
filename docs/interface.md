@@ -226,3 +226,103 @@ the absence of expensive CSS effects above the canvas, the `z-index` ceiling of
 
 `web/tests/camera_autopilot.test.mjs` covers the interruption rules of DA-R02
 and DA-R03.
+
+## DA06 — corrections and finish pass
+
+### Reticle and annotation (DA-R07)
+
+The annotation overlay used to project with the previous frame's camera:
+Three.js only refreshes `camera.matrixWorldInverse` inside `renderer.render()`,
+and the overlay is updated before that call. `web/star_projection.js` now
+refreshes the camera matrices before projecting, and the overlay uses the
+canvas' own CSS size rather than the window. The projected point is therefore
+the one drawn in the same frame, at the same simulated epoch (the position comes
+from `selection.getSelected()`, already propagated). A late response of the
+annotation is impossible by construction: there is no interpolation and no CSS
+transition on the marker, so no additional smoothing was introduced.
+
+`web/tests/star_projection.test.mjs` locks the behaviour: it moves a camera
+without rendering and checks that the projection follows.
+
+### Sun (DA-R08)
+
+The Sun used to be an opaque sphere plus a separate additive halo sprite. At
+short range the silhouette of a sphere is not centred on the projection of its
+centre, so the two layers drifted apart. Both are now drawn in one texture
+(crisp amber core + smooth halo) on a single camera-facing sprite: concentric at
+every distance and angle by construction. Its position stays the origin of the
+catalogue frame.
+
+### Travel duration (DA-R10)
+
+The duration was printed as one long sentence in a 36 px serif line, which
+overflowed on small panels. It is now a three-line block: a small label, the
+value in tabular monospace, and a secondary line (or the error message). No
+`vh`/`vw` sizing, `overflow-wrap: anywhere`, so long values wrap instead of
+growing. The physics is untouched.
+
+### Favicon (DA-R12)
+
+`web/favicon.svg` reuses the brand's own SVG paths (same arc, same amber dot) on
+a dark rounded square, declared with `<link rel="icon" type="image/svg+xml">` and
+served from the allowlist with `image/svg+xml`. The `/favicon.ico` 404 is gone.
+
+### Star rendering variants (DA-R06)
+
+One shader, one uniform (`uProfile`). The three variants only redistribute the
+gaussian core, the halo and a soft bloom, and adjust the size gain and opacity —
+the buffers, positions, BP−RP colours, magnitudes, filters and selection are
+untouched, so switching costs one uniform write and cannot move the camera.
+
+| Variant | Core | Halo | Bloom | Intent |
+|---|---|---|---|---|
+| A — Fin | tight (exp 9) | 0.18 | none | historical rendering, precise points |
+| B — Équilibre | fine (exp 16) | 0.26 | 0.05 | default compromise |
+| C — Immersif | very tight (exp 24) | 0.34 | 0.11 | atmospheric depth, no flat disc |
+
+The displayed size and brightness are illustrative. The owner chooses the final
+variant after comparing them in the application.
+
+### Typographic profiles (DA-R11)
+
+Three profiles, same grid, same sizes: only the families change, so switching
+never reflows the page.
+
+| Profile | Titles | Interface | Numbers |
+|---|---|---|---|
+| A — Atlas | Fraunces | Inter Tight | JetBrains Mono |
+| B — Moderne | Inter | Inter | JetBrains Mono |
+| C — Instrument | Space Grotesk | IBM Plex Sans | IBM Plex Mono |
+
+All six families are self-hosted (latin subsets, OFL notices beside the files).
+A, B and C keep French accents, scientific symbols (−, ±, ·, ×) and tabular
+figures where alignment matters.
+
+### Designations and enriched search (DA-R05, DA-R09)
+
+The star sheet shows the usual name as its title, the exact Gaia identifier
+under it, and a « Désignations et identifiants » section. Rows are grouped by
+catalogue (names first, then Gaia, Hipparcos, HD, Gliese, variable stars, 2MASS,
+then specialised catalogues), the first eight are shown and the rest behind one
+button, and each row can be copied.
+
+The section never blocks the sheet: the fetch is asynchronous, keyed by the
+source index, and a response for a previous star is discarded (`stale`) rather
+than rendered. Distinct states are displayed: loading, list available (from
+cache or fresh), no designation returned, service unavailable, offline with
+cache, offline without cache. An error is never stored as an absence.
+
+Search resolves, in order: an already resolved name (accent-insensitive), a
+cached designation (any identifier SIMBAD already returned for a local source),
+a documented alias (French or composite names, listed in
+`src/science/name_aliases.py`), then SIMBAD. Offline mode never reaches the
+network. An ambiguous query returns `ambiguous` with explicit candidates, shown
+as suggestion chips; nothing is selected automatically.
+
+### Finish pass (DA-R13)
+
+Section labels no longer stick to the previous block, focus rings cover the new
+controls, long names and long numbers wrap instead of pushing their container,
+selection colour and scrollbars are styled, mobile rows drop the catalogue
+column, and the French labels and messages of the search, the travel calculator
+and the designation states are accented and consistent.

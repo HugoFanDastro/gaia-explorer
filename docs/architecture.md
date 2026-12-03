@@ -26,11 +26,15 @@ config/uvicorn_logging.json    Console-only log template (holds no machine path)
 src/catalogs/gaia.py           Acquisition orchestration, subdivision, recovery
 src/catalogs/tap.py            VOTable parsing and TAP status handling
 src/catalogs/network.py        Circuit breaker, request budget, bounded reads
-src/catalogs/simbad.py         Name resolution through astroquery/SIMBAD
+src/catalogs/simbad.py         Name resolution and identifier lookup through astroquery/SIMBAD
+src/science/designations.py    Gaia identifier -> labelled designation list, ordered
+src/science/name_aliases.py    Curated French and composite name aliases
+src/science/name_normalization.py  Folding of case, accents, apostrophes and articles
 src/storage/cache.py           Atomic Parquet writes, split markers, quotas
 src/storage/cache_keys.py      Canonical radius key
 src/storage/acquisition_lock.py  Exclusive acquisition lock (Windows)
 src/storage/name_cache.py      JSON index of resolved names
+src/storage/designation_cache.py  JSON cache of designation lists per Gaia identifier
 src/science/coordinates.py     RA/Dec/parallax to Cartesian XYZ
 src/science/kinematics.py      Velocity vectors, propagation, closest approach
 src/science/encounters.py      Encounter and velocity rankings
@@ -321,3 +325,34 @@ the hard-coded path but does not by itself make the project portable.
 | `SELECT TOP n` without `ORDER BY` | Cheap, but a truncated result is an arbitrary subset; the code therefore treats reaching the limit as a failure signal and subdivides |
 | float32 buffers for the browser | Halves memory and transfer cost, at the price of precision in interactive measurements |
 | Whole catalogue in RAM | Very fast per-request responses for ~372k sources, but the approach will not scale to the full Gaia catalogue |
+
+## Astronomical identity (DA05/DA09)
+
+Three layers answer three different questions, and none of them guesses:
+
+1. **Name → Gaia identifier** (`name_search.py`). The query is folded (NFKC,
+   case, accents, apostrophes, leading article) but identifiers keep their
+   exact characters. Lookup order: resolved names, cached designations,
+   curated aliases, then SIMBAD. `GET /api/search/name` returns `found`,
+   `ambiguous` (with explicit candidates), `not_found`, `offline_unavailable`
+   or `service_unavailable` — an unreachable service is never reported as a
+   missing name.
+2. **Gaia identifier → designation list** (`designations.py`). The server asks
+   SIMBAD for the identifiers of `Gaia DR3 <id>` and only accepts the answer if
+   that exact string is part of it; a different identifier is discarded
+   (`unverified`). This is the guard against attributing the identifiers of a
+   neighbouring object, a companion or a multiple system to the wrong star.
+3. **Caching** (`designation_cache.py`, `name_cache.py`). One JSON file per
+   concern under `CACHE_DIR/simbad/`, written atomically, validated on read,
+   and never fetched for the whole catalogue: the sheet requests one source at
+   a time, in the background.
+
+Both resolvers share one semaphore, so a burst of clicks cannot exceed the
+service's concurrency budget. The client cancels by token: a response carrying
+another source index is dropped before touching the DOM.
+
+The identifiers are stored as strings. They are read column-wise from the
+catalogue (`catalogue["source_id"]`, int64): reading a row with
+`catalogue.iloc[i]` upcasts the column to float64 and would turn
+5853498713190525696 into 5853498713190525952, which the SIMBAD guard would
+then — correctly — refuse.

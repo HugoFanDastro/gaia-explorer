@@ -481,3 +481,44 @@ contents beyond the general method they define):
 No other scientific reference is used. In particular, the project does not
 claim that its S/N threshold, its 100 pc radius, or its propagation horizon
 derive from any published recommendation.
+
+## 14. Noms, alias et désignations
+
+A Gaia identifier is the only identity the catalogue carries. Common names are
+a service, not a measurement, and they are handled as such.
+
+**Normalisation.** A query is folded with NFKC, case folding, accent removal,
+apostrophe and whitespace unification, and the removal of a leading French
+article (*l'*, *la*, *le*). The folded form is used for lookup only: the value
+returned to the user is always the original, unmodified string. Identifiers
+(Gaia, HIP, HD, GJ, 2MASS, …) are matched on their exact characters, because
+`GJ 551` and `GJ 551.1` are different objects.
+
+**Documented aliases.** French and composite forms that no catalogue stores as
+such (`Proxima du Centaure`, `Étoile de Barnard`, `Alpha Centauri C`) come from
+a small curated table, `src/science/name_aliases.py`, where each entry states
+the canonical name and why the alias is legitimate. The table is not a
+translation engine: an alias exists only where a documented correspondence
+exists.
+
+**Verification.** SIMBAD is asked for the identifiers of `Gaia DR3 <id>`. The
+answer is accepted only if it contains that exact string. This rejects the traps
+of the domain: a multiple system, one of its components, a nearby object with a
+similar position, or a name SIMBAD resolves to a different star. No association
+is ever made from positional proximity or textual resemblance.
+
+**Completeness.** The list is exhaustive for what SIMBAD indexes — a few hundred
+catalogues, not all of astronomy. Cross-identifications that only exist in
+catalogues SIMBAD does not ingest are therefore absent, and the interface says
+so rather than claiming universality. Provenance (SIMBAD, server) and the
+retrieval date are stored with the data and displayed.
+
+**Cache.** `CACHE_DIR/simbad/designations.json` holds validated answers with
+their timestamp. Only `ok` answers are stored; a network failure is never
+recorded as an absence, so the next attempt can succeed. The file lives outside
+the repository (data policy: heavy data under `C:\GAIA_Data`).
+
+**Limits.** SIMBAD designations are bibliographic labels: they identify an
+object, not a component. For a resolved multiple system the identifiers may
+describe the system rather than the individual Gaia source, which is why the
+provenance and the exact queried identifier are shown alongside the list.

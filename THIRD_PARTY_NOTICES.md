@@ -29,6 +29,23 @@ the files; both are stored beside them and served by the API under
 The fonts are not modified: the files are the upstream `woff2` subsets, and the
 full licence text is reproduced in each file listed above.
 
+## Inter, Space Grotesk, IBM Plex Sans, IBM Plex Mono — SIL Open Font License 1.1
+
+Self-hosted latin subsets used by the DA06 typographic profiles:
+
+| File | Family | Upstream |
+|---|---|---|
+| `web/fonts/inter.woff2` | Inter | rsms/inter |
+| `web/fonts/space-grotesk.woff2` | Space Grotesk | floriankarsten/space-grotesk |
+| `web/fonts/ibm-plex-sans.woff2` | IBM Plex Sans | IBM/plex |
+| `web/fonts/ibm-plex-mono-400.woff2` | IBM Plex Mono | IBM/plex |
+
+Licensed under the SIL Open Font License 1.1, which allows embedding,
+redistribution and modification. The full licence text ships with the files
+(`web/fonts/OFL-Inter.txt`, `OFL-SpaceGrotesk.txt`, `OFL-IBMPlex.txt`). The
+fonts are served from the application's own origin; no external font service is
+contacted at runtime.
+
 ## three.js 0.187.0 — MIT
 
 three.js is the only runtime dependency of the browser client. Unlike the other

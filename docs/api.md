@@ -159,6 +159,42 @@ Status values: `found` (resolved and present locally),
 With `offline=true` no network request is made; an uncached name returns
 `offline_unavailable`.
 
+### `GET /api/source/{index}/designations?offline=<bool>`
+
+Returns the designations SIMBAD documents for the exact Gaia identifier of the
+catalogue source at `index`. The lookup is on demand and cached on disk; the
+whole catalogue is never queried.
+
+```json
+{
+  "status": "ok",
+  "index": 306987,
+  "gaia_id": "5853498713190525696",
+  "common_name": "Proxima Centauri",
+  "count": 55,
+  "designations": [
+    {"value": "NAME Proxima Centauri", "catalog": "Nom usuel", "kind": "name"},
+    {"value": "HIP 70890", "catalog": "Hipparcos", "kind": "catalog"}
+  ],
+  "from_cache": true,
+  "fetched_at": "2026-12-03T22:19:04.812Z",
+  "provider": "SIMBAD",
+  "server": "simbad.harvard.edu",
+  "offline": false
+}
+```
+
+`status` is one of `ok`, `empty`, `unverified`, `service_unavailable`,
+`offline_unavailable`. `empty` means SIMBAD answered and returned nothing;
+`unverified` means the answer did not contain the requested Gaia identifier and
+was therefore discarded; `service_unavailable` means the service could not be
+reached and nothing is cached. Only `ok` answers are written to the cache. Rows
+are ordered by catalogue priority (names, Gaia, Hipparcos, HD, Gliese, variable
+stars, 2MASS, then specialised catalogues) and deduplicated on the folded value.
+
+With `offline=true` the network is never used: the route serves the cache or
+returns `offline_unavailable`.
+
 ## Ranking routes
 
 ### `GET /api/encounters`

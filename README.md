@@ -194,6 +194,32 @@ palette that is explicitly a display mode, not a colour mapping. Neither is
 applied by default, and both are refused when the system asks for reduced
 motion.
 
+### Names, aliases and designations
+
+The search accepts a Gaia identifier, a common name, a documented alias, or any
+identifier SIMBAD has already attached to a source of the local catalogue:
+`Proxima du Centaure`, `alpha centauri c`, `GJ 551` and `HIP 70890` all reach
+Gaia DR3 5853498713190525696. Names resolved once are cached locally and keep
+working offline; anything not cached requires SIMBAD and is never guessed. When
+a query matches several sources, the interface offers explicit suggestions
+instead of choosing one by itself.
+
+The star sheet uses the usual name as its title and adds a « Désignations et
+identifiants » section listing every label SIMBAD returned for that exact Gaia
+identifier — names, Hipparcos, Henry Draper, Gliese–Jahreiss, variable star,
+2MASS and specialised catalogues — each one copyable. The list is what SIMBAD
+indexes, not a claim of universal completeness: the provider, the retrieval date
+and the cache state are displayed, and a source without a cached entry is never
+presented as having no designation at all.
+
+### Rendering and typography variants
+
+The render settings offer three star-rendering variants — *Fin* (close to the
+historical rendering), *Équilibre* (default: fine core, moderate halo) and
+*Immersif* (wider, brighter halo) — and three typographic profiles. Both switch
+live: same point cloud, same camera, same selection, no reload. The displayed
+size and brightness of a star are illustrative, never a physical diameter.
+
 ### Panel layout
 
 The interface follows the validated “Atlas de nuit” art direction
@@ -234,7 +260,7 @@ python -m pytest -q          # Python
 Push-Location web; npm test; Pop-Location   # JavaScript
 ```
 
-At the current commit: **614 Python tests** and **276 JavaScript tests**, all
+At the current commit: **657 Python tests** and **290 JavaScript tests**, all
 passing. The suites are offline — network access and filesystem writes are
 mocked, and the offline test fails the run if either is attempted.
 

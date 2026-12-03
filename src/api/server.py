@@ -46,6 +46,12 @@ from src.catalogs.simbad import (
 
 from src.storage.name_cache import NameCache
 
+from src.storage.designation_cache import DesignationCache
+
+from src.science.designations import (
+    AstronomicalDesignations
+)
+
 from src.science.name_search import (
     AstronomicalNameSearch
 )
@@ -189,10 +195,21 @@ async def lifespan(app: FastAPI):
 
     app.state.search = SourceSearch(stars)
 
+    # Un seul resolveur SIMBAD : sa limite de concurrence protege aussi bien
+    # la recherche par nom que la recuperation des designations.
+    simbad_resolver = SimbadResolver()
+
+    app.state.designations = AstronomicalDesignations(
+        stars,
+        DesignationCache(),
+        simbad_resolver
+    )
+
     app.state.name_search = AstronomicalNameSearch(
         app.state.search,
-        SimbadResolver(),
-        NameCache()
+        simbad_resolver,
+        NameCache(),
+        designations=app.state.designations
     )
 
     catalogue_bytes = int(
@@ -311,6 +328,7 @@ async def lifespan(app: FastAPI):
         app.state.catalogue_generation = None
         app.state.search = None
         app.state.name_search = None
+        app.state.designations = None
 
 
 app = FastAPI(
@@ -536,6 +554,49 @@ def search_source(q: str, request: Request):
     )
 
 
+@app.get("/api/source/{index}/designations")
+def source_designations(
+    index: int,
+    request: Request,
+    offline: bool = False
+):
+    """Designations SIMBAD d'une source, recuperees a la demande et mises en cache."""
+
+    catalogue = request.app.state.catalogue
+
+    if not 0 <= index < len(catalogue):
+
+        raise HTTPException(
+            status_code=404,
+            detail="Source introuvable."
+        )
+
+    service = request.app.state.designations
+
+    if service is None:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Service de designations indisponible."
+        )
+
+    try:
+
+        result = service.for_index(
+            index,
+            offline=offline
+        )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        ) from error
+
+    return result
+
+
 @app.get("/api/search/name")
 def search_name(
     q: str,
@@ -578,14 +639,22 @@ THREE_DIR = WEB_DIR / "node_modules" / "three"
 
 EXPLORER_FILES = frozenset({
     "index.html",
+    "favicon.svg",
     "atlas.css",
     "atlas_shell.js",
     "camera_autopilot.js",
     "distance_rings.js",
     "star_annotation.js",
+    "star_projection.js",
+    "designations.js",
+    "designations_loader.js",
     "fonts/fraunces-roman.woff2",
     "fonts/fraunces-italic.woff2",
     "fonts/inter-tight.woff2",
+    "fonts/inter.woff2",
+    "fonts/space-grotesk.woff2",
+    "fonts/ibm-plex-sans.woff2",
+    "fonts/ibm-plex-mono-400.woff2",
     "fonts/jetbrains-mono.woff2",
     "explorer.js",
     "selection.js",
@@ -640,6 +709,7 @@ def serve_allowed_file(
         ".html": "text/html",
         ".css": "text/css",
         ".woff2": "font/woff2",
+        ".svg": "image/svg+xml",
     }.get(target.suffix, "text/plain")
 
     return FileResponse(

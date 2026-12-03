@@ -12,6 +12,15 @@ from src.science.search_validation import (
 )
 
 
+__all__ = [
+    "SimbadResolver",
+    "SimbadUnavailableError",
+    "SimbadTimeoutAdapter",
+    "SIMBAD_SERVERS",
+    "extract_gaia_ids"
+]
+
+
 SIMBAD_SERVERS = (
     "simbad.harvard.edu",
     "simbad.cds.unistra.fr"
@@ -112,7 +121,8 @@ class SimbadResolver:
 
             self._slots.release()
 
-    def _resolve(self, name):
+    def _query_identifiers(self, identifier):
+        """Interroge les serveurs dans l'ordre et retourne (identifiants, serveur)."""
 
         errors = []
 
@@ -134,7 +144,7 @@ class SimbadResolver:
                     SimbadTimeoutAdapter(self.timeout)
                 )
 
-                result = simbad.query_objectids(name)
+                result = simbad.query_objectids(identifier)
 
                 identifiers = []
 
@@ -145,38 +155,7 @@ class SimbadResolver:
                         for row in result
                     ]
 
-                gaia_ids = extract_gaia_ids(
-                    identifiers
-                )
-
-                if not identifiers:
-
-                    status = "not_found"
-
-                elif not gaia_ids:
-
-                    status = f"no_gaia_{GAIA_RELEASE.lower()}"
-
-                elif len(gaia_ids) > 1:
-
-                    status = "ambiguous"
-
-                else:
-
-                    status = "resolved"
-
-                return {
-                    "query": name,
-                    "status": status,
-                    "gaia_ids": gaia_ids,
-                    "identifiers": identifiers,
-                    "provider": "SIMBAD",
-                    "gaia_release": GAIA_RELEASE,
-                    "server": server,
-                    "resolved_at": datetime.now(
-                        timezone.utc
-                    ).isoformat()
-                }
+                return identifiers, server
 
             except Exception as error:
 
@@ -190,3 +169,107 @@ class SimbadResolver:
             "indisponibles : "
             + " | ".join(errors)
         )
+
+    def _resolve(self, name):
+
+        identifiers, server = self._query_identifiers(name)
+
+        gaia_ids = extract_gaia_ids(
+            identifiers
+        )
+
+        if not identifiers:
+
+            status = "not_found"
+
+        elif not gaia_ids:
+
+            status = f"no_gaia_{GAIA_RELEASE.lower()}"
+
+        elif len(gaia_ids) > 1:
+
+            status = "ambiguous"
+
+        else:
+
+            status = "resolved"
+
+        return {
+            "query": name,
+            "status": status,
+            "gaia_ids": gaia_ids,
+            "identifiers": identifiers,
+            "provider": "SIMBAD",
+            "gaia_release": GAIA_RELEASE,
+            "server": server,
+            "resolved_at": datetime.now(
+                timezone.utc
+            ).isoformat()
+        }
+
+    def resolve_designations(self, source_id):
+        """Designations SIMBAD rattachees a un identifiant Gaia exact.
+
+        La reponse n'est acceptee que si SIMBAD renvoie l'identifiant Gaia
+        interroge parmi les siens : c'est la preuve que les libelles
+        appartiennent bien a cette source, et non a un voisin spatial.
+        """
+
+        source_id = str(source_id).strip()
+
+        if (
+            not source_id.isdigit()
+            or not 0 < int(source_id) <= MAX_GAIA_SOURCE_ID
+        ):
+            raise ValueError("Identifiant Gaia invalide.")
+
+        if not self._slots.acquire(blocking=False):
+            raise SimbadUnavailableError(
+                "Service SIMBAD temporairement sature."
+            )
+
+        try:
+
+            identifier = f"Gaia {GAIA_RELEASE} {source_id}"
+
+            identifiers, server = self._query_identifiers(
+                identifier
+            )
+
+            retrieved_at = datetime.now(
+                timezone.utc
+            ).isoformat()
+
+            base = {
+                "gaia_id": source_id,
+                "provider": "SIMBAD",
+                "gaia_release": GAIA_RELEASE,
+                "server": server,
+                "fetched_at": retrieved_at
+            }
+
+            if not identifiers:
+
+                return {
+                    **base,
+                    "status": "empty",
+                    "identifiers": []
+                }
+
+            if identifier not in identifiers:
+
+                return {
+                    **base,
+                    "status": "unverified",
+                    "identifiers": []
+                }
+
+            return {
+                **base,
+                "status": "ok",
+                "identifiers": identifiers
+            }
+
+        finally:
+
+            self._slots.release()

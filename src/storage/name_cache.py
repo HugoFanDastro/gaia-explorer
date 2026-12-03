@@ -7,6 +7,7 @@ from threading import RLock
 from uuid import uuid4
 
 from config.settings import CACHE_DIR, GAIA_RELEASE
+from src.science.name_normalization import fold_designation
 from src.storage.cache import check_storage
 
 
@@ -40,6 +41,7 @@ class NameCache:
         self.path = Path(path)
         self.lock = RLock()
         self.entries = {}
+        self.folded = {}
 
         self.load()
 
@@ -107,12 +109,20 @@ class NameCache:
                         )
 
                 self.entries = data
+                self._reindex()
 
             except Exception as error:
 
                 raise RuntimeError(
                     f"Cache SIMBAD invalide : {error}"
                 ) from error
+
+    def _reindex(self):
+
+        self.folded = {
+            fold_designation(key): key
+            for key in self.entries
+        }
 
     def get(self, name):
 
@@ -127,6 +137,40 @@ class NameCache:
 
             return json.loads(
                 json.dumps(entry)
+            )
+
+    def get_loose(self, name):
+        """Comme `get`, mais insensible aux accents et a l'article initial."""
+
+        entry = self.get(name)
+
+        if entry is not None:
+            return entry
+
+        folded = fold_designation(name)
+
+        with self.lock:
+
+            key = self.folded.get(folded)
+
+            if key is None:
+
+                for article in ("l'", "le ", "la ", "les ", "the "):
+
+                    if not folded.startswith(article):
+                        continue
+
+                    key = self.folded.get(
+                        folded[len(article):].strip()
+                    )
+
+                    break
+
+            if key is None:
+                return None
+
+            return json.loads(
+                json.dumps(self.entries[key])
             )
 
     def put(self, result):
@@ -173,6 +217,7 @@ class NameCache:
             self._save(updated)
 
             self.entries = updated
+            self._reindex()
 
         return True
 

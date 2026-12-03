@@ -368,3 +368,135 @@ def test_liste_blanche_des_fichiers_servis_a_jour():
         "fonts/jetbrains-mono.woff2",
     ):
         assert f'"{nom}"' in csp, nom
+
+
+def test_favicon_reprend_le_logo_et_est_servi():
+    """DA-R12 : le favicon est le trace de la marque, declare et autorise."""
+
+    html = _html()
+
+    assert 'rel="icon"' in html
+    assert "favicon.svg" in html
+
+    svg = (WEB / "favicon.svg").read_text(encoding="utf-8")
+
+    # Meme arc et meme point amber que le logo de l'en-tete.
+    assert "M28 16A12 5.5 0 1 1 24.49 12.11" in svg
+    assert "#F2B35E" in svg
+    assert 'viewBox="0 0 32 32"' in svg
+
+    server = SERVER.read_text(encoding="utf-8")
+
+    assert '"favicon.svg"' in server
+    assert '".svg": "image/svg+xml"' in server
+
+
+def test_reticule_projette_avec_la_camera_de_l_image_courante():
+    """DA-R07 : plus de projection directe avec une matrice non rafraichie."""
+
+    annotation = (WEB / "star_annotation.js").read_text(encoding="utf-8")
+
+    assert "createScreenProjector" in annotation
+    assert ".project(camera)" not in annotation
+
+    projection = (WEB / "star_projection.js").read_text(encoding="utf-8")
+
+    assert "camera.updateMatrixWorld()" in projection
+    assert "matrixWorldInverse" in projection
+
+    assert 'id="annotation-marker"' in _html()
+
+
+def test_soleil_une_seule_couche_donc_concentrique():
+    """DA-R08 : le disque et le halo vivent dans la meme texture."""
+
+    explorer = (WEB / "explorer.js").read_text(encoding="utf-8")
+
+    assert "createSunDisc" in explorer
+    assert "SphereGeometry" not in explorer
+    assert explorer.count("THREE.Sprite(") == 1
+    assert "sun.position.set(0, 0, 0)" in explorer
+
+
+def test_duree_de_voyage_garde_une_taille_stable():
+    """DA-R10 : libelle, valeur tabulaire et ligne explicative separees."""
+
+    html = _html()
+
+    assert 'id="travel-years"' in html
+    assert 'id="travel-days"' in html
+    assert 'class="big" id="distance-travel-result"' not in html
+
+    corps = _rule(_css(), ".calc-v")
+
+    assert "tabular-nums" in corps
+    assert "vw" not in corps
+    assert "vh" not in corps
+    assert "overflow-wrap: anywhere" in corps
+
+
+def test_designations_et_suggestions_presentes():
+    """DA-R05 / DA-R09 : section de designations et suggestions explicites."""
+
+    html = _html()
+
+    assert 'id="designation-list"' in html
+    assert 'id="designation-status"' in html
+    assert 'id="designation-more"' in html
+    assert 'id="designation-meta"' in html
+    assert 'id="search-suggestions"' in html
+
+    js = (WEB / "designations.js").read_text(encoding="utf-8")
+
+    assert "innerHTML" not in js
+    assert "textContent" in js
+    assert "createDesignationLoader" in js
+
+    loader = (WEB / "designations_loader.js").read_text(encoding="utf-8")
+
+    assert "stale" in loader
+
+    server = SERVER.read_text(encoding="utf-8")
+
+    assert '"/api/source/{index}/designations"' in server
+
+    for module in ("designations.js", "designations_loader.js"):
+        assert f'"{module}"' in server
+
+
+def test_profils_de_rendu_et_de_typographie():
+    """DA-R06 / DA-R11 : trois variantes selectionnables, un seul nuage."""
+
+    html = _html()
+
+    assert 'id="stellar-profile"' in html
+    assert 'data-profile="0"' in html
+    assert 'data-profile="1"' in html
+    assert 'data-profile="2"' in html
+
+    assert 'id="type-profile"' in html
+    assert 'data-type-profile="c"' in html
+
+    shader = (WEB / "stellar_material.js").read_text(encoding="utf-8")
+
+    assert "uProfile" in shader
+    assert "SphereGeometry" not in shader
+
+    shell = (WEB / "atlas_shell.js").read_text(encoding="utf-8")
+
+    assert "uProfile" in shell
+    assert "applyStellarProfile" in shell
+    assert "applyTypeProfile" in shell
+
+    css = _css()
+
+    for family in (
+        "Inter",
+        "Space Grotesk",
+        "IBM Plex Sans",
+        "IBM Plex Mono"
+    ):
+        assert f'font-family: "{family}"' in css, family
+
+    for profile in ("a", "b", "c"):
+        assert f'html[data-type="{profile}"]' in css, profile
