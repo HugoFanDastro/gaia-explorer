@@ -4,9 +4,30 @@ GAIA Explorer is released under the MIT licence (see [LICENSE](LICENSE)). It
 uses third-party software that keeps its own licence. This file reproduces the
 notices that must travel with the software.
 
-Nothing here is vendored in the repository: Python packages are installed by
-`pip` from `requirements-lock.txt`, and JavaScript packages by `npm` from
-`web/package-lock.json`.
+Python packages are installed by `pip` from `requirements-lock.txt` and
+JavaScript packages by `npm` from `web/package-lock.json`; nothing of those is
+vendored in the repository. The three font families in `web/fonts/` are the
+exception: the latin subsets are committed and served to the browser, so their
+licences travel with them.
+
+## Fraunces, Inter Tight, JetBrains Mono — SIL Open Font License 1.1
+
+The interface embeds three latin subsets, each downloaded from the upstream
+release of the font and renamed to keep its role readable
+(`web/fonts/fraunces-roman.woff2`, `fraunces-italic.woff2`,
+`inter-tight.woff2`, `jetbrains-mono.woff2`). The SIL Open Font License allows
+this redistribution, provided the copyright notice and the licence travel with
+the files; both are stored beside them and served by the API under
+`/explorer/fonts/`:
+
+| Family | Upstream | Copyright | Licence file |
+|---|---|---|---|
+| Fraunces | <https://github.com/undercasetype/Fraunces> | 2018 The Fraunces Project Authors | `web/fonts/OFL-Fraunces.txt` |
+| Inter Tight | <https://github.com/rsms/inter-tight> | 2022 The Inter Project Authors | `web/fonts/OFL-InterTight.txt` |
+| JetBrains Mono | <https://github.com/JetBrains/JetBrainsMono> | 2020 The JetBrains Mono Project Authors | `web/fonts/OFL-JetBrainsMono.txt` |
+
+The fonts are not modified: the files are the upstream `woff2` subsets, and the
+full licence text is reproduced in each file listed above.
 
 ## three.js 0.187.0 — MIT
 

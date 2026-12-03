@@ -44,6 +44,13 @@ src/api/server.py              FastAPI application, binary buffers, security hea
 src/api/rankings.py            /api/encounters and /api/velocities
 src/visualization/map3d.py     Legacy Plotly 3D map used by main.py
 web/                           Three.js interface (ES modules + index.html)
+web/index.html                 Atlas shell markup (one inline icon sprite)
+web/atlas.css                  Design system: tokens, local fonts, components
+web/atlas_shell.js             UI state: rail, panels, chips, timeline, immersive
+web/camera_autopilot.js        Camera transitions and auto-rotation (DOM-free)
+web/distance_rings.js          Distance references in the catalogue XZ plane
+web/star_annotation.js         Star annotation overlay (one projection per frame)
+web/fonts/                     Self-hosted woff2 subsets and their OFL notices
 tests/                         pytest suite
 web/tests/                     Node test suite
 tools/                         Manual, read-only verification tools
@@ -97,6 +104,8 @@ index.html
   -> modules                        navigation, selection, HR diagram,
                                     distance tool, filters, time control,
                                     trajectories, rankings, search
+  -> atlas_shell                    rail, panels, chips, timeline, immersive
+  -> camera_autopilot               fly-to transitions, optional auto-rotation
 ```
 
 Three.js is served from `/vendor/three/` by the API; the client has no CDN
@@ -104,31 +113,42 @@ dependency.
 
 ### Interface layout
 
-`index.html` holds one stylesheet block per concern and a final block that
-replaced the per-panel absolute positioning:
+`web/index.html` is the shell of the validated “Atlas de nuit” art direction,
+`web/atlas.css` carries the whole design system, and `web/atlas_shell.js` owns
+every visual state. The regions are fixed and sized from tokens:
 
 ```
-#hud-left   .hud-dock   left rail, 350 px, flex column, scrolls if needed
-#hud-right  .hud-dock   right rail, 320 px, flex column, bottom-aligned
-#hr-panel               bounded box: top 150 px, bottom 76 px (265 px when
-                        the time band is open), width min(660px, 100vw - 780px)
-#time-panel             centred band, 620 px wide, closed by default
+#brand  #badge        brand and catalogue indicators, top corners
+#search               search field, offline toggle, status, active filter chips
+#rail                 seven tool buttons, 52 px wide, from y = 84
+#hr-panel             HR diagram, left column below the search card
+#insp                 inspector: star sheet, filters, measures, rankings,
+                      render settings
+#bottom               navigation HUD and graduated timeline, measured at run time
 ```
 
-Each rail child is forced to `position: static; inset: auto`, so the panels
-stack in normal flow instead of covering one another; the rule uses id-based
-selectors (`#hud-left > *`) because the older per-panel `#id` rules carry
-`position: fixed` and win over a class-only selector. No stacking level was
-raised for this: the highest `z-index` in the page is still 120.
+Two measured variables keep the columns apart: `--bh` (height of the bottom bar
+plus a gutter) and `--search-bottom` (bottom edge of the search card). Both are
+published from `getBoundingClientRect()` by `atlas_shell.js` and refreshed with
+a `ResizeObserver`, so a taller timeline or a new chip row pushes the panels
+instead of covering them. No stacking level was raised for this: the highest
+`z-index` in the page is 120, and no blur, `backdrop-filter` or CSS filter sits
+above the canvas.
 
-The HR diagram is the only element that stays positioned; it is bounded so that
-it can neither reach the rails nor the time band, and `:has(#time-panel[open])`
-shrinks it when the band is expanded. Its canvas keeps its 640×440 ratio by
-capping the width against the viewport height, not by clamping the height.
+The shell is also the single source of truth for what is open: rail
+`aria-pressed` states, panel visibility classes, immersive mode, the escape key
+and the single-letter shortcuts. Modules expose `setVisible()` and never toggle
+another module's panel. Camera transitions (the centring action and the rail's
+“view” buttons) go through `camera_autopilot.js`, which is DOM-free and covered
+by `web/tests/camera_autopilot.test.mjs`.
 
-Details, the measured geometry at 1366×768, 1440×900 and 1920×1080, the
-accessible names and the remaining limitations are in
-[interface.md](interface.md).
+The HR canvas keeps its 640:440 ratio by capping its width against the available
+height, not by clamping the height. Below 760 px the rail becomes a bottom bar
+and the panels become sheets; no source is dropped for layout reasons.
+
+Details, the component mapping, the four owner corrections, the measured
+geometry at 1366×768 and 1920×1080, the accessible names and the remaining
+limitations are in [interface.md](interface.md).
 
 ## Binary protocol
 

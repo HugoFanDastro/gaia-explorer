@@ -180,30 +180,52 @@ Once the scene is loaded, the tool panels provide:
 Only stars with complete kinematics move in the time simulation by default;
 partial kinematics are available on request and assume a zero radial velocity.
 
+The same tools are reachable from the vertical rail, with `E` (star sheet),
+`H` (HR diagram), `S` (scientific filters), `M` (measures), `C` (rankings),
+`R` (render settings) and `T` (timeline); `/` focuses the search field. `F`
+enters **immersive mode**, a full free-flight exploration in which the interface
+stays hidden until `Échap` — pointer movement never brings it back. Single-letter
+shortcuts are inactive outside orbital navigation, so `WASD`, `Space` and
+`Shift` keep their free-flight meaning.
+
+The render settings also hold the two optional aids: an auto-rotation that stops
+for good on any selection, measure or manual camera input, and a night-vision
+palette that is explicitly a display mode, not a colour mapping. Neither is
+applied by default, and both are refused when the system asks for reduced
+motion.
+
 ### Panel layout
 
-The panels sit in two fixed rails and a bottom band instead of being scattered
-over the scene: information and tools on the left, the selected source and the
-rendering controls on the right, the time control across the bottom. The HR
-diagram is bounded between the two rails and above the time band, so it can no
-longer cover another panel and the time slider stays usable while it is open.
-No stacking level was raised to obtain this: the panels are laid out in normal
-flow inside their rails.
+The interface follows the validated “Atlas de nuit” art direction
+([docs/interface.md](docs/interface.md)): brand and catalogue indicators in the
+top corners, the search bar and the active-filter chips in the middle, a
+vertical tool rail on the left, the HR diagram docked beside it, the contextual
+inspector on the right, and the navigation HUD with the graduated timeline
+across the bottom.
 
-The layout was measured in the browser at **1366×768, 1440×900 and 1920×1080**:
-at each size no panel overlaps another and every control answers the pointer.
-On a 768-pixel-high window, opening the HR panel and the time band together
-leaves the diagram about 150 px high; on taller windows it returns to its
-natural size. See [docs/interface.md](docs/interface.md).
+The height of the bottom bar is measured at run time, so the two side columns
+always stop just above it: opening the timeline never covers a panel and the
+slider stays usable while the diagram is open. No stacking level was raised to
+obtain this; the highest `z-index` in the page is 120.
+
+Measured in the browser on the full catalogue with the HR diagram, the inspector
+and the timeline open: no panel overlaps another at **1366×768** (HR plot
+486×334) or **1920×1080** (542×373), and the document does not scroll. See
+[docs/interface.md](docs/interface.md) for the numbers, the four behavioural
+corrections and the remaining manual checks.
 
 ### Accessibility
 
 The time slider, the HR canvas and the 3D canvas carry accessible names, the
-scene has a text description for assistive technology, and keyboard focus is
-visible on every control. The interface has **not** been audited against WCAG
-and no conformance level is claimed; a WebGL scene cannot be made equivalent to
-a textual description, and only the selected source and the diagram stats are
-available in text.
+scene has a text description for assistive technology, the rail buttons expose
+`aria-pressed`, switches are real checkboxes and the search status is an
+`aria-live` region. Keyboard focus is visible on every control, `Échap` always
+has an effect, and `prefers-reduced-motion` removes the animations instead of
+only shortening them.
+
+The interface has **not** been audited against WCAG and no conformance level is
+claimed; a WebGL scene cannot be made equivalent to a textual description, and
+only the selected source and the diagram stats are available in text.
 
 ## Tests
 
@@ -212,14 +234,17 @@ python -m pytest -q          # Python
 Push-Location web; npm test; Pop-Location   # JavaScript
 ```
 
-At the current commit: **449 Python tests** and **256 JavaScript tests**, all
+At the current commit: **614 Python tests** and **276 JavaScript tests**, all
 passing. The suites are offline — network access and filesystem writes are
 mocked, and the offline test fails the run if either is attempted.
 
-`tests/test_interface_structure.py` parses `web/index.html` and `web/explorer.js`
-without a browser and locks the layout decisions: panels belong to their rail,
-the rails neutralise inherited positioning, no z-index above 120 is introduced,
-the HR diagram stays bounded, and the accessible names are present.
+`tests/test_interface_structure.py` parses `web/index.html`, `web/atlas.css`, the
+controllers and the server without a browser and locks the interface decisions:
+palette and self-hosted fonts, no remote resource, the importmap hash that the
+CSP pins, the rail tools and inspector sections, the measured column offsets, a
+`z-index` ceiling of 120, no dynamic HTML sink and no expensive CSS effect above
+the canvas. `web/tests/camera_autopilot.test.mjs` covers the interruption rules
+of the automatic camera (`docs/interface.md`, sections DA-R02 and DA-R03).
 
 Read-only inspection scripts live in `tools/` and are not part of the suite:
 `audit_cache`, `audit_catalogue_integrity` and `benchmark_kinematics`. See

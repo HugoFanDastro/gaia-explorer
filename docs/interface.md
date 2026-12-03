@@ -1,128 +1,228 @@
 # Interface
 
-How the web client lays out its panels, what was measured in a real browser,
-and what remains unverified. The scene, the tools and the scientific outputs are
-described in [architecture.md](architecture.md) and [science.md](science.md);
-this page is only about the interface shell.
+The browser client now follows the **“Atlas de nuit”** art direction validated by
+the project owner: the visual source of truth is the prototype
+`GAIA Explorer · Atlas de nuit.html`, which stays a local, untracked reference.
+This page describes how that shell is implemented around the real scientific
+engine, what was measured, and what still needs a human look.
 
-## Layout model
+The scene, the tools and the scientific outputs are described in
+[architecture.md](architecture.md) and [science.md](science.md).
 
-The panels used to be positioned one by one with `position: fixed` and a
-per-panel `z-index`. Several of them landed on top of each other at 1440×900.
-Since mission G08-B the interface is laid out in **normal flow inside three
-containers**:
+## Design system
 
-| Container | Content | CSS |
+All visual values live in one place, `web/atlas.css`, as CSS custom properties
+on `:root`. Nothing in the interface hard-codes a colour outside those tokens.
+
+| Token | Value | Use |
 |---|---|---|
-| Left rail `#hud-left` | Status block, then the tool buttons and their panels: HR diagram toggle, scientific filters, interstellar distance, stellar rankings and the rankings list, navigation | `.hud-dock`, fixed, 350 px wide, `flex-direction: column`, `overflow-y: auto` |
-| Right rail `#hud-right` | Selected source, distance panel, stellar rendering | `.hud-dock`, fixed, 320 px wide, `justify-content: flex-end` |
-| Bottom band `#time-panel` | Time control, centred, 620 px wide | `<details>`, closed by default |
+| `--void` | `#05070D` | Page background, under the WebGL canvas |
+| `--ink` | `#0B101C` | Field and inset backgrounds |
+| `--slate` | `#121A2B` | Raised buttons, hover surfaces |
+| `--line` | `#223049` | Borders, separators, slider tracks |
+| `--moon` | `#E8ECF4` | Primary text, slider thumbs |
+| `--mist` | `#9AA6BC` | Secondary text, labels |
+| `--ash` | `#5F6B82` | Hints, disabled affordances |
+| `--amber` | `#F2B35E` | Active tool, primary action, focus |
+| `--cyan` | `#6FD3E8` | Future trajectory, point B |
+| `--violet` | `#9D8CFF` | Past trajectory |
+| `--aurora` | `#7BE0A8` | Status text, closest approach |
+| `--coral` | `#FF7A66` | Errors |
+| `--sun` | `#FFD27A` | Sun marker, hover of the primary action |
 
-Inside a rail every child is `position: static` with `inset: auto` forced by the
-`#hud-left > *` / `#hud-right > *` rule, which outranks the per-panel `#id`
-rules that still carry the old coordinates. Two consequences:
+`[data-theme="night"]` re-maps the same tokens to a red palette for the night
+vision mode. It is a **display mode**, never a scientific colour mapping: the
+panel says so, and the shader only recolours the already-computed output.
 
-- A panel cannot cover another panel of the same rail: the column stacks them.
-- **No `z-index` was added.** The maximum value in `web/index.html` is still
-  120, the level the HR panel already had. The fix relies on layout, not on
-  stacking order.
+Typography is self-hosted, with the licence notices stored next to the files:
 
-The HR diagram keeps a fixed position, but it is now bounded on all four sides
-instead of being sized by its content:
+| Family | Role | Files |
+|---|---|---|
+| Fraunces (light, italic) | Brand, panel titles, star annotation | `web/fonts/fraunces-roman.woff2`, `fraunces-italic.woff2` |
+| Inter Tight | All interface text | `web/fonts/inter-tight.woff2` |
+| JetBrains Mono | Every numeric value, identifiers, epochs | `web/fonts/jetbrains-mono.woff2` |
 
-```css
-#hr-panel { top: 150px; bottom: 76px; left: 50%; transform: translateX(-50%);
-            width: min(660px, calc(100vw - 780px)); }
+The latin subset of each family is vendored (about 185 kB in total) and served
+by the API under `/explorer/fonts/`. `font-src 'self'` in the CSP is therefore
+unchanged and no request leaves the machine.
 
-body:has(#time-panel[open]) #hr-panel { bottom: var(--time-dock-height); }
-```
+The logo and the icon set are the prototype's SVG paths, inlined once in
+`index.html` as `<symbol>` definitions and referenced with `<use>`.
 
-`--time-dock-height` (265 px) is the measured height of the open time band plus
-a margin, so the diagram stops above it and the slider stays clickable while the
-diagram is open. `:has()` is used so that closing the band gives the height back
-to the diagram; the project targets a current Chromium only.
+## Layout
 
-The diagram canvas keeps its 640×440 ratio: its width is capped as a function of
-the viewport height rather than its height being clamped, because clamping the
-height alone squashed the plot vertically.
+| Region | Element | Desktop geometry |
+|---|---|---|
+| Brand + catalogue line | `#brand` | left 16, top 14 |
+| Catalogue badge | `#badge` | right 16, top 18 |
+| Search + active filters | `#search` | centred, `min(520px, 100vw − 470px)`, top 14 |
+| Tool rail | `#rail` | left 16, 52 px wide, from top 84 |
+| HR diagram | `#hr-panel` | left 80, `min(38vw, 560px)` wide, from top 84 (or below the search when it grows) to 16 px above the bottom bar |
+| Inspector | `#insp` | right 16, 360 px wide, same vertical band |
+| Navigation HUD + timeline | `#bottom` | left 80, right 16, bottom 16 |
 
-```
-#hr-canvas                                { width: min(100%, calc((100vh - 474px) * 1.4545)); }
-body:has(#time-panel[open]) #hr-canvas    { width: min(100%, calc((100vh - 665px) * 1.4545)); }
-```
+The bottom bar is measured at run time (`--bh`) and the two side panels stop
+16 px above it, so opening the timeline never covers a panel and never steals
+the diagram's height. The search card publishes its own height
+(`--search-bottom`): when a status or an active-filter chip appears, the left
+column slides down instead of being covered.
 
-## Window sizes verified
+Panels appear and disappear through a single class (`.off`, opacity and
+`translateX`) driven by `web/atlas_shell.js`, which owns the state: no module
+toggles another module's panel.
 
-Measured on 1 December 2026 in the packaged Chromium, against the synthetic
-4,200-source catalogue used for the G08 audits, with the HR panel, the rankings
-list, a selected source and the time band all open at the same time. Geometry
-comes from `getBoundingClientRect()`; reachability comes from
-`document.elementFromPoint()` on each control.
+## Component mapping
 
-| Window | Left rail | HR panel | Time band | Right rail | Overlaps | HR canvas |
-|---|---|---|---|---|---|---|
-| 1366×768 | 16–366 | 373–993 × 150–503 | 373–993 × 515–748 | 1026–1346 | none | 152×104 |
-| 1440×900 | 16–366 | 373–1067 × 150–635 | 410–1030 × 647–880 | 1100–1420 | none | 344×236 |
-| 1920×1080 | 16–366 | 613–1307 × 150–815 | 650–1270 × 827–1060 | 1580–1900 | none | 606×416 |
+| Prototype component | Real implementation |
+|---|---|
+| Brand and catalogue indicators | `#brand`, `#badge`, filled from `/api/metadata` (372 226 sources, Gaia DR3, J2016.0) |
+| Search with active filter chips | `web/search.js` (Gaia id, SIMBAD name, offline mode) + chips built from the scientific filters |
+| Vertical tool rail | `#rail`, seven tools, `aria-pressed` synced by the shell |
+| Shared HR diagram | `web/hr_diagram.js`, docked on the left instead of floating |
+| Contextual inspector | `#insp`, five sections: star sheet, scientific filters, interstellar measures, kinematic rankings, render settings |
+| Star sheet and trajectory tab | `web/selection.js`, `web/trajectories.js`; the tab switches between properties and trajectory |
+| Scientific filters | `web/scientific_filters.js`; every existing filter is kept, each with an enable switch |
+| Measures and travel | `web/distance_tool.js` (`/api/source`, real positions at the simulated epoch) |
+| Rankings | `web/rankings.js` (`/api/encounters`, `/api/velocities`) |
+| Render settings | `web/photometric_controls.js` (exposure, magnitude limit) plus distance rings, auto-rotation and night vision |
+| Navigation controls | Orbital / free pivot / free flight segments, Sun and global view |
+| Graduated, collapsible timeline | `web/time_controller.js` + shell ruler (ticks built with `createElementNS`, no dynamic HTML) |
+| Immersive mode | Shell + `web/navigation.js` |
+| Star annotation and reticle | `web/star_annotation.js` (DOM overlay, one projection per frame) |
+| Distance references | `web/distance_rings.js` (circles in the catalogue XZ plane) |
 
-At each size the eight probes below resolved to the control itself, not to an
-element covering it: time slider, play button, `#sources`, `#fps`,
-navigation mode, magnitude limit, rankings close button, HR canvas. The document
-itself does not scroll, and neither rail scrolls at these three sizes.
+## The four owner corrections
 
-Captures are stored in `docs/internal/captures/` (not versioned). Only the
-1366×768 one shows the complete layout: the 1440×900 and 1920×1080 captures were
-cropped by the capture tool before reaching the right rail, so the geometry of
-the right rail and of the band at those sizes rests on the DOM measurements
-above, not on the images.
+**DA-R01 — stellar realism.** The WebGL point cloud, its magnitude law and its
+BP−RP colouring are untouched. The prototype's flat discs and perfectly round
+halos were *not* copied: the shader keeps its gaussian core (the halo weight was
+lowered from 0.25 to 0.18 so the points read as stars rather than beads), and
+the scene background became a static CSS gradient behind a transparent canvas.
+The annotation, the amber reticle and the trajectory aesthetics are reproduced.
+The Sun is a small amber sphere plus one additive glow sprite, so it stays a
+marker rather than an object. **Any further change to the stellar rendering
+requires the owner's visual approval** and was deliberately not attempted here.
+
+**DA-R02 — optional auto-rotation.** Implemented in `web/camera_autopilot.js`.
+Available from the render settings and from the immersive HUD, in orbital
+navigation only. It stops for good on a stellar selection, on the trajectory tab
+or trajectory display, on a measure, on any camera interaction, and when leaving
+orbital navigation. It never restarts by itself. `prefers-reduced-motion`
+refuses the mode outright.
+
+**DA-R03 — manual commands win.** A fly-to transition is a pan of the orbit
+target plus, optionally, a distance change. A wheel or pinch freezes the zoom
+component and lets the centring finish; a drag or a movement key cancels the
+whole transition where it is. A new centring replaces the previous one at once.
+There is no jump, no return to a stored position, and the reduced-motion
+preference collapses the transition to a single frame. Unit tests cover each
+rule (`web/tests/camera_autopilot.test.mjs`).
+
+**DA-R04 — real immersive mode.** Entering hides every `.ui` element, switches
+to free flight, disables auto-rotation, keeps the camera where it is and records
+the previous navigation mode and panel state. **No pointer movement reveals the
+interface**: the prototype's peek mechanism does not exist in the code. A
+minimal HUD shows the epoch, the navigation mode, an auto-rotation toggle (only
+in orbital mode) and an explicit exit button. `Échap` leaves the mode; the
+pointer-lock release that the browser performs on the first `Échap` does not
+leave the user trapped, a second press (or the button) exits. Leaving restores
+the previous mode and panels and keeps the reached camera position.
+
+## Keyboard
+
+Shortcuts are suppressed while typing in a field, and single-letter shortcuts
+are disabled outside orbital navigation so that `WASD`, space and shift remain
+free-flight controls (no conflict with the camera).
+
+| Key | Action |
+|---|---|
+| `/` | Focus the search field |
+| `E` `H` `S` `M` `C` `R` | Star sheet, HR diagram, filters, measures, rankings, render settings |
+| `F` | Enter or leave immersive mode |
+| `T` | Collapse or expand the timeline |
+| `Space` | Play or pause the time simulation (orbital navigation, focus not on a button) |
+| `Échap` | Leave immersive mode, otherwise close the inspector and the HR diagram |
+| `W A S D`, `Space`, `Ctrl`, `Shift` | Free flight and free pivot movement, boost with `Shift` |
+
+## Responsive
+
+Below 760 px the rail becomes a bottom bar, the search moves next to the brand,
+the HR diagram and the inspector become bottom sheets (54–60 vh) and the
+timeline sits above the rail. No source is ever removed for layout reasons: only
+the canvas resolution is capped, as before.
+
+## Performance
+
+The shell adds no per-frame work beyond one vector projection for the
+annotation and one comparison for the immersive HUD values. Distance rings are
+four `LineLoop`s and four sprites created once. Auto-rotation and the fly-to
+integrator write only camera vectors. No CSS filter, blur or backdrop-filter is
+used above the canvas, and only `opacity`/`transform` are animated.
+
+**No frame-rate measurement is claimed.** The browser panel used for this work
+reported the page as hidden, which suspends `requestAnimationFrame`; measuring
+60 FPS requires a visible window. The existing on-screen counter (`FPS :`) stays
+the only measurement tool.
+
+## Geometry measured on 3 December 2026
+
+Read with `getBoundingClientRect()` in the packaged Chromium, on the real
+catalogue (372 226 sources), with the HR diagram, the inspector and the timeline
+all open:
+
+| Window | HR panel | Inspector | Bottom bar | HR canvas | Overlaps |
+|---|---|---|---|---|---|
+| 1366×768 | 80–599 × 84–545 | 1004–1364 × 84–545 | 80–1350 × 561–752 | 486×334 | none |
+| 1920×1080 | 80–640 × 84–855 | 1558–1918 × 84–855 | 80–1904 × 873–1064 | 542×373 | none |
+
+The document does not scroll at either size, and the HR footer and hint stay
+inside the panel. The star field, the HR plot and the filter chips were **not**
+seen rendered as pixels: the page was hidden, so its animation frames never ran.
+Colour, typography, panel geometry and control wiring were verified through the
+computed styles and the accessibility tree, not by looking at a capture.
 
 ## Accessibility
 
-Added in G08-B, with no claim of conformance:
-
 | Element | Provision |
 |---|---|
-| Time slider `#time-slider` | `aria-label="Epoque relative depuis J2016.0, en annees"` |
-| HR canvas `#hr-canvas` | `role="img"`, `aria-label` describing both axes, `aria-describedby="hr-stats"` (the counts already rendered under the plot) |
-| 3D canvas | `role="img"`, `aria-label="Vue tridimensionnelle du voisinage solaire"`, `aria-describedby="scene-description"` set in `web/explorer.js` before the canvas is attached |
-| Scene description | `<p id="scene-description" class="visually-hidden">`, one sentence on what the scene represents |
-| Focus | `:focus-visible { outline: 2px solid #7fb2ff; outline-offset: 2px }` on every control |
+| Time slider `#time-slider` | `aria-label="Époque relative depuis J2016.0, en années"` |
+| HR canvas `#hr-canvas` | `role="img"`, descriptive `aria-label`, `aria-describedby="hr-stats"` |
+| 3D canvas `#sky` | `role="img"`, `aria-label`, `aria-describedby="scene-description"` |
+| Scene description | hidden paragraph describing what the points are |
+| Rail and search | `aria-label` on each icon button, `aria-pressed` on tools |
+| Switches | real `checkbox` inputs inside a `label`, never a styled `div` |
+| Search status | `role="status" aria-live="polite"` |
+| Focus | `:focus-visible` amber outline on every control, plus `:focus-within` on the offline toggle |
+| Reduced motion | transitions neutralised, fly-to applied instantly, auto-rotation refused |
 
-Keyboard navigation was checked on the essential controls only: the search
-field and its submit button, the rail buttons, the time slider and its three
-buttons, the rankings and the close buttons are all reachable and take focus.
-The 3D view itself is pointer-driven (orbit, pan, zoom); there is no keyboard
-equivalent, and no attempt was made to expose the scene to assistive technology
-beyond the text description.
-
-**This is not a WCAG audit.** No success criterion was formally verified, no
-screen reader was driven, colour contrast was not measured, and `prefers-reduced-motion`
-is not handled.
+This is **not** a WCAG audit: contrast ratios were not measured with a tool, no
+screen reader was driven, and the 3D scene has no keyboard equivalent beyond the
+existing navigation controls.
 
 ## Known limitations
 
-- At 1366×768, opening the HR diagram and the time band together leaves the
-  plot about 150 px high. It remains readable and interactive, but a taller
-  window is needed to see it comfortably.
-- Window sizes other than the three above, scaling factors other than 100 % and
+- The prototype's demo data, fake object names, fake rankings and fake travel
+  times were not imported; every value comes from the engine.
+- The trajectory legend is informational. The prototype's per-layer checkboxes
+  were not reproduced as controls, because the engine draws the trajectory as a
+  single object: showing switches that do nothing would be a fake control.
+- The HR selection, the ranking tables and the distance measurement keep their
+  original behaviour; only their presentation changed.
+- Window sizes other than the two above, browser zoom other than 100 % and
   browsers other than the packaged Chromium were not examined.
-- The rails scroll when their content does not fit; at the three tested sizes
-  they did not need to.
-- A WebGL scene cannot be made equivalent to a text description. Only the
-  selected source and the diagram statistics are available as text.
+- **The production server must be restarted** before it serves `atlas.css` and
+  the new modules: its static allowlist is loaded at import time. Restarting it
+  is outside the scope of this change and was left to the owner.
 
-## Non-regression test
+## Non-regression
 
-`tests/test_interface_structure.py` reads `web/index.html` and `web/explorer.js`
-without a browser and asserts that:
+`tests/test_interface_structure.py` reads `index.html`, `atlas.css`, the
+controllers and `server.py` without a browser and locks: the palette and the
+local fonts, the absence of any remote resource, the importmap hash against the
+CSP, the seven rail tools, the five inspector sections, the timeline ids, the
+absence of a peek mechanism and of dynamic HTML sinks (`innerHTML` and friends),
+the absence of expensive CSS effects above the canvas, the `z-index` ceiling of
+120, the accessible names, the HR canvas ratio, and the server allowlist.
 
-- every docked panel is inside `#hud-left` or `#hud-right`;
-- the rails are flex columns and their child rule neutralises inherited
-  positioning;
-- no `z-index` above 120 exists in the page;
-- the HR panel keeps its four bounds and the `--time-dock-height` rule;
-- the diagram canvas keeps an aspect-preserving width;
-- the accessible names above are present.
-
-It does not measure geometry: a real browser is still required to check that
-nothing overlaps.
+`web/tests/camera_autopilot.test.mjs` covers the interruption rules of DA-R02
+and DA-R03.
