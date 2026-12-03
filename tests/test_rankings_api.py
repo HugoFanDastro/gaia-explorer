@@ -141,3 +141,94 @@ def test_scientific_metadata(client):
 def test_invalid_parameters(client, url):
 
     assert client.get(url).status_code == 422
+
+@pytest.mark.parametrize("url", [
+    "/api/velocities?limit=1&limit=2",
+    "/api/velocities?limit=0&limit=1",
+    "/api/velocities?limit=1&limit=0",
+    "/api/velocities?limit=1&limit=1",
+    "/api/encounters?limit=1&limit=2",
+    "/api/encounters?limit=1&limit=1",
+    "/api/encounters?max_years=1&max_years=100000",
+    "/api/encounters?max_years=1&max_years=1",
+    "/api/encounters?direction=past&direction=future",
+    "/api/encounters?direction=invalid&direction=all",
+    "/api/encounters?direction=all&direction=all",
+    "/api/velocities?limit=1&%6Cimit=2",
+])
+def test_duplicate_parameters(client, url):
+
+    response = client.get(url)
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("url", [
+    "/api/velocities?limit=1&limit=2",
+    "/api/encounters?direction=past&direction=future",
+    "/api/encounters?max_years=1&max_years=2",
+])
+def test_duplicate_parameters_before_catalogue_access(
+    client, url
+):
+
+    del client.app.state.catalogue
+
+    response = client.get(url)
+
+    assert response.status_code == 422
+
+    assert "Duplicate query parameter" in (
+        response.json()["detail"]
+    )
+
+
+@pytest.mark.parametrize("url", [
+    "/api/velocities?unknown=1",
+    "/api/encounters?unknown=1",
+])
+def test_unknown_parameters_ignored(client, url):
+
+    response = client.get(url)
+
+    assert response.status_code == 200
+    assert response.json()["count"] == 2
+
+
+@pytest.mark.parametrize("horizon", [
+    "1e-309",
+    "1e-300",
+    "0.001",
+    "1",
+])
+def test_small_positive_horizons(client, horizon):
+
+    response = client.get(
+        f"/api/encounters?max_years={horizon}"
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["max_years"] == float(horizon)
+    assert data["count"] == 0
+    assert data["results"] == []
+
+
+@pytest.mark.parametrize("horizon", [
+    "NaN",
+    "nan",
+    "Infinity",
+    "-Infinity",
+    "1e309",
+    "-1e309",
+    "1e-400",
+])
+def test_invalid_extreme_horizons(client, horizon):
+
+    response = client.get(
+        f"/api/encounters?max_years={horizon}"
+    )
+
+    assert response.status_code == 422

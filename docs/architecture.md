@@ -206,6 +206,23 @@ Unicode format characters (category `Cf`) are not universally rejected.
 HTML-like text is not prohibited by the shared validator and must be
 handled safely by downstream consumers.
 
+### Ranking parameter validation
+
+Ranking endpoints combine FastAPI type and range validation with explicit
+duplicate-parameter rejection.
+
+The `reject_duplicate_parameters` helper in `src/api/rankings.py`
+checks all occurrences of recognized query parameters before catalogue
+access and scientific computation.
+
+This prevents ambiguous interpretation of repeated parameters while
+preserving existing numerical conversions and compatibility with unknown
+query parameters.
+
+Automated tests cover duplicate parameters, percent-encoded parameter
+names, non-finite values, numerical overflow, extremely small positive
+horizons and rejection before catalogue access.
+
 ## Concurrency and failure handling
 
 - A single acquisition at a time is enforced by an OS file lock on

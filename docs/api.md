@@ -203,6 +203,18 @@ motion.
 `eligible_source_count` is the number of sources with complete kinematics, i.e.
 the population the ranking was computed from.
 
+Parameter validation:
+
+- `direction` accepts `all`, `past` or `future` (case-sensitive).
+- `max_years` must be finite, strictly positive and no greater than
+  the configured simulation horizon.
+- `limit` must resolve to an integer between 1 and 1000.
+- Duplicate occurrences of recognized query parameters return HTTP 422,
+  even when their values are identical.
+- Unknown query parameters are ignored.
+- Extremely small positive horizons are accepted. An empty result is
+  valid when no closest approach occurs within the requested interval.
+
 ### `GET /api/velocities`
 
 Space-velocity ranking.
@@ -213,6 +225,9 @@ Space-velocity ranking.
 
 Same envelope as `/api/encounters`, with `unit: "km/s"` and results of the form
 `{"index", "source_id", "speed_km_s"}`. Only complete kinematics are ranked.
+
+Duplicate occurrences of `limit` return HTTP 422.
+Unknown query parameters are ignored.
 
 ## Static routes
 

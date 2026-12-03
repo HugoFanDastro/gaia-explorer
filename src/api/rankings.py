@@ -1,7 +1,7 @@
 from src.science.kinematics import MAX_SIMULATION_YEARS
 import numpy as np
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from typing import Literal
 
 from src.science.encounters import (
@@ -15,6 +15,16 @@ from config.settings import (
 
 router = APIRouter(prefix="/api")
 
+def reject_duplicate_parameters(request, parameters):
+
+    for parameter in parameters:
+
+        if len(request.query_params.getlist(parameter)) > 1:
+
+            raise HTTPException(
+                status_code=422,
+                detail=f"Duplicate query parameter: {parameter}"
+            )
 
 def get_kinematic_arrays(catalogue):
 
@@ -73,6 +83,10 @@ def encounters(
         le=1000
     ),
 ):
+    reject_duplicate_parameters(
+        request,
+        ("direction", "max_years", "limit")
+    )
 
     catalogue = request.app.state.catalogue
 
@@ -119,6 +133,11 @@ def velocities(
         le=1000
     ),
 ):
+
+    reject_duplicate_parameters(
+        request,
+        ("limit",)
+    )
 
     catalogue = request.app.state.catalogue
 
