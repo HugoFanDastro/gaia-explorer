@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-type="a">
 
 <head>
 
@@ -11,6 +11,8 @@
     <meta name="color-scheme" content="dark">
 
     <title>GAIA Explorer</title>
+
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 
     <link rel="stylesheet" href="./atlas.css">
 
@@ -105,6 +107,8 @@
     </form>
 
     <div id="search-status" role="status" aria-live="polite"></div>
+
+    <div id="search-suggestions" class="sugg" aria-label="Correspondances proposées" hidden></div>
 
     <div id="chips" aria-label="Filtres actifs"></div>
 
@@ -224,6 +228,30 @@
 
                 <div id="source-details" aria-live="polite"></div>
 
+                <p class="lab" style="margin-top:20px">
+                    <span>Désignations et identifiants</span>
+                </p>
+
+                <div
+                    id="designations"
+                    class="desig"
+                    role="region"
+                    aria-label="Désignations et identifiants"
+                    aria-live="polite"
+                >
+                    <p class="note" id="designation-status" style="margin-top:0">
+                        Sélectionnez une étoile pour afficher ses désignations.
+                    </p>
+
+                    <ul id="designation-list" class="desig-list" hidden></ul>
+
+                    <button type="button" class="btn sm" id="designation-more" hidden>
+                        Afficher toutes les désignations
+                    </button>
+
+                    <p class="note desig-meta" id="designation-meta" hidden></p>
+                </div>
+
                 <div class="row">
                     <button type="button" class="btn pri" id="center-source" disabled>Centrer sur la source</button>
                     <button type="button" class="btn sm" id="distance-set-a">Définir A</button>
@@ -318,7 +346,11 @@
 
             </div>
 
-            <div class="big" id="distance-travel-result" style="margin-top:14px">—</div>
+            <div class="calc" id="distance-travel-result" role="status" aria-live="polite">
+                <span class="calc-k">Durée estimée</span>
+                <span class="calc-v" id="travel-years">—</span>
+                <span class="calc-s" id="travel-days"></span>
+            </div>
 
             <div class="row">
                 <button type="button" class="btn sm" id="distance-focus">Cadrer A et B</button>
@@ -440,7 +472,17 @@
 
         <div class="body">
 
-            <p class="eyebrow" style="margin-bottom:8px">Photométrie</p>
+            <p class="eyebrow" style="margin-bottom:8px">Rendu stellaire</p>
+
+            <div class="seg fill" role="radiogroup" id="stellar-profile" aria-label="Variante de rendu stellaire">
+                <button type="button" role="radio" aria-checked="false" data-profile="0">Fin</button>
+                <button type="button" role="radio" aria-checked="true" data-profile="1">Équilibre</button>
+                <button type="button" role="radio" aria-checked="false" data-profile="2">Immersif</button>
+            </div>
+
+            <p class="note" id="stellar-profile-note" style="margin-top:8px"></p>
+
+            <p class="eyebrow" style="margin:18px 0 8px">Photométrie</p>
 
             <label class="sw">
                 <span>Luminosité dynamique</span>
@@ -471,6 +513,19 @@
                 <span>Vision nocturne <em>(lumière rouge)</em></span>
                 <input type="checkbox" id="night-vision">
             </label>
+
+            <p class="eyebrow" style="margin:18px 0 8px">Interface</p>
+
+            <div class="seg fill" role="radiogroup" id="type-profile" aria-label="Profil typographique">
+                <button type="button" role="radio" aria-checked="true" data-type-profile="a">Atlas</button>
+                <button type="button" role="radio" aria-checked="false" data-type-profile="b">Moderne</button>
+                <button type="button" role="radio" aria-checked="false" data-type-profile="c">Instrument</button>
+            </div>
+
+            <p class="note" style="margin-top:8px">
+                Trois jeux de familles pour la même grille ; le changement est
+                immédiat et ne modifie ni la scène ni la sélection.
+            </p>
 
             <p class="eyebrow" style="margin:18px 0 8px">Diagnostic</p>
             <div class="stat"><span>Images par seconde</span><span id="fps-value">—</span></div>

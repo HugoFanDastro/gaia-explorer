@@ -122,6 +122,9 @@ export function setupAtlasShell(options) {
     const autoRotateToggle = get("auto-rotate");
     const distanceShells = get("distance-shells");
     const nightVision = get("night-vision");
+    const stellarProfileGroup = get("stellar-profile");
+    const stellarProfileNote = get("stellar-profile-note");
+    const typeProfileGroup = get("type-profile");
     const badge = get("badge-catalogue");
     const speedRow = get("spd");
     const hint = get("navigation-hint");
@@ -143,6 +146,11 @@ export function setupAtlasShell(options) {
     let lastEpochRevision = -1;
 
     let lastShownEpoch = "";
+
+    // Nom usuel et identifiant Gaia publies par la fiche stellaire (DA-R05).
+    let starName = null;
+
+    let starGaiaId = null;
 
     /* ===== INDICATEURS DU CATALOGUE ===== */
 
@@ -211,9 +219,17 @@ export function setupAtlasShell(options) {
         const title = get("pht");
         const subtitle = get("phs");
 
+        const namedStar = state.tool === "star" && starName !== null;
+
         eyebrow.textContent = header[0];
-        title.textContent = header[1];
-        subtitle.textContent = header[2];
+        title.textContent = namedStar ? starName : header[1];
+        subtitle.textContent =
+            namedStar && starGaiaId
+                ? "Gaia " + (catalogue.release ?? "DR3") +
+                    " " + starGaiaId
+                : namedStar
+                    ? "Nom usuel · identifiant Gaia ci-dessous"
+                    : header[2];
 
         title.style.fontFamily =
             state.tool === "star" ? "" : "var(--f-ui)";
@@ -898,6 +914,123 @@ export function setupAtlasShell(options) {
         if (material?.uniforms?.uNightVision) {
             material.uniforms.uNightVision.value = night;
         }
+
+    });
+
+    /* ===== PROFILS DE RENDU ET DE TYPOGRAPHIE (DA-R06, DA-R11) ===== */
+
+    const STELLAR_PROFILE_NOTES = [
+        "A · Réalisme fin : cœur net, halo discret, proche du rendu historique.",
+        "B · Équilibre : cœur fin, halo progressif modéré.",
+        "C · Immersion : halo plus large et plus lumineux, jamais une pastille."
+    ];
+
+    const TYPE_PROFILES = ["a", "b", "c"];
+
+    function remember(key, value) {
+
+        try {
+            window.localStorage.setItem(key, value);
+        } catch {
+            // Stockage indisponible : le choix vaut pour la session.
+        }
+
+    }
+
+    function recall(key) {
+
+        try {
+            return window.localStorage.getItem(key);
+        } catch {
+            return null;
+        }
+
+    }
+
+    function applyStellarProfile(value) {
+
+        const index = [0, 1, 2].includes(Number(value))
+            ? Number(value)
+            : 1;
+
+        if (material?.uniforms?.uProfile) {
+            material.uniforms.uProfile.value = index;
+        }
+
+        for (
+            const button of
+            stellarProfileGroup?.querySelectorAll("[data-profile]") ?? []
+        ) {
+            button.setAttribute(
+                "aria-checked",
+                Number(button.dataset.profile) === index
+                    ? "true"
+                    : "false"
+            );
+        }
+
+        if (stellarProfileNote) {
+            stellarProfileNote.textContent =
+                STELLAR_PROFILE_NOTES[index];
+        }
+
+        remember("gaia.stellar-profile", String(index));
+
+    }
+
+    function applyTypeProfile(value) {
+
+        const profile = TYPE_PROFILES.includes(value) ? value : "a";
+
+        root.dataset.type = profile;
+
+        for (
+            const button of
+            typeProfileGroup?.querySelectorAll("[data-type-profile]") ?? []
+        ) {
+            button.setAttribute(
+                "aria-checked",
+                button.dataset.typeProfile === profile
+                    ? "true"
+                    : "false"
+            );
+        }
+
+        remember("gaia.type-profile", profile);
+
+    }
+
+    for (
+        const button of
+        stellarProfileGroup?.querySelectorAll("[data-profile]") ?? []
+    ) {
+
+        button.addEventListener("click", () => {
+            applyStellarProfile(button.dataset.profile);
+        });
+
+    }
+
+    for (
+        const button of
+        typeProfileGroup?.querySelectorAll("[data-type-profile]") ?? []
+    ) {
+
+        button.addEventListener("click", () => {
+            applyTypeProfile(button.dataset.typeProfile);
+        });
+
+    }
+
+    applyStellarProfile(recall("gaia.stellar-profile") ?? 1);
+    applyTypeProfile(recall("gaia.type-profile") ?? "a");
+
+    document.addEventListener("gaia:designation-name", event => {
+
+        starName = event.detail?.name ?? null;
+        starGaiaId = event.detail?.gaiaId ?? null;
+
+        syncHeader();
 
     });
 

@@ -988,8 +988,45 @@ input[type="range"]:disabled {
 }
 
 .big {
-    font: 300 36px/1 var(--f-serif);
+    font: 300 30px/1.1 var(--f-serif);
+    font-variant-numeric: tabular-nums;
     margin: 6px 0 2px;
+    overflow-wrap: anywhere;
+}
+
+/* Resultats de calcul : libelle discret, valeur tabulaire, ligne explicative.
+   Aucune taille relative a la fenetre : une duree tres longue reste lisible
+   sans faire exploser le panneau (DA-R10). */
+
+.calc {
+    display: grid;
+    gap: 2px;
+    margin-top: 12px;
+    min-width: 0;
+}
+
+.calc-k {
+    font: 500 10px/1.4 var(--f-ui);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ash);
+}
+
+.calc-v {
+    font: 400 22px/1.25 var(--f-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--moon);
+    overflow-wrap: anywhere;
+}
+
+.calc-s {
+    font: 400 12px/1.45 var(--f-ui);
+    color: var(--mist);
+    overflow-wrap: anywhere;
+}
+
+.calc-s:empty {
+    display: none;
 }
 
 #filter-count {
@@ -1690,4 +1727,272 @@ body.imm[data-aiming="1"] #sky {
     #annotation-marker {
         will-change: auto;
     }
+}
+
+@font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 300 600;
+    font-display: swap;
+    src: url("./fonts/inter.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Space Grotesk";
+    font-style: normal;
+    font-weight: 300 600;
+    font-display: swap;
+    src: url("./fonts/space-grotesk.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "IBM Plex Sans";
+    font-style: normal;
+    font-weight: 400 600;
+    font-display: swap;
+    src: url("./fonts/ibm-plex-sans.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "IBM Plex Mono";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("./fonts/ibm-plex-mono-400.woff2") format("woff2");
+}
+
+/* ===== PROFILS TYPOGRAPHIQUES (DA-R11) =====
+   Trois jeux de familles pour la meme grille : les tailles et les espacements
+   ne changent pas, seul le dessin des lettres change, donc la comparaison ne
+   provoque aucun saut de mise en page. */
+
+html[data-type="a"] {
+    --f-serif: "Fraunces", Georgia, "Iowan Old Style", serif;
+    --f-ui: "Inter Tight", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --track-title: 0em;
+    --title-weight: 300;
+    --annotation-style: italic;
+}
+
+html[data-type="b"] {
+    --f-serif: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --track-title: -0.015em;
+    --title-weight: 500;
+    --annotation-style: normal;
+}
+
+html[data-type="c"] {
+    --f-serif: "Space Grotesk", "Inter", system-ui, sans-serif;
+    --f-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    --track-title: 0.004em;
+    --title-weight: 500;
+    --annotation-style: normal;
+}
+
+.ph h2 {
+    font-weight: var(--title-weight, 300);
+    letter-spacing: var(--track-title, 0);
+}
+
+.big {
+    font-weight: var(--title-weight, 300);
+    letter-spacing: var(--track-title, 0);
+}
+
+#annotation-label b {
+    font-style: var(--annotation-style, italic);
+}
+
+html:not([data-type="a"]) #brand i {
+    font-style: normal;
+    letter-spacing: 0.005em;
+}
+
+/* Segment pleine largeur : trois variantes de rendu ou trois profils
+   typographiques, sans debordement dans l'inspecteur. */
+
+.seg.fill {
+    display: flex;
+    width: 100%;
+}
+
+.seg.fill > button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-left: 6px;
+    padding-right: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+}
+
+/* ===== DESIGNATIONS ET SUGGESTIONS DE RECHERCHE (DA-R05, DA-R09) ===== */
+
+.desig {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+    min-width: 0;
+}
+
+.desig-list {
+    display: grid;
+    gap: 1px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    min-width: 0;
+}
+
+.desig-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+}
+
+.desig-row:nth-child(odd) {
+    background: rgba(18, 26, 43, 0.55);
+}
+
+.desig-row:hover {
+    border-color: var(--line);
+}
+
+.desig-v {
+    font: 400 12px/1.45 var(--f-mono);
+    color: var(--mist);
+    overflow-wrap: anywhere;
+}
+
+.desig-row[data-kind="name"] .desig-v {
+    color: var(--moon);
+    font-weight: 500;
+}
+
+.desig-row[data-kind="gaia"] .desig-v {
+    color: var(--amber);
+}
+
+.desig-c {
+    font: 500 9.5px/1 var(--f-ui);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ash);
+    white-space: nowrap;
+}
+
+.desig-copy {
+    padding: 3px 7px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    font: 500 10.5px/1 var(--f-ui);
+    color: var(--ash);
+    transition: color var(--t1), border-color var(--t1);
+}
+
+.desig-copy:hover {
+    color: var(--amber);
+    border-color: var(--line);
+}
+
+.desig-meta {
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--ash);
+}
+
+#designation-more {
+    justify-self: start;
+}
+
+.sugg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 2px 0;
+}
+
+.sugg-btn {
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--slate);
+    font: 500 11px/1 var(--f-mono);
+    color: var(--moon);
+    transition: color var(--t1), border-color var(--t1);
+}
+
+.sugg-btn:hover {
+    color: var(--amber);
+    border-color: var(--amber);
+}
+
+/* ===== PASSE DE FINITION (DA-R13) ===== */
+
+#pht {
+    overflow-wrap: anywhere;
+    hyphens: auto;
+}
+
+::selection {
+    background: rgba(242, 179, 94, 0.28);
+    color: var(--moon);
+}
+
+.btn:focus-visible,
+.seg button:focus-visible,
+.desig-copy:focus-visible,
+.sugg-btn:focus-visible,
+.pp:focus-visible,
+.x:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+}
+
+/* Les libelles de section ne collent jamais au bloc precedent. */
+
+.lab + .note,
+.lab + .desig,
+.calc + .note {
+    margin-top: 10px;
+}
+
+/* Une valeur numerique longue ne pousse jamais son conteneur. */
+
+.stat span:last-child,
+#source-details dd,
+#source-details td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.desig-row:focus-within {
+    border-color: var(--line);
+    background: rgba(18, 26, 43, 0.75);
+}
+
+@media (max-width: 760px) {
+
+    .seg.fill > button {
+        padding-left: 4px;
+        padding-right: 4px;
+        font-size: 12px;
+    }
+
+    .desig-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .desig-c {
+        display: none;
+    }
+
 }

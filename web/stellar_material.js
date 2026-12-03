@@ -1,5 +1,21 @@
-
 import * as THREE from "three";
+
+/**
+ * Rendu stellaire : un seul nuage de points, trois profils de shader.
+ *
+ * Les trois variantes ne changent que la repartition entre le coeur et le halo,
+ * la taille affichee et l'opacite (uniform `uProfile`) : la geometrie, les
+ * buffers, les positions, les couleurs BP-RP et les magnitudes ne sont jamais
+ * reconstruits. Comparer les profils ne coute donc qu'un changement d'uniform
+ * et ne peut pas deplacer la camera ni perdre la selection.
+ *
+ * - 0 : realisme fin, proche du rendu historique (coeur serre, halo discret).
+ * - 1 : equilibre, coeur fin et halo progressif modere (profil par defaut).
+ * - 2 : immersion, halo plus large et plus lumineux, sans pastille nette.
+ *
+ * La taille et la luminosite affichees sont illustratives : elles servent la
+ * lecture de la scene, elles ne representent pas des diametres physiques.
+ */
 
 export function createStellarMaterial(renderer) {
 
@@ -33,6 +49,10 @@ export function createStellarMaterial(renderer) {
 
             uNightVision: {
                 value: false
+            },
+
+            uProfile: {
+                value: 1.0
             }
 
         },
@@ -44,16 +64,16 @@ export function createStellarMaterial(renderer) {
             attribute float absoluteMagnitude;
 
             attribute float magnitudeValid;
-            
+
             attribute float scientificVisible;
-            
+
             attribute vec3 stellarVelocity;
 
-attribute float motionStatus;
+            attribute float motionStatus;
 
-uniform float uDeltaYears;
+            uniform float uDeltaYears;
 
-uniform bool uIncludePartial;
+            uniform bool uIncludePartial;
 
             uniform bool uPhotometric;
 
@@ -63,6 +83,8 @@ uniform bool uIncludePartial;
 
             uniform float uMagnitudeLimit;
 
+            uniform float uProfile;
+
             varying vec3 vColor;
 
             varying float vOpacity;
@@ -70,44 +92,39 @@ uniform bool uIncludePartial;
             varying float vVisible;
 
             void main() {
-            
-            if (scientificVisible < 0.5) {
 
-    vVisible = 0.0;
+                if (scientificVisible < 0.5) {
 
-    vColor = vec3(0.0);
+                    vVisible = 0.0;
+                    vColor = vec3(0.0);
+                    vOpacity = 0.0;
 
-    vOpacity = 0.0;
+                    gl_PointSize = 1.0;
+                    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 
-    gl_PointSize = 1.0;
+                    return;
 
-    gl_Position = vec4(
-        2.0, 2.0, 2.0, 1.0
-    );
-
-    return;
-
-}
+                }
 
                 vec3 simulatedPosition = position;
 
-bool motionActive =
-    motionStatus > 1.5 ||
-    (
-        uIncludePartial &&
-        motionStatus > 0.5
-    );
+                bool motionActive =
+                    motionStatus > 1.5 ||
+                    (
+                        uIncludePartial &&
+                        motionStatus > 0.5
+                    );
 
-if (motionActive) {
+                if (motionActive) {
 
-    simulatedPosition +=
-        stellarVelocity * uDeltaYears;
+                    simulatedPosition +=
+                        stellarVelocity * uDeltaYears;
 
-}
+                }
 
-vec4 viewPosition =
-    modelViewMatrix *
-    vec4(simulatedPosition, 1.0);
+                vec4 viewPosition =
+                    modelViewMatrix *
+                    vec4(simulatedPosition, 1.0);
 
                 float distancePc = max(
                     length(viewPosition.xyz),
@@ -115,21 +132,16 @@ vec4 viewPosition =
                 );
 
                 vColor = stellarColor;
-
                 vVisible = 1.0;
 
                 if (!uPhotometric) {
 
-                    gl_PointSize =
-                        1.0 * uPixelRatio;
-
+                    gl_PointSize = 1.0 * uPixelRatio;
                     vOpacity = 0.35;
 
                 } else if (magnitudeValid < 0.5) {
 
-                    gl_PointSize =
-                        1.0 * uPixelRatio;
-
+                    gl_PointSize = 1.0 * uPixelRatio;
                     vOpacity = 0.15;
 
                 } else {
@@ -152,17 +164,32 @@ vec4 viewPosition =
                         )
                     );
 
+                    float sizeGain =
+                        uProfile < 0.5
+                            ? 1.50
+                            : (uProfile < 1.5 ? 1.62 : 1.92);
+
+                    float maxSize =
+                        uProfile < 0.5
+                            ? 24.0
+                            : (uProfile < 1.5 ? 27.0 : 32.0);
+
+                    float opacityGain =
+                        uProfile < 0.5
+                            ? 0.65
+                            : (uProfile < 1.5 ? 0.72 : 0.80);
+
                     float pointSize = clamp(
-                        1.5 * brightness,
+                        sizeGain * brightness,
                         1.0,
-                        24.0
+                        maxSize
                     );
 
                     gl_PointSize =
                         pointSize * uPixelRatio;
 
                     vOpacity = clamp(
-                        brightness * 0.65,
+                        brightness * opacityGain,
                         0.04,
                         1.0
                     );
@@ -190,6 +217,8 @@ vec4 viewPosition =
             uniform bool uPhotometric;
 
             uniform bool uNightVision;
+
+            uniform float uProfile;
 
             varying vec3 vColor;
 
@@ -233,23 +262,52 @@ vec4 viewPosition =
 
                     }
 
+                    // Repartition coeur / halo / diffusion par profil.
+                    float coreExponent =
+                        uProfile < 0.5
+                            ? 9.0
+                            : (uProfile < 1.5 ? 16.0 : 24.0);
+
+                    float haloExponent =
+                        uProfile < 0.5
+                            ? 3.0
+                            : (uProfile < 1.5 ? 4.4 : 3.1);
+
+                    float haloWeight =
+                        uProfile < 0.5
+                            ? 0.18
+                            : (uProfile < 1.5 ? 0.26 : 0.34);
+
+                    float bloomWeight =
+                        uProfile < 0.5
+                            ? 0.0
+                            : (uProfile < 1.5 ? 0.05 : 0.11);
+
                     float core = exp(
-                        -radius * radius * 9.0
+                        -radius * radius * coreExponent
                     );
 
                     float halo = exp(
-                        -radius * radius * 3.0
+                        -radius * radius * haloExponent
+                    );
+
+                    float bloom = exp(
+                        -radius * radius * 1.1
                     );
 
                     float edge =
                         1.0 - smoothstep(
-                            0.8,
+                            0.78,
                             1.0,
                             radius
                         );
 
                     float alpha =
-                        (core * 0.82 + halo * 0.18)
+                        (
+                            core * (1.0 - haloWeight - bloomWeight) +
+                            halo * haloWeight +
+                            bloom * bloomWeight
+                        )
                         * vOpacity
                         * edge;
 
