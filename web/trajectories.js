@@ -439,9 +439,11 @@ const distance =
 
         timeController.setEpoch(closestTime);
 
-        document.getElementById(
-            "time-panel"
-        ).open = true;
+        document.getElementById("dock")
+            ?.classList.remove("col");
+
+        document.getElementById("dock-toggle")
+            ?.setAttribute("aria-expanded", "true");
 
         update();
     });

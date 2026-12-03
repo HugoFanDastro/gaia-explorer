@@ -578,6 +578,15 @@ THREE_DIR = WEB_DIR / "node_modules" / "three"
 
 EXPLORER_FILES = frozenset({
     "index.html",
+    "atlas.css",
+    "atlas_shell.js",
+    "camera_autopilot.js",
+    "distance_rings.js",
+    "star_annotation.js",
+    "fonts/fraunces-roman.woff2",
+    "fonts/fraunces-italic.woff2",
+    "fonts/inter-tight.woff2",
+    "fonts/jetbrains-mono.woff2",
     "explorer.js",
     "selection.js",
     "search.js",
@@ -629,6 +638,8 @@ def serve_allowed_file(
     media_type = {
         ".js": "text/javascript",
         ".html": "text/html",
+        ".css": "text/css",
+        ".woff2": "font/woff2",
     }.get(target.suffix, "text/plain")
 
     return FileResponse(

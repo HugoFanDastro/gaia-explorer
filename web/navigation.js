@@ -1,7 +1,27 @@
-
 import * as THREE from "three";
 
 import { createOrbitalNavigation } from "./orbital_navigation.js";
+
+/**
+ * Navigation de la carte : trois modes (orbital centre, pivot libre, vol
+ * libre), capture de la souris et commandes clavier.
+ *
+ * Depuis l'integration Atlas, la navigation ne decide plus de l'apparence :
+ * elle publie son mode (`onModeChange`) et delegue les transitions et la
+ * rotation automatique au pilote automatique (`attachAutopilot`). Les
+ * boutons Soleil et Vue globale appartiennent a la coque d'interface.
+ */
+
+function formatCoordinate(value) {
+
+    return Number(value)
+        .toLocaleString("fr-FR", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        })
+        .replace(/-/g, "\u2212");
+
+}
 
 export function setupNavigation(
     camera,
@@ -10,14 +30,6 @@ export function setupNavigation(
 ) {
 
     const canvas = renderer.domElement;
-
-    const modeButton = document.getElementById(
-        "navigation-mode"
-    );
-
-    const sunButton = document.getElementById(
-        "return-sun"
-    );
 
     const speedInput = document.getElementById(
         "flight-speed"
@@ -41,6 +53,10 @@ export function setupNavigation(
 
     let mode = "orbit";
 
+    let autopilot = null;
+
+    const modeListeners = new Set();
+
     const keys = new Set();
 
     const velocity = new THREE.Vector3();
@@ -59,10 +75,6 @@ export function setupNavigation(
         0, 0, 0, "YXZ"
     );
 
-    const initialPosition = camera.position.clone();
-
-    const initialTarget = controls.target.clone();
-
     const movementKeys = new Set([
         "KeyW",
         "KeyA",
@@ -75,20 +87,30 @@ export function setupNavigation(
         "ShiftRight"
     ]);
 
-    let speed = Number(speedInput.value);
+    let speed = Number(speedInput?.value ?? 1);
 
     const orbital = createOrbitalNavigation(
-    camera,
-    renderer,
-    controls,
-    () => speed
-);
+        camera,
+        renderer,
+        controls,
+        () => speed
+    );
 
-controls.enablePan = false;
+    controls.enablePan = false;
 
     let lastTime = performance.now();
 
     let lastHudUpdate = 0;
+
+    let suppressLock = false;
+
+    const dragLook = {
+        active: false,
+        pointerId: null,
+        x: 0,
+        y: 0,
+        distance: 0
+    };
 
     function clearMovement() {
 
@@ -104,126 +126,131 @@ controls.enablePan = false;
 
     }
 
+    function publishMode() {
 
-function setMode(nextMode) {
+        for (const listener of modeListeners) {
+            listener(mode);
+        }
 
-    if (
-        !["orbit", "orbit_free", "flight"]
-            .includes(nextMode)
-    ) {
+    }
 
-        throw new Error(
-            "Mode de navigation invalide."
+    function requestPointerLock() {
+
+        if (isLocked()) {
+            return Promise.resolve(true);
+        }
+
+        try {
+
+            const result = canvas.requestPointerLock();
+
+            if (result && typeof result.then === "function") {
+
+                return result.then(
+                    () => true,
+                    () => false
+                );
+
+            }
+
+            return Promise.resolve(true);
+
+        } catch {
+
+            return Promise.resolve(false);
+
+        }
+
+    }
+
+    function setMode(nextMode) {
+
+        if (
+            !["orbit", "orbit_free", "flight"]
+                .includes(nextMode)
+        ) {
+
+            throw new Error(
+                "Mode de navigation invalide."
+            );
+
+        }
+
+        if (nextMode === mode) {
+            return;
+        }
+
+        const previousMode = mode;
+
+        clearMovement();
+
+        orbital.setEnabled(false);
+
+        dragLook.active = false;
+        dragLook.pointerId = null;
+
+        mode = nextMode;
+
+        if (mode === "flight") {
+
+            controls.enabled = false;
+
+            rotation.setFromQuaternion(
+                camera.quaternion,
+                "YXZ"
+            );
+
+            publishMode();
+
+            return;
+
+        }
+
+        if (isLocked()) {
+
+            document.exitPointerLock();
+
+        }
+
+        if (previousMode === "flight") {
+
+            camera.getWorldDirection(forward);
+
+            controls.target.copy(
+                camera.position
+            ).addScaledVector(forward, 10);
+
+        }
+
+        controls.enabled = true;
+
+        controls.enablePan =
+            mode === "orbit_free";
+
+        orbital.setEnabled(
+            mode === "orbit_free"
         );
 
-    }
+        controls.update();
 
-    if (nextMode === mode) {
-        return;
-    }
-
-    const previousMode = mode;
-
-    clearMovement();
-
-    orbital.setEnabled(false);
-
-    mode = nextMode;
-
-    if (mode === "flight") {
-
-        controls.enabled = false;
-
-        rotation.setFromQuaternion(
-            camera.quaternion,
-            "YXZ"
-        );
-
-        modeButton.textContent =
-            "Mode : vol libre";
-
-        hint.textContent =
-            "Clique dans la carte pour piloter. " +
-            "Echap pour liberer la souris.";
-
-        return;
+        publishMode();
 
     }
 
-    if (isLocked()) {
+    if (speedInput) {
 
-        document.exitPointerLock();
+        speedInput.addEventListener("input", () => {
 
-    }
+            speed = Number(speedInput.value);
 
-    if (previousMode === "flight") {
+            if (speedLabel) {
+                speedLabel.textContent =
+                    speed.toFixed(2) + " pc/s";
+            }
 
-        camera.getWorldDirection(forward);
-
-        controls.target.copy(
-            camera.position
-        ).addScaledVector(forward, 10);
-
-    }
-
-    controls.enabled = true;
-
-    controls.enablePan =
-        mode === "orbit_free";
-
-    orbital.setEnabled(
-        mode === "orbit_free"
-    );
-
-    controls.update();
-
-    if (mode === "orbit_free") {
-
-        modeButton.textContent =
-            "Mode : orbital libre";
-
-        hint.textContent =
-            "Clic gauche : rotation. " +
-            "Clic droit : translation. " +
-            "Alt + clic gauche : orientation. " +
-            "Clavier : deplacement.";
-
-    } else {
-
-        modeButton.textContent =
-            "Mode : orbital centre";
-
-        hint.textContent =
-            "Rotation et zoom autour du pivot fixe.";
+        });
 
     }
-
-}
-
-
-    modeButton.addEventListener("click", () => {
-
-    const modes = [
-        "orbit",
-        "orbit_free",
-        "flight"
-    ];
-
-    const index = modes.indexOf(mode);
-
-    setMode(
-        modes[(index + 1) % modes.length]
-    );
-
-});
-    speedInput.addEventListener("input", () => {
-
-        speed = Number(speedInput.value);
-
-        speedLabel.textContent =
-            speed.toFixed(2) + " pc/s";
-
-    });
 
     canvas.addEventListener("click", () => {
 
@@ -231,29 +258,112 @@ function setMode(nextMode) {
             return;
         }
 
-        try {
-
-            const result = canvas.requestPointerLock();
-
-            if (result && result.catch) {
-
-                result.catch(() => {
-
-                    hint.textContent =
-                        "Capture de la souris impossible.";
-
-                });
-
-            }
-
-        } catch {
-
-            hint.textContent =
-                "Capture de la souris impossible.";
-
+        if (suppressLock) {
+            suppressLock = false;
+            return;
         }
 
+        requestPointerLock().then(success => {
+
+            if (!success && hint) {
+                hint.textContent =
+                    "Capture de la souris impossible.";
+            }
+
+        });
+
     });
+
+    // Vol libre sans capture de la souris (tactile, ou refus du navigateur) :
+    // glisser regarde autour de soi. Le clic de capture reste disponible.
+
+    canvas.addEventListener("pointerdown", event => {
+
+        if (mode !== "flight" || isLocked()) {
+            return;
+        }
+
+        if (
+            event.pointerType === "mouse" &&
+            event.button !== 0
+        ) {
+            return;
+        }
+
+        dragLook.active = true;
+        dragLook.pointerId = event.pointerId;
+        dragLook.x = event.clientX;
+        dragLook.y = event.clientY;
+        dragLook.distance = 0;
+
+        rotation.setFromQuaternion(
+            camera.quaternion,
+            "YXZ"
+        );
+
+        canvas.setPointerCapture(event.pointerId);
+
+    });
+
+    canvas.addEventListener("pointermove", event => {
+
+        if (
+            !dragLook.active ||
+            event.pointerId !== dragLook.pointerId
+        ) {
+            return;
+        }
+
+        const dx = event.clientX - dragLook.x;
+        const dy = event.clientY - dragLook.y;
+
+        dragLook.x = event.clientX;
+        dragLook.y = event.clientY;
+        dragLook.distance += Math.abs(dx) + Math.abs(dy);
+
+        if (dragLook.distance > 6) {
+            suppressLock = true;
+        }
+
+        const sensitivity = 0.004;
+
+        rotation.y -= dx * sensitivity;
+        rotation.x -= dy * sensitivity;
+
+        const limit = Math.PI / 2 - 0.001;
+
+        rotation.x = THREE.MathUtils.clamp(
+            rotation.x,
+            -limit,
+            limit
+        );
+
+        rotation.z = 0;
+
+        camera.quaternion.setFromEuler(rotation);
+
+    });
+
+    function endDragLook(event) {
+
+        if (
+            !dragLook.active ||
+            event.pointerId !== dragLook.pointerId
+        ) {
+            return;
+        }
+
+        dragLook.active = false;
+        dragLook.pointerId = null;
+
+        if (canvas.hasPointerCapture(event.pointerId)) {
+            canvas.releasePointerCapture(event.pointerId);
+        }
+
+    }
+
+    canvas.addEventListener("pointerup", endDragLook);
+    canvas.addEventListener("pointercancel", endDragLook);
 
     document.addEventListener(
         "pointerlockchange",
@@ -265,9 +375,11 @@ function setMode(nextMode) {
                 return;
             }
 
-            hint.textContent = isLocked()
-                ? "Vol actif - Echap pour liberer la souris."
-                : "Clique dans la carte pour reprendre le vol.";
+            if (hint) {
+                hint.textContent = isLocked()
+                    ? "Vol actif - Échap pour libérer la souris."
+                    : "Cliquez dans la carte pour reprendre le vol.";
+            }
 
         }
     );
@@ -278,8 +390,10 @@ function setMode(nextMode) {
 
             clearMovement();
 
-            hint.textContent =
-                "Capture de la souris impossible.";
+            if (hint) {
+                hint.textContent =
+                    "Capture de la souris impossible.";
+            }
 
         }
     );
@@ -348,35 +462,6 @@ function setMode(nextMode) {
         }
     );
 
-    sunButton.addEventListener("click", () => {
-
-    setMode("orbit");
-
-    clearMovement();
-
-    controls.target.set(0, 0, 0);
-
-    camera.position.set(1, 0.5, 1);
-
-    controls.update();
-
-});
-
-    document.getElementById("global-view")
-    .addEventListener("click", () => {
-
-        setMode("orbit");
-
-        clearMovement();
-
-        camera.position.copy(initialPosition);
-
-        controls.target.copy(initialTarget);
-
-        controls.update();
-
-    });
-
     function updateFlight(dt) {
 
         direction.set(0, 0, 0);
@@ -390,42 +475,30 @@ function setMode(nextMode) {
         up.set(0, 1, 0);
 
         if (keys.has("KeyW")) {
-
             direction.add(forward);
-
         }
 
         if (keys.has("KeyS")) {
-
             direction.sub(forward);
-
         }
 
         if (keys.has("KeyA")) {
-
             direction.sub(right);
-
         }
 
         if (keys.has("KeyD")) {
-
             direction.add(right);
-
         }
 
         if (keys.has("Space")) {
-
             direction.add(up);
-
         }
 
         if (
             keys.has("ControlLeft") ||
             keys.has("ControlRight")
         ) {
-
             direction.sub(up);
-
         }
 
         const boost = (
@@ -434,9 +507,7 @@ function setMode(nextMode) {
         ) ? 5 : 1;
 
         if (direction.lengthSq() > 0) {
-
             direction.normalize();
-
         }
 
         targetVelocity.copy(direction).multiplyScalar(
@@ -451,9 +522,7 @@ function setMode(nextMode) {
         );
 
         if (velocity.lengthSq() < 0.00000001) {
-
             velocity.set(0, 0, 0);
-
         }
 
         camera.position.addScaledVector(
@@ -473,16 +542,23 @@ function setMode(nextMode) {
 
         const p = camera.position;
 
-        positionLabel.textContent =
-            "X : " + p.x.toFixed(2) +
-            " | Y : " + p.y.toFixed(2) +
-            " | Z : " + p.z.toFixed(2) +
-            " pc";
+        if (positionLabel) {
 
-        distanceLabel.textContent =
-            "Distance au Soleil : " +
-            p.length().toFixed(2) +
-            " pc";
+            positionLabel.textContent =
+                "X " + formatCoordinate(p.x) +
+                " · Y " + formatCoordinate(p.y) +
+                " · Z " + formatCoordinate(p.z) +
+                " pc";
+
+        }
+
+        if (distanceLabel) {
+
+            distanceLabel.textContent =
+                formatCoordinate(p.length()) +
+                " pc du Soleil";
+
+        }
 
     }
 
@@ -499,37 +575,75 @@ function setMode(nextMode) {
 
         if (mode === "flight" && isLocked()) {
 
-    updateFlight(dt);
+            updateFlight(dt);
 
-} else if (mode === "orbit_free") {
+        } else if (mode === "orbit_free") {
 
-    orbital.update(dt);
+            orbital.update(dt);
 
-}
+        }
 
         updateHud(now);
 
     }
 
-    speedLabel.textContent =
-        speed.toFixed(2) + " pc/s";
+    if (speedLabel) {
+        speedLabel.textContent =
+            speed.toFixed(2) + " pc/s";
+    }
 
     return {
 
-    update,
+        update,
 
-    setMode,
+        setMode,
 
-    isFlightMode: () => mode === "flight",
+        getMode: () => mode,
 
-    isOrbitFreeMode: () => mode === "orbit_free",
+        onModeChange(listener) {
 
-    isLooking: () => orbital.isLooking(),
+            modeListeners.add(listener);
 
-    shouldUpdateOrbit: () =>
-        mode !== "flight" &&
-        !orbital.isLooking()
+            listener(mode);
 
-};
+            return () => modeListeners.delete(listener);
+
+        },
+
+        attachAutopilot(pilot) {
+
+            autopilot = pilot;
+
+        },
+
+        requestPointerLock,
+
+        flyTo: (target, options) =>
+            autopilot ? autopilot.flyTo(target, options) : false,
+
+        cancelCameraMotion: () =>
+            autopilot ? autopilot.cancel() : false,
+
+        setAutoRotate: value =>
+            autopilot ? autopilot.setAutoRotate(value) : false,
+
+        stopAutoRotation: reason =>
+            autopilot ? autopilot.stopAutoRotation(reason) : false,
+
+        isAutoRotating: () =>
+            autopilot ? autopilot.isAutoRotating() : false,
+
+        isFlightMode: () => mode === "flight",
+
+        isOrbitFreeMode: () => mode === "orbit_free",
+
+        isLooking: () => orbital.isLooking() || dragLook.active,
+
+        shouldUpdateOrbit: () =>
+            mode !== "flight" &&
+            !orbital.isLooking() &&
+            !dragLook.active
+
+    };
 
 }

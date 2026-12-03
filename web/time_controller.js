@@ -67,21 +67,43 @@ export function setupTimeController(
 
         slider.value = String(Math.round(deltaYears));
 
-        epochLabel.textContent =
-            "Annee julienne : " +
+        epochLabel.textContent = deltaYears === 0
+            ? referenceEpochLabel()
+            : referenceEpochLabel() +
+                (deltaYears > 0 ? " + " : " − ") +
+                Math.abs(Math.round(deltaYears))
+                    .toLocaleString("fr-FR") +
+                " a";
+
+        relativeLabel.textContent =
+            "année julienne " +
             (REFERENCE_EPOCH + deltaYears)
                 .toLocaleString("fr-FR", {
                     maximumFractionDigits: 1
                 });
 
-        relativeLabel.textContent =
-            (deltaYears > 0 ? "+" : "") +
-            Math.round(deltaYears)
-                .toLocaleString("fr-FR") +
-            " ans / " + referenceEpochLabel();
+        playButton.setAttribute(
+            "aria-label",
+            playing
+                ? "Mettre la simulation temporelle en pause"
+                : "Lancer la simulation temporelle"
+        );
 
-        playButton.textContent =
-            playing ? "Pause" : "Lecture";
+        playButton.setAttribute(
+            "aria-pressed",
+            playing ? "true" : "false"
+        );
+
+        const playIcon = playButton.querySelector("use");
+
+        if (playIcon) {
+
+            playIcon.setAttribute(
+                "href",
+                playing ? "#i-pau" : "#i-play"
+            );
+
+        }
 
         directionButton.textContent =
             direction === 1

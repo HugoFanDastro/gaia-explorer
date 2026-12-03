@@ -324,6 +324,10 @@ measurementGroup.visible = !panel.hidden;
 
     function refresh() {
 
+        if (measurement !== null) {
+            navigation?.stopAutoRotation?.("measurement");
+        }
+
     if (timeController) {
         lastMeasurementRevision =
             timeController.getRevision();
@@ -585,30 +589,22 @@ updatePointPosition(pointB);
         refresh();
 
         if (measurement === null) {
-
             return;
-
         }
 
         navigation.setMode("orbit");
 
         const midpoint = new THREE.Vector3(
-
             measurement.midpoint.x,
-
             measurement.midpoint.y,
-
             measurement.midpoint.z
-
         );
 
         const direction = camera.position.clone()
             .sub(controls.target);
 
         if (direction.lengthSq() < 1e-12) {
-
             direction.set(1, 0.5, 1);
-
         }
 
         direction.normalize();
@@ -617,30 +613,22 @@ updatePointPosition(pointB);
             THREE.MathUtils.degToRad(camera.fov);
 
         const horizontalFov = 2 * Math.atan(
-
             Math.tan(verticalFov / 2) *
             camera.aspect
-
         );
 
-        const fov = Math.min(
+        const fov = Math.min(verticalFov, horizontalFov);
 
-            verticalFov,
-
-            horizontalFov
-
-        );
-
-        const radius =
-            Math.max(measurement.pc / 2, 0.01);
+        const radius = Math.max(measurement.pc / 2, 0.01);
 
         const distance = Math.max(
-
             controls.minDistance,
-
             radius / Math.sin(fov / 2) * 1.3
-
         );
+
+        if (navigation.flyTo?.(midpoint, { distance })) {
+            return;
+        }
 
         controls.target.copy(midpoint);
 
@@ -663,28 +651,21 @@ updatePointPosition(pointB);
     );
 
 
-    document.getElementById("distance-open")
-    .addEventListener("click", () => {
+    function setVisible(visible) {
 
-        panel.hidden = !panel.hidden;
+        const shown = Boolean(visible);
 
-        measurementGroup.visible = !panel.hidden;
+        panel.hidden = !shown;
 
-        if (!panel.hidden) {
+        measurementGroup.visible = shown;
+
+        if (shown) {
             refresh();
         }
 
-    });
+        return shown;
 
-
-    document.getElementById("distance-close")
-    .addEventListener("click", () => {
-
-        panel.hidden = true;
-
-        measurementGroup.visible = false;
-
-    });
+    }
 
 
         function update() {
@@ -762,6 +743,7 @@ updatePointPosition(pointB);
 
     return {
         update,
-        setSelectedSource
+        setSelectedSource,
+        setVisible
     };
 }

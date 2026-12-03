@@ -1,11 +1,11 @@
-
 import * as THREE from "three";
 
 import {
     OrbitControls
 } from "three/addons/controls/OrbitControls.js";
 import {
-    configureTimeScience
+    configureTimeScience,
+    referenceEpochLabel
 } from "./time_science.js";
 import { setupSelection } from "./selection.js";
 import { setupSearch } from "./search.js";
@@ -27,14 +27,57 @@ import {
 import { setupTimeController } from "./time_controller.js";
 import { setupTrajectories } from "./trajectories.js";
 import { setupRankings } from "./rankings.js";
+import { createCameraAutopilot } from "./camera_autopilot.js";
+import { setupDistanceRings } from "./distance_rings.js";
+import { setupStarAnnotation } from "./star_annotation.js";
+import { setupAtlasShell } from "./atlas_shell.js";
+
+/**
+ * Halo du Soleil : une seule texture generee au chargement, un seul sprite.
+ * Le Soleil reste une sphere de rayon fixe dans le repere du catalogue.
+ */
+
+function createSunGlow(textureSize = 128) {
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = textureSize;
+    canvas.height = textureSize;
+
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+        return null;
+    }
+
+    const center = textureSize / 2;
+
+    const gradient = context.createRadialGradient(
+        center, center, 0,
+        center, center, center
+    );
+
+    gradient.addColorStop(0, "rgba(255, 244, 224, 0.9)");
+    gradient.addColorStop(0.18, "rgba(255, 210, 122, 0.42)");
+    gradient.addColorStop(0.55, "rgba(242, 179, 94, 0.10)");
+    gradient.addColorStop(1, "rgba(242, 179, 94, 0)");
+
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, textureSize, textureSize);
+
+    const texture = new THREE.CanvasTexture(canvas);
+
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    return texture;
+
+}
 
 async function main() {
 
     const start = performance.now();
 
     const scene = new THREE.Scene();
-
-    scene.background = new THREE.Color(0x03050b);
 
     const camera = new THREE.PerspectiveCamera(
         60,
@@ -45,9 +88,12 @@ async function main() {
 
     camera.position.set(150, 100, 150);
 
+    // Canvas transparent : le ciel (degrade statique de la feuille de style)
+    // est peint par le compositeur, sans cout par image.
     const renderer = new THREE.WebGLRenderer({
         antialias: false,
-        powerPreference: "high-performance"
+        powerPreference: "high-performance",
+        alpha: true
     });
 
     renderer.setPixelRatio(
@@ -58,6 +104,10 @@ async function main() {
         window.innerWidth,
         window.innerHeight
     );
+
+    renderer.setClearAlpha(0);
+
+    renderer.domElement.id = "sky";
 
     renderer.domElement.setAttribute("role", "img");
     renderer.domElement.setAttribute(
@@ -79,58 +129,65 @@ async function main() {
 
     let contextRecoveryTimer = null;
 
-const statusElement =
-    document.getElementById("status");
+    const statusElement =
+        document.getElementById("status");
 
-renderer.domElement.addEventListener(
-    "webglcontextlost",
-    event => {
+    const fpsLabel =
+        document.getElementById("fps-label");
 
-        event.preventDefault();
+    const fpsValue =
+        document.getElementById("fps-value");
 
-        contextLost = true;
+    renderer.domElement.addEventListener(
+        "webglcontextlost",
+        event => {
 
-        statusElement.textContent =
-            "Contexte graphique perdu. Restauration en cours...";
+            event.preventDefault();
 
-        document.getElementById("fps").textContent =
-            "FPS : suspendus";
+            contextLost = true;
 
-        clearTimeout(contextRecoveryTimer);
+            statusElement.textContent =
+                "Contexte graphique perdu. Restauration en cours...";
 
-        contextRecoveryTimer = setTimeout(() => {
-
-            if (contextLost) {
-
-                statusElement.textContent =
-                    "Contexte graphique indisponible. " +
-                    "Rechargez la page si le probleme persiste.";
-
+            if (fpsLabel) {
+                fpsLabel.textContent = "FPS : suspendus";
             }
 
-        }, 10000);
+            clearTimeout(contextRecoveryTimer);
 
-    }
-);
+            contextRecoveryTimer = setTimeout(() => {
 
-renderer.domElement.addEventListener(
-    "webglcontextrestored",
-    () => {
+                if (contextLost) {
 
-        contextLost = false;
+                    statusElement.textContent =
+                        "Contexte graphique indisponible. " +
+                        "Rechargez la page si le probleme persiste.";
 
-clockResetPending = true;
+                }
 
-clearTimeout(contextRecoveryTimer);
+            }, 10000);
 
-        contextRecoveryTimer = null;
+        }
+    );
 
-        statusElement.textContent = catalogueReady
-            ? "Catalogue charge"
-            : "Chargement du catalogue...";
+    renderer.domElement.addEventListener(
+        "webglcontextrestored",
+        () => {
 
-    }
-);
+            contextLost = false;
+
+            clockResetPending = true;
+
+            clearTimeout(contextRecoveryTimer);
+
+            contextRecoveryTimer = null;
+
+            statusElement.textContent = catalogueReady
+                ? "Catalogue chargé"
+                : "Chargement du catalogue...";
+
+        }
+    );
 
     const controls = new OrbitControls(
         camera,
@@ -145,141 +202,145 @@ clearTimeout(contextRecoveryTimer);
     // Acquisition locale des donnees
 
     const [
-    metadataResponse,
-    positionsResponse,
-    colorsResponse,
-    magnitudesResponse,
-    scientificResponse,
-kinematicResponse
-] = await Promise.all([
+        metadataResponse,
+        positionsResponse,
+        colorsResponse,
+        magnitudesResponse,
+        scientificResponse,
+        kinematicResponse
+    ] = await Promise.all([
 
-    fetch("/api/metadata"),
+        fetch("/api/metadata"),
 
-    fetch("/api/positions"),
+        fetch("/api/positions"),
 
-    fetch("/api/colors"),
+        fetch("/api/colors"),
 
-    fetch("/api/magnitudes"),
+        fetch("/api/magnitudes"),
 
-    fetch("/api/scientific"),
-fetch("/api/kinematics")
+        fetch("/api/scientific"),
 
-]);
+        fetch("/api/kinematics")
+
+    ]);
 
     if (
-    !metadataResponse.ok ||
-    !positionsResponse.ok ||
-    !colorsResponse.ok ||
-    !magnitudesResponse.ok ||
-    !scientificResponse.ok ||
-!kinematicResponse.ok
-) {
+        !metadataResponse.ok ||
+        !positionsResponse.ok ||
+        !colorsResponse.ok ||
+        !magnitudesResponse.ok ||
+        !scientificResponse.ok ||
+        !kinematicResponse.ok
+    ) {
 
-    throw new Error(
-        "Erreur de chargement API"
-    );
+        throw new Error(
+            "Erreur de chargement API"
+        );
 
-}
+    }
 
     const metadata = await metadataResponse.json();
+
     validateBinaryMetadata(metadata);
 
     const generation = metadata.catalogue_generation;
 
-validateCatalogueGeneration(generation);
+    validateCatalogueGeneration(generation);
 
-for (const response of [
-    metadataResponse,
-    positionsResponse,
-    colorsResponse,
-    magnitudesResponse,
-    scientificResponse,
-    kinematicResponse
-]) {
-    validateResponseGeneration(
-        response,
-        generation
-    );
-}
+    for (const response of [
+        metadataResponse,
+        positionsResponse,
+        colorsResponse,
+        magnitudesResponse,
+        scientificResponse,
+        kinematicResponse
+    ]) {
+
+        validateResponseGeneration(
+            response,
+            generation
+        );
+
+    }
 
     const kinematicBuffer =
-    await kinematicResponse.arrayBuffer();
+        await kinematicResponse.arrayBuffer();
 
-if (
+    if (
         kinematicBuffer.byteLength !==
         metadata.kinematic_bytes
-) {
+    ) {
 
-    throw new Error(
-        "Metadonnees cinematiques incoherentes."
+        throw new Error(
+            "Metadonnees cinematiques incoherentes."
+        );
+
+    }
+
+    const kinematicData = decodeKinematicData(
+        kinematicBuffer,
+        metadata.source_count
     );
 
-}
-
-const kinematicData = decodeKinematicData(
-    kinematicBuffer,
-    metadata.source_count
-);
-
-if (
-    kinematicData.counts.complete !==
+    if (
+        kinematicData.counts.complete !==
         metadata.motion_complete_count ||
 
-    kinematicData.counts.partial !==
+        kinematicData.counts.partial !==
         metadata.motion_partial_count ||
 
-    kinematicData.counts.unavailable !==
+        kinematicData.counts.unavailable !==
         metadata.motion_unavailable_count
-) {
+    ) {
 
-    throw new Error(
-        "Effectifs cinematiques incoherents."
-    );
+        throw new Error(
+            "Effectifs cinematiques incoherents."
+        );
 
-}
+    }
 
     const buffer = await positionsResponse.arrayBuffer();
     const colorBuffer = await colorsResponse.arrayBuffer();
 
     const magnitudeBuffer =
-    await magnitudesResponse.arrayBuffer();
+        await magnitudesResponse.arrayBuffer();
 
     const scientificBuffer =
-    await scientificResponse.arrayBuffer();
+        await scientificResponse.arrayBuffer();
 
-if (
-    scientificBuffer.byteLength !==
+    if (
+        scientificBuffer.byteLength !==
         metadata.scientific_bytes ||
 
-    scientificBuffer.byteLength !==
+        scientificBuffer.byteLength !==
         metadata.source_count * 5 * 4
-) {
+    ) {
 
-    throw new Error(
-        "Taille des donnees scientifiques incorrecte."
-    );
+        throw new Error(
+            "Taille des donnees scientifiques incorrecte."
+        );
 
-}
+    }
 
-const scientificData =
-    decodeFloat32LE(scientificBuffer);
+    const scientificData =
+        decodeFloat32LE(scientificBuffer);
 
-if (
-    magnitudeBuffer.byteLength !==
-    metadata.magnitude_bytes ||
+    if (
+        magnitudeBuffer.byteLength !==
+        metadata.magnitude_bytes ||
 
-    magnitudeBuffer.byteLength !==
-    metadata.source_count * 4
-) {
+        magnitudeBuffer.byteLength !==
+        metadata.source_count * 4
+    ) {
 
-    throw new Error(
-        "Taille des magnitudes incorrecte"
-    );
+        throw new Error(
+            "Taille des magnitudes incorrecte"
+        );
 
-}
+    }
 
-const magnitudes =
-    decodeFloat32LE(magnitudeBuffer);
+    const magnitudes =
+        decodeFloat32LE(magnitudeBuffer);
 
     if (buffer.byteLength !== metadata.position_bytes) {
         throw new Error("Taille des positions incorrecte");
@@ -292,14 +353,14 @@ const magnitudes =
         throw new Error("Taille des couleurs incorrecte");
     }
 
-        const positions = decodeFloat32LE(buffer);
+    const positions = decodeFloat32LE(buffer);
     const colors = new Uint8Array(colorBuffer);
 
     if (positions.length !== metadata.source_count * 3) {
         throw new Error("Nombre de coordonnees incorrect");
     }
 
-        const validationStart = performance.now();
+    const validationStart = performance.now();
 
     validateBinaryContent(
         positions,
@@ -327,14 +388,13 @@ const magnitudes =
         } else {
 
             magnitudeValid[i] = 0;
-
             magnitudes[i] = 0;
 
         }
 
     }
 
-        configureTimeScience(metadata);
+    configureTimeScience(metadata);
     setCatalogueGeneration(generation);
 
     const catalogueRelease = metadata.release;
@@ -346,14 +406,10 @@ const magnitudes =
             catalogueRelease
         );
 
-    document.getElementById("source-catalogue-title")
-        .textContent =
-            "Source Gaia " + catalogueRelease;
-
     document.getElementById("hr-catalogue-label")
         .textContent =
             "Gaia " + catalogueRelease +
-            " - Magnitudes non corrigees";
+            " · magnitudes non corrigées";
 
     // Nuage de points GPU
 
@@ -385,71 +441,62 @@ const magnitudes =
     }
 
     geometry.setAttribute(
-    "stellarColor",
-    new THREE.BufferAttribute(linearColors, 3)
-);
+        "stellarColor",
+        new THREE.BufferAttribute(linearColors, 3)
+    );
 
-geometry.setAttribute(
-    "absoluteMagnitude",
-    new THREE.BufferAttribute(magnitudes, 1)
-);
+    geometry.setAttribute(
+        "absoluteMagnitude",
+        new THREE.BufferAttribute(magnitudes, 1)
+    );
 
-geometry.setAttribute(
-    "magnitudeValid",
-    new THREE.BufferAttribute(magnitudeValid, 1)
-);
+    geometry.setAttribute(
+        "magnitudeValid",
+        new THREE.BufferAttribute(magnitudeValid, 1)
+    );
 
-geometry.setAttribute(
-    "stellarVelocity",
-    new THREE.BufferAttribute(
-        kinematicData.velocities,
-        3
-    )
-);
+    geometry.setAttribute(
+        "stellarVelocity",
+        new THREE.BufferAttribute(
+            kinematicData.velocities,
+            3
+        )
+    );
 
-geometry.setAttribute(
-    "motionStatus",
-    new THREE.BufferAttribute(
-        kinematicData.statuses,
-        1
-    )
-);
+    geometry.setAttribute(
+        "motionStatus",
+        new THREE.BufferAttribute(
+            kinematicData.statuses,
+            1
+        )
+    );
 
     geometry.computeBoundingSphere();
 
     const scientificFilters = setupScientificFilters(
-    geometry,
-    scientificData
-);
+        geometry,
+        scientificData
+    );
 
     const hrDiagram = setupHRDiagram(
-
-    geometry,
-
-    scientificData,
-
-    scientificFilters
-
-);
+        geometry,
+        scientificData,
+        scientificFilters
+    );
 
     const material = createStellarMaterial(renderer);
 
-    console.log(
-    "Uniforms disponibles :",
-    Object.keys(material.uniforms)
-);
+    setupPhotometricControls(material);
 
-setupPhotometricControls(material);
+    const timeController = setupTimeController(
+        geometry,
+        material,
+        metadata
+    );
 
-const timeController = setupTimeController(
-    geometry,
-    material,
-    metadata
-);
-
-scientificFilters.setTimeController(
-    timeController
-);
+    scientificFilters.setTimeController(
+        timeController
+    );
 
     const stars = new THREE.Points(
         geometry,
@@ -460,12 +507,13 @@ scientificFilters.setTimeController(
 
     scene.add(stars);
 
-    // Representation du Soleil
+    // Representation du Soleil : sphere chaude et halo doux, sans disque
+    // opaque qui masquerait les sources proches.
 
     const sun = new THREE.Mesh(
         new THREE.SphereGeometry(0.35, 16, 16),
         new THREE.MeshBasicMaterial({
-            color: 0xffcc33
+            color: 0xffd27a
         })
     );
 
@@ -473,65 +521,131 @@ scientificFilters.setTimeController(
 
     scene.add(sun);
 
+    const sunGlowTexture = createSunGlow();
+
+    let sunGlow = null;
+
+    if (sunGlowTexture) {
+
+        sunGlow = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+                map: sunGlowTexture,
+                transparent: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+                opacity: 0.7
+            })
+        );
+
+        sunGlow.scale.setScalar(2.6);
+
+        scene.add(sunGlow);
+
+    }
+
+    // Reperes de distance : cercles exacts dans le plan XZ du catalogue.
+
+    const distanceRings = setupDistanceRings(scene);
+
     const navigation = setupNavigation(
-    camera,
-    renderer,
-    controls
-);
+        camera,
+        renderer,
+        controls
+    );
+
+    const autopilot = createCameraAutopilot(
+        camera,
+        controls,
+        {
+            canvas: renderer.domElement,
+
+            // Les touches de deplacement n'agissent qu'en vol libre ou en
+            // pivot libre : ailleurs elles ne doivent pas couper la rotation.
+            movementActive: () => navigation.getMode() !== "orbit"
+        }
+    );
+
+    navigation.attachAutopilot(autopilot);
 
     const distanceTool = setupDistanceTool(
-    scene,
-    camera,
-    controls,
-    navigation,
-    timeController,
-    stars,
-    catalogueRelease
-);
+        scene,
+        camera,
+        controls,
+        navigation,
+        timeController,
+        stars,
+        catalogueRelease
+    );
 
     const trajectories = setupTrajectories(
-    stars,
-    camera,
-    timeController
-);
+        stars,
+        camera,
+        timeController
+    );
+
     const selection = setupSelection(
-    scene,
-    camera,
-    renderer,
-    controls,
-    stars,
-    navigation,
+        scene,
+        camera,
+        renderer,
+        controls,
+        stars,
+        navigation,
         hrDiagram,
-    distanceTool,
-    timeController,
-    trajectories
-);
+        distanceTool,
+        timeController,
+        trajectories
+    );
 
-setupSearch(
-    selection,
-    catalogueRelease
-);
+    setupSearch(
+        selection,
+        catalogueRelease
+    );
 
-setupRankings(
-    selection,
-    timeController,
-    catalogueRelease
-);
+    const rankings = setupRankings(
+        selection,
+        timeController,
+        catalogueRelease
+    );
 
-    // Informations
+    const annotation = setupStarAnnotation(
+        camera,
+        selection,
+        { catalogueRelease }
+    );
+
+    const shell = setupAtlasShell({
+
+        navigation,
+
+        autopilot,
+
+        hrDiagram,
+
+        distanceTool,
+
+        rankings,
+
+        filters: scientificFilters,
+
+        timeController,
+
+        distanceRings,
+
+        material,
+
+        catalogue: {
+            release: catalogueRelease,
+            epoch: referenceEpochLabel(),
+            sourceCount: metadata.source_count
+        }
+
+    });
 
     catalogueReady = true;
 
-if (!contextLost) {
-
-    statusElement.textContent =
-        "Catalogue charge";
-
-}
-
-    document.getElementById("sources").textContent =
-        "Sources : " +
-        metadata.source_count.toLocaleString("fr-FR");
+    if (!contextLost) {
+        statusElement.textContent = "Catalogue chargé";
+    }
 
     // Adaptation de la fenetre
 
@@ -549,59 +663,63 @@ if (!contextLost) {
 
     });
 
-    // Mesure des performances
-
     if (!contextLost) {
+        renderer.render(scene, camera);
+    }
 
-    renderer.render(scene, camera);
+    const loadingLabel = document.getElementById("loading");
 
-}
-
-    document.getElementById("loading").textContent =
-        "Chargement : " +
-        ((performance.now() - start) / 1000)
-            .toFixed(2) + " s";
+    if (loadingLabel) {
+        loadingLabel.textContent =
+            ((performance.now() - start) / 1000)
+                .toFixed(2) + " s";
+    }
 
     let frames = 0;
     let lastTime = performance.now();
 
     renderer.setAnimationLoop(() => {
 
-    if (contextLost) {
+        if (contextLost) {
 
-        frames = 0;
+            frames = 0;
+            lastTime = performance.now();
 
-        lastTime = performance.now();
+            return;
 
-        return;
+        }
 
-    }
+        if (clockResetPending) {
 
-    if (clockResetPending) {
+            timeController.resetClock();
 
-    timeController.resetClock();
+            clockResetPending = false;
 
-    clockResetPending = false;
+        }
 
-}
+        timeController.update();
 
-timeController.update();
+        scientificFilters.updateTime();
 
-scientificFilters.updateTime();
+        autopilot.update();
 
-    if (navigation.shouldUpdateOrbit()) {
-    controls.update();
-}
+        if (navigation.shouldUpdateOrbit()) {
+            controls.update();
+        }
 
-navigation.update();
+        navigation.update();
 
-selection.update();
+        selection.update();
 
-distanceTool.update();
+        distanceTool.update();
 
-trajectories.update();
+        trajectories.update();
 
-    renderer.render(scene, camera);
+        annotation.update();
+
+        shell.update();
+
+        renderer.render(scene, camera);
 
         frames++;
 
@@ -612,8 +730,14 @@ trajectories.update();
 
             const fps = frames * 1000 / elapsed;
 
-            document.getElementById("fps").textContent =
-                "FPS : " + fps.toFixed(1);
+            if (fpsLabel) {
+                fpsLabel.textContent =
+                    "FPS : " + fps.toFixed(1);
+            }
+
+            if (fpsValue) {
+                fpsValue.textContent = fps.toFixed(1);
+            }
 
             frames = 0;
             lastTime = now;
@@ -624,12 +748,18 @@ trajectories.update();
 
 }
 
-
 main().catch(error => {
 
     console.error(error);
 
-    document.getElementById("status").textContent =
-        "ERREUR : " + error.message;
+    const status = document.getElementById("status");
+
+    if (status) {
+        status.textContent = "ERREUR : " + error.message;
+    }
+
+    const badge = document.getElementById("badge");
+
+    badge?.setAttribute("data-state", "error");
 
 });

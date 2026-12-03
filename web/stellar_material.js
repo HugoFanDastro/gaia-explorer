@@ -29,6 +29,10 @@ export function createStellarMaterial(renderer) {
 
             uMagnitudeLimit: {
                 value: 18.0
+            },
+
+            uNightVision: {
+                value: false
             }
 
         },
@@ -185,6 +189,8 @@ vec4 viewPosition =
 
             uniform bool uPhotometric;
 
+            uniform bool uNightVision;
+
             varying vec3 vColor;
 
             varying float vOpacity;
@@ -199,10 +205,19 @@ vec4 viewPosition =
 
                 }
 
+                vec3 nightColor = vec3(1.0, 0.34, 0.26) *
+                    (
+                        0.22 +
+                        dot(
+                            vColor,
+                            vec3(0.2126, 0.7152, 0.0722)
+                        )
+                    );
+
                 if (!uPhotometric) {
 
                     gl_FragColor = vec4(
-                        vColor,
+                        uNightVision ? nightColor : vColor,
                         vOpacity
                     );
 
@@ -234,12 +249,12 @@ vec4 viewPosition =
                         );
 
                     float alpha =
-                        (core * 0.75 + halo * 0.25)
+                        (core * 0.82 + halo * 0.18)
                         * vOpacity
                         * edge;
 
                     gl_FragColor = vec4(
-                        vColor,
+                        uNightVision ? nightColor : vColor,
                         alpha
                     );
 

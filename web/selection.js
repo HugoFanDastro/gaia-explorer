@@ -7,6 +7,27 @@ import * as THREE from "three";
 
 const SELECTION_TIMEOUT_MS = 5000;
 
+/**
+ * Publie la selection pour la coque d'interface. L'evenement est un confort :
+ * son absence ne doit jamais empecher une selection aboutie.
+ */
+
+function notifySelection(index) {
+
+    if (
+        typeof CustomEvent !== "function" ||
+        typeof document.dispatchEvent !== "function"
+    ) {
+        return;
+    }
+
+    document.dispatchEvent(new CustomEvent(
+        "gaia:selection",
+        { detail: { index } }
+    ));
+
+}
+
 export function setupSelection(
 
     scene,
@@ -44,7 +65,7 @@ export function setupSelection(
     const marker = new THREE.Mesh(
         new THREE.SphereGeometry(1, 16, 16),
         new THREE.MeshBasicMaterial({
-            color: 0xffdd55,
+            color: 0xf2b35e,
             wireframe: true,
             depthTest: false
         })
@@ -464,6 +485,8 @@ marker.visible =
 
             centerButton.disabled = false;
 
+notifySelection(index);
+
 return true;
 
         } catch (error) {
@@ -513,6 +536,8 @@ return true;
     selectedData = null;
 
     centerButton.disabled = true;
+
+    notifySelection(null);
 
     hrDiagram?.setSelectedSource(null);
 
@@ -621,6 +646,10 @@ return true;
 
         navigation.setMode("orbit");
 
+        if (navigation.flyTo?.(selectedPosition)) {
+            return;
+        }
+
         const offset = camera.position.clone()
             .sub(controls.target);
 
@@ -710,7 +739,26 @@ return true;
 
 return {
     update,
-    selectSource
+    selectSource,
+    close: closeSelection,
+    getSelected() {
+
+        if (selectedIndex === null || selectedPosition === null) {
+            return null;
+        }
+
+        const visibility =
+            stars.geometry.attributes.scientificVisible;
+
+        return {
+            index: selectedIndex,
+            position: selectedPosition,
+            data: selectedData,
+            visible: !visibility ||
+                visibility.getX(selectedIndex) > 0.5
+        };
+
+    }
 };
 
 }

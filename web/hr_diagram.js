@@ -920,25 +920,19 @@ export function setupHRDiagram(
 
     }, { passive: false });
 
-    document.getElementById("hr-open")
-        .addEventListener("click", () => {
+    function setVisible(visible) {
 
-            panel.hidden = !panel.hidden;
+        const shown = Boolean(visible);
 
-            if (!panel.hidden) {
+        panel.hidden = !shown;
 
-                refresh();
+        if (shown) {
+            refresh();
+        }
 
-            }
+        return shown;
 
-        });
-
-    document.getElementById("hr-close")
-        .addEventListener("click", () => {
-
-            panel.hidden = true;
-
-        });
+    }
 
     document.getElementById("hr-reset-view")
         .addEventListener("click", () => {
@@ -961,6 +955,8 @@ export function setupHRDiagram(
     return {
 
         refresh,
+
+        setVisible,
 
         setSelectedSource(index) {
 

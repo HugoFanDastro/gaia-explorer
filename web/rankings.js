@@ -13,8 +13,6 @@ export function setupRankings(
 ) {
 
     const panel = document.getElementById("rankings-panel");
-    const openButton = document.getElementById("rankings-open");
-    const closeButton = document.getElementById("rankings-close");
 
     const mode = document.getElementById("rankings-mode");
     const horizon = document.getElementById("rankings-horizon");
@@ -142,9 +140,11 @@ export function setupRankings(
                     row.closest_time_years
                 );
 
-                document.getElementById(
-                    "time-panel"
-                ).open = true;
+                document.getElementById("dock")
+                    ?.classList.remove("col");
+
+                document.getElementById("dock-toggle")
+                    ?.setAttribute("aria-expanded", "true");
 
                 const checkbox = document.getElementById(
                     "trajectory-enabled"
@@ -287,11 +287,13 @@ export function setupRankings(
 
     }
 
-    openButton.addEventListener("click", () => {
+    function setVisible(visible) {
 
-        panel.hidden = !panel.hidden;
+        const shown = Boolean(visible);
 
-        if (!panel.hidden) {
+        panel.hidden = !shown;
+
+        if (shown) {
 
             refresh();
 
@@ -302,22 +304,17 @@ export function setupRankings(
 
         }
 
-    });
-
-    closeButton.addEventListener("click", () => {
-
-        panel.hidden = true;
-
-        version++;
-
-        controller?.abort();
-
-    });
+    }
 
     for (const control of [mode, horizon, limit]) {
 
         control.addEventListener("change", refresh);
 
     }
+
+    return {
+        setVisible,
+        refresh
+    };
 
 }

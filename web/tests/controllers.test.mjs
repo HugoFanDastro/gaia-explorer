@@ -114,9 +114,19 @@ function createEnvironment(t) {
 
     }
 
+    const dispatched = [];
+
     globalThis.document = {
 
         getElementById: get,
+
+        dispatchEvent(event) {
+
+            dispatched.push(event);
+
+            return true;
+
+        },
 
         createElement() {
 
@@ -138,6 +148,8 @@ function createEnvironment(t) {
         globalThis.fetch = previousFetch;
 
     });
+
+    get.dispatched = dispatched;
 
     return get;
 

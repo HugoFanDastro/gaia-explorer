@@ -14,6 +14,15 @@ def client():
 @pytest.mark.parametrize("url", [
     "/explorer/",
     "/explorer/index.html",
+    "/explorer/atlas.css",
+    "/explorer/atlas_shell.js",
+    "/explorer/camera_autopilot.js",
+    "/explorer/distance_rings.js",
+    "/explorer/star_annotation.js",
+    "/explorer/fonts/fraunces-roman.woff2",
+    "/explorer/fonts/fraunces-italic.woff2",
+    "/explorer/fonts/inter-tight.woff2",
+    "/explorer/fonts/jetbrains-mono.woff2",
     "/explorer/explorer.js",
     "/explorer/selection.js",
     "/explorer/search.js",
@@ -89,6 +98,20 @@ def test_html_content_type(client):
     assert response.headers["content-type"].startswith(
         "text/html"
     )
+
+
+def test_css_and_font_content_types(client):
+
+    css = client.get("/explorer/atlas.css")
+
+    assert css.status_code == 200
+    assert css.headers["content-type"].startswith("text/css")
+
+    font = client.get("/explorer/fonts/inter-tight.woff2")
+
+    assert font.status_code == 200
+    assert font.headers["content-type"].startswith("font/woff2")
+    assert len(font.content) > 8000
 
 
 def test_three_licence_notice_is_served(client):
