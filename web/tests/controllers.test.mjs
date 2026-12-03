@@ -31,6 +31,18 @@ class FakeElement {
 
     }
 
+        set innerHTML(value) {
+        throw new Error("Unsafe DOM sink: innerHTML");
+    }
+
+    set outerHTML(value) {
+        throw new Error("Unsafe DOM sink: outerHTML");
+    }
+
+    insertAdjacentHTML() {
+        throw new Error("Unsafe DOM sink: insertAdjacentHTML");
+    }
+
     addEventListener(type, callback) {
 
         this.listeners.set(type, callback);
@@ -882,6 +894,208 @@ function sourceData(index) {
 
 }
 
+test("Selection : rejet des index invalides sans requete", async t => {
+
+    const env = selectionEnvironment(t);
+
+    let requests = 0;
+
+    globalThis.fetch = async () => {
+        requests++;
+        throw new Error("Requete inattendue");
+    };
+
+    const invalidIndices = [
+        -1,
+        -100,
+        2,
+        1000000,
+        0.5,
+        1.5,
+        NaN,
+        Infinity,
+        -Infinity,
+        Number.MAX_SAFE_INTEGER + 1,
+        "0",
+        "1",
+        "",
+        "../metadata",
+        "0?limit=1",
+        "0#fragment",
+        null,
+        undefined,
+        true,
+        false,
+        [],
+        [0],
+        {},
+        0n
+    ];
+
+    for (const index of invalidIndices) {
+
+        assert.equal(
+            await env.selection.selectSource(index),
+            false
+        );
+
+    }
+
+    assert.equal(requests, 0);
+    assert.equal(env.marker.visible, false);
+
+    assert.deepEqual(env.hrCalls, []);
+    assert.deepEqual(env.distanceCalls, []);
+    assert.deepEqual(env.trajectoryCalls, []);
+
+});
+
+
+test("Selection : acceptation des bornes du catalogue", async t => {
+
+    const env = selectionEnvironment(t);
+
+    const requests = [];
+
+    globalThis.fetch = async url => {
+
+        requests.push(url);
+
+        const index = Number(
+            url.split("/").at(-1)
+        );
+
+        return response(sourceData(index));
+
+    };
+
+    assert.equal(
+        await env.selection.selectSource(0),
+        true
+    );
+
+    assert.equal(
+        await env.selection.selectSource(1),
+        true
+    );
+
+    assert.deepEqual(requests, [
+        "/api/source/0",
+        "/api/source/1"
+    ]);
+
+    assert.deepEqual(
+        env.marker.position.toArray(),
+        [4, 5, 6]
+    );
+
+});
+
+
+test("Selection : index invalide pendant une requete valide", async t => {
+
+    const env = selectionEnvironment(t);
+
+    const requests = [];
+
+    globalThis.fetch = (url, options) => {
+
+        return new Promise(resolve => {
+
+            requests.push({
+                url,
+                resolve,
+                signal: options.signal
+            });
+
+        });
+
+    };
+
+    const pending = env.selection.selectSource(0);
+
+    assert.equal(requests.length, 1);
+
+    assert.equal(
+        await env.selection.selectSource("../metadata"),
+        false
+    );
+
+    assert.equal(requests.length, 1);
+
+    assert.equal(
+        requests[0].signal.aborted,
+        false
+    );
+
+    requests[0].resolve(
+        response(sourceData(0))
+    );
+
+    assert.equal(await pending, true);
+
+    assert.equal(env.marker.visible, true);
+
+    assert.deepEqual(
+        env.marker.position.toArray(),
+        [1, 2, 3]
+    );
+
+    assert.deepEqual(env.hrCalls, [null, 0]);
+
+});
+
+
+test("Selection : index invalide conserve la selection courante", async t => {
+
+    const env = selectionEnvironment(t);
+
+    let requests = 0;
+
+    globalThis.fetch = async () => {
+
+        requests++;
+
+        return response(sourceData(1));
+
+    };
+
+    assert.equal(
+        await env.selection.selectSource(1),
+        true
+    );
+
+    assert.equal(
+        await env.selection.selectSource(2),
+        false
+    );
+
+    assert.equal(requests, 1);
+    assert.equal(env.marker.visible, true);
+
+    assert.deepEqual(
+        env.marker.position.toArray(),
+        [4, 5, 6]
+    );
+
+    assert.equal(
+        env.get("center-source").disabled,
+        false
+    );
+
+    assert.deepEqual(env.hrCalls, [null, 1]);
+
+    assert.deepEqual(
+        env.distanceCalls,
+        [null, sourceData(1)]
+    );
+
+    assert.deepEqual(
+        env.trajectoryCalls,
+        [null, 1]
+    );
+
+});
 
 test("Selection : chargement et position 3D", async t => {
 
@@ -1505,3 +1719,197 @@ for (const release of ["DR3", "DR4"]) {
     });
 
 }
+
+// Securite DOM et encodage des requetes
+
+const DOM_TEST_PAYLOAD =
+    "<strong>GAIA_DOM_TEST</strong>";
+
+
+test("Securite : encodage de la recherche nominale", async t => {
+
+    const env = searchEnvironment(t);
+
+    const query =
+        "Gaia & offline=true # ? + % <test> é";
+
+    let requestedUrl;
+    let calls = 0;
+
+    globalThis.fetch = async url => {
+
+        calls++;
+        requestedUrl = new URL(
+            url,
+            "http://localhost"
+        );
+
+        return response({
+            status: "offline_unavailable",
+            index: null
+        });
+
+    };
+
+    await env.search(query, true);
+
+    assert.equal(calls, 1);
+
+    assert.equal(
+        requestedUrl.pathname,
+        "/api/search/name"
+    );
+
+    assert.equal(
+        requestedUrl.searchParams.get("q"),
+        query
+    );
+
+    assert.deepEqual(
+        requestedUrl.searchParams.getAll("offline"),
+        ["true"]
+    );
+
+    assert.equal(requestedUrl.hash, "");
+
+    assert.equal(
+        [...requestedUrl.searchParams.keys()].length,
+        2
+    );
+
+    assert.deepEqual(env.selected, []);
+
+});
+
+
+test("Securite DOM : identifiant de source affiche comme texte", async t => {
+
+    const env = selectionEnvironment(t);
+
+    const data = sourceData(0);
+
+    data.source_id = DOM_TEST_PAYLOAD;
+
+    globalThis.fetch = async () => response(data);
+
+    assert.equal(
+        await env.selection.selectSource(0),
+        true
+    );
+
+    const firstRow =
+        env.get("source-details").children[0];
+
+    const value = firstRow.children[1];
+
+    assert.equal(
+        value.textContent,
+        DOM_TEST_PAYLOAD
+    );
+
+    assert.equal(value.children.length, 0);
+
+});
+
+
+test("Securite DOM : classement affiche comme texte", async t => {
+
+    const env = rankingsEnvironment(t);
+
+    const data = rankingData();
+
+    data.results[0].source_id = DOM_TEST_PAYLOAD;
+
+    globalThis.fetch = async () => response(data);
+
+    await env.get("rankings-mode").emit("change");
+
+    const fragment =
+        env.get("rankings-results").children[0];
+
+    const card = fragment.children[0];
+
+    const title = card.children[0];
+
+    assert.ok(
+        title.textContent.includes(DOM_TEST_PAYLOAD)
+    );
+
+    assert.equal(title.children.length, 0);
+
+});
+
+
+test("Securite DOM : erreur de recherche affichee comme texte", async t => {
+
+    const env = searchEnvironment(t);
+
+    globalThis.fetch = async () => {
+
+        throw new TypeError(DOM_TEST_PAYLOAD);
+
+    };
+
+    const status = await env.search("123");
+
+    assert.ok(status.includes(DOM_TEST_PAYLOAD));
+
+    assert.equal(
+        env.get("search-status").children.length,
+        0
+    );
+
+    assert.deepEqual(env.selected, []);
+
+});
+
+
+test("Securite DOM : erreur de selection affichee comme texte", async t => {
+
+    const env = selectionEnvironment(t);
+
+    globalThis.fetch = async () => {
+
+        throw new TypeError(DOM_TEST_PAYLOAD);
+
+    };
+
+    assert.notEqual(
+        await env.selection.selectSource(0),
+        true
+    );
+
+    const details = env.get("source-details");
+
+    assert.ok(
+        details.textContent.includes(DOM_TEST_PAYLOAD)
+    );
+
+    assert.equal(details.children.length, 0);
+
+    assert.equal(env.marker.visible, false);
+
+});
+
+
+test("Securite DOM : erreur de classement affichee comme texte", async t => {
+
+    const env = rankingsEnvironment(t);
+
+    globalThis.fetch = async () => {
+
+        throw new TypeError(DOM_TEST_PAYLOAD);
+
+    };
+
+    await env.get("rankings-mode").emit("change");
+
+    const status = env.get("rankings-status");
+
+    assert.ok(
+        status.textContent.includes(DOM_TEST_PAYLOAD)
+    );
+
+    assert.equal(status.children.length, 0);
+
+});

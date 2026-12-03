@@ -221,7 +221,32 @@ query parameters.
 
 Automated tests cover duplicate parameters, percent-encoded parameter
 names, non-finite values, numerical overflow, extremely small positive
-horizons and rejection before catalogue access.
+horizons and rejection before catalogue access.x  x
+
+### Frontend input validation and DOM safety
+
+The source selection controller validates indices before
+starting a request or modifying the current selection.
+
+Only safe integer indices within the loaded catalogue
+are accepted. Invalid indices return false without
+issuing HTTP requests, cancelling pending requests,
+or changing the selected source.
+
+Search parameters are URL-encoded before transmission.
+Catalogue identifiers and error messages are rendered
+as text rather than interpreted as HTML.
+
+Automated controller tests cover invalid indices,
+catalogue boundaries, selection preservation,
+concurrent requests, URL encoding, and textual
+rendering of untrusted data.
+
+These tests use a simulated DOM and do not constitute
+a comprehensive browser security assessment.
+
+Further network resilience and security hardening
+are deferred until after the initial functional release.
 
 ## Concurrency and failure handling
 

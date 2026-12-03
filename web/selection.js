@@ -361,8 +361,15 @@ const worldPosition = new THREE.Vector3();
 
     }
 
+        async function selectSource(index) {
 
-    async function selectSource(index) {
+        if (
+            !Number.isSafeInteger(index) ||
+            index < 0 ||
+            index >= positions.count
+        ) {
+            return false;
+        }
 
         const version = ++requestVersion;
 
