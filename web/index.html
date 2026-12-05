@@ -474,13 +474,26 @@
 
             <p class="eyebrow" style="margin-bottom:8px">Rendu stellaire</p>
 
-            <div class="seg fill" role="radiogroup" id="stellar-profile" aria-label="Variante de rendu stellaire">
-                <button type="button" role="radio" aria-checked="false" data-profile="0">Fin</button>
-                <button type="button" role="radio" aria-checked="true" data-profile="1">Équilibre</button>
-                <button type="button" role="radio" aria-checked="false" data-profile="2">Immersif</button>
+            <div class="seg fill four" role="radiogroup" id="stellar-profile" aria-label="Variante de rendu stellaire">
+                <button type="button" role="radio" aria-checked="true" data-profile="0" title="Rendu actuel, conservé comme référence">Référence</button>
+                <button type="button" role="radio" aria-checked="false" data-profile="1" title="Observatoire : étoiles fines, halos courts">Observatoire</button>
+                <button type="button" role="radio" aria-checked="false" data-profile="2" title="Espace naturel : cœurs larges, halo long">Naturel</button>
+                <button type="button" role="radio" aria-checked="false" data-profile="3" title="Immersion cinématographique">Cinéma</button>
             </div>
 
             <p class="note" id="stellar-profile-note" style="margin-top:8px"></p>
+
+            <p class="eyebrow" style="margin:18px 0 8px">Sélection</p>
+
+            <label class="sw">
+                <span>Sphère grillagée <em>(discrète)</em></span>
+                <input type="checkbox" id="selection-sphere" checked>
+            </label>
+
+            <p class="note">
+                Décochez pour ne garder que le réticule. La sphère garde une
+                taille bornée en pixels et ne recouvre plus le réticule.
+            </p>
 
             <p class="eyebrow" style="margin:18px 0 8px">Photométrie</p>
 

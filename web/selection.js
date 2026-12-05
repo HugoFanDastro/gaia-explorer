@@ -5,7 +5,19 @@ import {
 } from "./binary_protocol.js";
 import * as THREE from "three";
 
+import {
+    screenedRadius,
+    worldUnitsPerCssPixel
+} from "./scene_scale.js";
+
 const SELECTION_TIMEOUT_MS = 5000;
+
+/** Sphere de selection : rayon en pixels CSS, borne et discret (DA-R14). */
+const SPHERE_TARGET_PIXELS = 6;
+
+const SPHERE_MIN_PIXELS = 4;
+
+const SPHERE_MAX_PIXELS = 8;
 
 /**
  * Publie la selection pour la coque d'interface. L'evenement est un confort :
@@ -62,12 +74,20 @@ export function setupSelection(
 
     const projected = new THREE.Vector3();
 
+    // Sphere grillagee optionnelle : maille large, trait fin, opacite faible.
+    // Son rayon est borne en pixels (voir `update`), donc elle ne grossit plus
+    // au zoom et ne masque plus le reticule. Elle reste desactivable depuis
+    // les reglages de rendu, pour comparer « reticule seul » et
+    // « reticule + sphere » sans rien supprimer.
     const marker = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 16, 16),
+        new THREE.SphereGeometry(1, 10, 7),
         new THREE.MeshBasicMaterial({
             color: 0xf2b35e,
             wireframe: true,
-            depthTest: false
+            transparent: true,
+            opacity: 0.22,
+            depthTest: false,
+            depthWrite: false
         })
     );
 
@@ -81,6 +101,8 @@ export function setupSelection(
     let selectedIndex = null;
 
 let selectedData = null;
+
+let sphereVisible = true;
 
 let lastDetailsRevision = -1;
 
@@ -472,8 +494,11 @@ selectedPosition.applyMatrix4(
     stars.geometry.attributes.scientificVisible;
 
 marker.visible =
-    !scientificVisibility ||
-    scientificVisibility.getX(index) > 0.5;
+    sphereVisible &&
+    (
+        !scientificVisibility ||
+        scientificVisibility.getX(index) > 0.5
+    );
 
             showDetails(data);
 
@@ -680,8 +705,11 @@ return true;
         stars.geometry.attributes.scientificVisible;
 
     marker.visible =
-        !scientificVisibility ||
-        scientificVisibility.getX(selectedIndex) > 0.5;
+        sphereVisible &&
+        (
+            !scientificVisibility ||
+            scientificVisibility.getX(selectedIndex) > 0.5
+        );
 
     if (
         timeController &&
@@ -727,12 +755,24 @@ return true;
         marker.position
     );
 
-    const size = Math.max(
-        0.005,
-        distance * 0.012
-    );
+    // Rayon en pixels CSS : la sphere garde la meme taille apparente a toute
+    // distance, reste sous le diametre du reticule et ne le masque pas.
+    const radius = screenedRadius({
+        pixels: SPHERE_TARGET_PIXELS,
+        minPx: SPHERE_MIN_PIXELS,
+        maxPx: SPHERE_MAX_PIXELS,
+        worldPerPixel: worldUnitsPerCssPixel(
+            camera,
+            distance,
+            canvas.clientHeight
+        )
+    });
 
-    marker.scale.setScalar(size);
+    marker.scale.setScalar(
+        radius > 0
+            ? radius
+            : Math.max(0.0001, distance * 0.004)
+    );
 
 }
 
@@ -741,6 +781,25 @@ return {
     update,
     selectSource,
     close: closeSelection,
+
+    // La sphere grillagee est optionnelle (DA-R14) : le proprietaire compare
+    // « reticule seul » et « reticule + sphere » sans recharger la page.
+    setSphereVisible(value) {
+
+        sphereVisible = Boolean(value);
+
+        if (!sphereVisible) {
+            marker.visible = false;
+        }
+
+        return sphereVisible;
+
+    },
+
+    getSphereVisible() {
+        return sphereVisible;
+    },
+
     getSelected() {
 
         if (selectedIndex === null || selectedPosition === null) {

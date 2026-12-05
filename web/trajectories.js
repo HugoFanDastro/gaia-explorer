@@ -5,6 +5,18 @@ import {
     MAX_SIMULATION_YEARS as MAX_YEARS,
     referenceEpochLabel
 } from "./time_science.js";
+import {
+    arrowHead,
+    screenedRadius,
+    worldUnitsPerCssPixel
+} from "./scene_scale.js";
+
+/** Rayon des marqueurs de trajectoire, en pixels CSS (section 9). */
+const MARKER_TARGET_PIXELS = 4;
+
+const MARKER_MIN_PIXELS = 2.5;
+
+const MARKER_MAX_PIXELS = 7;
 const PC_KM = 149597870.7 * 648000 / Math.PI;
 const YEAR_SECONDS = 365.25 * 86400;
 const PC_TO_LY = 3.261563777;
@@ -142,10 +154,12 @@ let arrowLength = 0;
     function createMarker(color) {
 
         const marker = new THREE.Mesh(
-            new THREE.SphereGeometry(1, 16, 16),
+            new THREE.SphereGeometry(1, 10, 7),
             new THREE.MeshBasicMaterial({
                 color,
                 wireframe: true,
+                transparent: true,
+                opacity: 0.55,
                 depthTest: false,
                 depthWrite: false
             })
@@ -328,10 +342,12 @@ let arrowLength = 0;
         arrowLength =
     velocity.length() * 10000;
 
+        // Valeur provisoire : `update` la remplace par une pointe
+        // dimensionnee en pixels des la premiere image.
         arrow.setLength(
             arrowLength,
-            arrowLength * 0.15,
-            arrowLength * 0.08
+            arrowLength * 0.06,
+            arrowLength * 0.05
         );
 
         information.textContent = message;
@@ -388,26 +404,29 @@ const arrowDistance =
         arrowWorldPosition
     );
 
-const headLength = Math.min(
-    arrowLength * 0.50,
-    Math.max(
-        arrowLength * 0.25,
-        arrowDistance * 0.025
-    )
+// Pointe dimensionnee en pixels CSS : sa taille ne depend plus de la
+// longueur scientifique du vecteur ni de la proximite de la camera. C'est
+// cette conversion qui supprime le « polygone orange » (DA-R15).
+const worldPerPixel = worldUnitsPerCssPixel(
+    camera,
+    arrowDistance,
+    window.innerHeight
 );
 
-const headWidth = Math.min(
-    arrowLength * 0.50,
-    Math.max(
-        arrowLength * 0.18,
-        arrowDistance * 0.020
-    )
-);
+const arrowScreenLength = worldPerPixel > 0
+    ? arrowLength / worldPerPixel
+    : 0;
+
+const head = arrowHead({
+    screenLength: arrowScreenLength,
+    arrowLength,
+    worldPerPixel
+});
 
 arrow.setLength(
     arrowLength,
-    headLength,
-    headWidth
+    Math.max(head.headLength, arrowLength * 0.0001),
+    Math.max(head.headWidth, arrowLength * 0.0001)
 );
 
         for (const marker of trajectoryMarkers) {
@@ -423,8 +442,23 @@ const distance =
         markerWorldPosition
     );
 
+            // Taille apparente bornee : un marqueur reste un repere fin, il
+            // ne devient jamais une boule au zoom.
+            const radius = screenedRadius({
+                pixels: MARKER_TARGET_PIXELS,
+                minPx: MARKER_MIN_PIXELS,
+                maxPx: MARKER_MAX_PIXELS,
+                worldPerPixel: worldUnitsPerCssPixel(
+                    camera,
+                    distance,
+                    window.innerHeight
+                )
+            });
+
             marker.scale.setScalar(
-                Math.max(0.0001, distance * 0.006)
+                radius > 0
+                    ? radius
+                    : Math.max(0.0001, distance * 0.004)
             );
         }
     }

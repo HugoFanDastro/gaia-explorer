@@ -178,6 +178,57 @@ body[data-theme="night"]::before {
         var(--void);
 }
 
+/* Fonds des variantes de rendu (DA-R16).
+   Le ciel fait partie de la composition : la variante change donc aussi le
+   fond, pas seulement les étoiles. Ce sont des dégradés statiques, peints
+   une fois par le compositeur : aucun coût par image.
+   La vision nocturne reste prioritaire (attribut data-theme). */
+
+html[data-render="1"] body[data-theme="atlas"]::before {
+    background:
+        radial-gradient(
+            ellipse 62% 56% at 50% 56%,
+            #070D18 0%,
+            rgba(7, 13, 24, 0) 66%
+        ),
+        #03050B;
+}
+
+html[data-render="2"] body[data-theme="atlas"]::before {
+    background:
+        radial-gradient(
+            ellipse 74% 68% at 50% 58%,
+            #0D1730 0%,
+            rgba(13, 23, 48, 0) 72%
+        ),
+        radial-gradient(
+            ellipse 46% 40% at 20% 16%,
+            rgba(111, 211, 232, 0.055) 0%,
+            rgba(111, 211, 232, 0) 74%
+        ),
+        radial-gradient(
+            ellipse 50% 42% at 84% 80%,
+            rgba(157, 140, 255, 0.05) 0%,
+            rgba(157, 140, 255, 0) 76%
+        ),
+        #03050A;
+}
+
+html[data-render="3"] body[data-theme="atlas"]::before {
+    background:
+        radial-gradient(
+            ellipse 58% 52% at 50% 55%,
+            #111C34 0%,
+            rgba(17, 28, 52, 0) 62%
+        ),
+        radial-gradient(
+            ellipse 68% 58% at 50% 50%,
+            rgba(0, 0, 0, 0) 44%,
+            rgba(0, 0, 0, 0.55) 100%
+        ),
+        #03040A;
+}
+
 #sky {
     position: fixed;
     inset: 0;
@@ -1476,48 +1527,46 @@ tr[aria-selected="true"] td {
     display: none !important;
 }
 
+/* Réticule (DA-R14) : un seul anneau ambre de 1 px, 18 px de diamètre,
+   autour de l'étoile sélectionnée — la finesse du marqueur validé dans le
+   prototype, sans cadre ni crochets. L'amorce de trait à droite relie
+   l'anneau à l'étiquette, qui reste la seule hiérarchie typographique.
+   La taille est fixe : elle ne pulse ni au zoom, ni avec l'exposition. */
+
 .reticle {
     position: absolute;
-    left: -15px;
-    top: -15px;
-    width: 30px;
-    height: 30px;
+    left: -9px;
+    top: -9px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
-}
-
-.reticle::before,
-.reticle::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border: 0 solid var(--amber);
+    border: 1px solid var(--amber);
+    opacity: 0.92;
+    box-shadow: 0 0 10px rgba(242, 179, 94, 0.14);
 }
 
 .reticle::before {
-    border-left-width: 1px;
-    border-right-width: 1px;
-    clip-path: polygon(
-        0 0, 100% 0, 100% 34%, 0 34%,
-        0 66%, 100% 66%, 100% 100%, 0 100%
-    );
-    opacity: 0.75;
+    content: "";
+    position: absolute;
+    left: 100%;
+    top: 50%;
+    width: 7px;
+    height: 1px;
+    margin-top: -0.5px;
+    background: var(--amber);
+    opacity: 0.35;
 }
 
-.reticle::after {
-    border-top-width: 1px;
-    border-bottom-width: 1px;
-    clip-path: polygon(
-        0 0, 34% 0, 34% 100%, 0 100%,
-        66% 0, 100% 0, 100% 100%, 66% 100%
-    );
-    opacity: 0.75;
+#annotation[data-flip="1"] .reticle::before {
+    left: auto;
+    right: 100%;
 }
 
 #annotation-label {
     position: absolute;
-    left: 26px;
-    top: -44px;
-    padding-left: 12px;
+    left: 20px;
+    top: -42px;
+    padding-left: 10px;
     border-left: 1px solid rgba(242, 179, 94, 0.45);
     white-space: nowrap;
 }
@@ -1541,9 +1590,9 @@ tr[aria-selected="true"] td {
 
 #annotation[data-flip="1"] #annotation-label {
     left: auto;
-    right: 26px;
+    right: 20px;
     padding-left: 0;
-    padding-right: 12px;
+    padding-right: 10px;
     border-left: 0;
     border-right: 1px solid rgba(242, 179, 94, 0.45);
     text-align: right;
@@ -1828,6 +1877,16 @@ html:not([data-type="a"]) #brand i {
     overflow: hidden;
     text-overflow: ellipsis;
     text-align: center;
+}
+
+/* Quatre variantes de rendu : les libellés doivent tenir sur une ligne
+   dans la largeur de l'inspecteur. */
+
+.seg.fill.four > button {
+    font-size: 11px;
+    letter-spacing: 0.005em;
+    padding-left: 3px;
+    padding-right: 3px;
 }
 
 /* ===== DESIGNATIONS ET SUGGESTIONS DE RECHERCHE (DA-R05, DA-R09) ===== */

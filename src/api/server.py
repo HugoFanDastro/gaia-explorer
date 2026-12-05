@@ -662,6 +662,8 @@ EXPLORER_FILES = frozenset({
     "navigation.js",
     "orbital_navigation.js",
     "stellar_material.js",
+    "stellar_profiles.js",
+    "scene_scale.js",
     "photometric_controls.js",
     "scientific_filters.js",
     "hr_diagram.js",

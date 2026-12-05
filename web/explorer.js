@@ -33,20 +33,37 @@ import { setupStarAnnotation } from "./star_annotation.js";
 import { setupDesignations } from "./designations.js";
 import { setupAtlasShell } from "./atlas_shell.js";
 
+import {
+    SUN_CORE_RADIUS_PC,
+    SUN_HALO_RADIUS_PC,
+    sunLayers
+} from "./scene_scale.js";
+
 /**
- * Soleil : un seul sprite, donc une seule projection.
+ * Soleil : un disque opaque et un halo, deux billboards au meme centre.
  *
- * Le rendu precedent superposait une sphere opaque et un sprite de halo :
- * la silhouette d'une sphere proche n'est pas centree sur la projection de
- * son centre, si bien que les deux couches se decalaient sous certains angles
- * (DA-R08). Le disque et le halo sont desormais dessines dans la meme texture,
- * autour du meme centre, et le sprite fait toujours face a la camera : les
- * deux couches restent concentriques a toute distance et sous tout angle.
+ * Deux defauts se sont succede (DA-R08) : une sphere opaque surmontee d'un
+ * sprite de halo se decalait en peripherie d'ecran, parce que la silhouette
+ * d'une sphere n'est pas centree sur la projection de son centre ; puis un
+ * seul sprite translucide a fait disparaitre le corps, les etoiles le
+ * traversant.
+ *
+ * Les deux couches sont donc des billboards poses exactement sur le meme
+ * point : leur projection partage le meme centre a toute distance et sous tout
+ * angle, et le disque est rendu opaque (test alpha + ecriture de profondeur),
+ * si bien que les etoiles situees derriere lui sont bien masquees. Le halo
+ * reste transparent et additif.
+ *
+ * Les rayons sont illustratifs (voir `scene_scale.js`) : ce n'est pas un
+ * modele de photosphere et cela ne represente pas le rayon reel du Soleil.
  *
  * La position scientifique du Soleil reste l'origine du repere catalogue.
  */
 
-function createSunDisc(textureSize = 128) {
+const SUN_TEXTURE_SIZE = 256;
+
+/** Texture du disque : cercle inscrit, donc rayon monde = moitie de l'echelle. */
+function createSunCoreTexture(textureSize = SUN_TEXTURE_SIZE) {
 
     const canvas = document.createElement("canvas");
 
@@ -61,23 +78,58 @@ function createSunDisc(textureSize = 128) {
 
     const center = textureSize / 2;
 
-    // Coeur : disque net, de la couleur du Soleil dans l'interface.
-    context.beginPath();
-    context.arc(center, center, center * 0.135, 0, Math.PI * 2);
-    context.fillStyle = "rgba(255, 210, 122, 1)";
-    context.fill();
-
-    // Halo : meme centre, degrade sans frontiere visible.
+    // Assombrissement centre-bord : c'est ce qui donne un volume au disque
+    // au lieu d'un aplat. Illustratif, sans aucune pretention photometrique.
     const gradient = context.createRadialGradient(
         center, center, 0,
         center, center, center
     );
 
-    gradient.addColorStop(0, "rgba(255, 244, 224, 0.80)");
-    gradient.addColorStop(0.14, "rgba(255, 232, 200, 0.48)");
-    gradient.addColorStop(0.36, "rgba(242, 203, 140, 0.15)");
-    gradient.addColorStop(0.68, "rgba(242, 179, 94, 0.05)");
-    gradient.addColorStop(1, "rgba(242, 179, 94, 0)");
+    gradient.addColorStop(0, "rgba(255, 249, 231, 1)");
+    gradient.addColorStop(0.42, "rgba(255, 236, 197, 1)");
+    gradient.addColorStop(0.62, "rgba(255, 226, 174, 1)");
+    gradient.addColorStop(0.90, "rgba(249, 199, 130, 0.98)");
+    gradient.addColorStop(0.97, "rgba(238, 172, 96, 0.55)");
+    gradient.addColorStop(1, "rgba(232, 158, 84, 0)");
+
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, textureSize, textureSize);
+
+    const texture = new THREE.CanvasTexture(canvas);
+
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    return texture;
+
+}
+
+/** Texture du halo : meme centre, aucune frontiere visible, additive. */
+function createSunHaloTexture(textureSize = SUN_TEXTURE_SIZE) {
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = textureSize;
+    canvas.height = textureSize;
+
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+        return null;
+    }
+
+    const center = textureSize / 2;
+
+    const gradient = context.createRadialGradient(
+        center, center, 0,
+        center, center, center
+    );
+
+    gradient.addColorStop(0, "rgba(255, 246, 226, 0.55)");
+    gradient.addColorStop(0.10, "rgba(255, 233, 194, 0.34)");
+    gradient.addColorStop(0.24, "rgba(255, 210, 150, 0.14)");
+    gradient.addColorStop(0.48, "rgba(247, 184, 106, 0.05)");
+    gradient.addColorStop(0.74, "rgba(240, 170, 92, 0.016)");
+    gradient.addColorStop(1, "rgba(238, 165, 90, 0)");
 
     context.fillStyle = gradient;
     context.fillRect(0, 0, textureSize, textureSize);
@@ -524,18 +576,42 @@ async function main() {
 
     scene.add(stars);
 
-    // Representation du Soleil : un disque chaud et son halo dans la meme
-    // texture, donc rigoureusement concentriques (voir createSunDisc).
+    // Representation du Soleil : deux billboards exactement au meme point,
+    // donc rigoureusement concentriques (voir l'en-tete de ce module).
 
-    let sun = null;
+    let sunCore = null;
+    let sunHalo = null;
 
-    const sunTexture = createSunDisc();
+    const sunCoreTexture = createSunCoreTexture();
+    const sunHaloTexture = createSunHaloTexture();
 
-    if (sunTexture) {
+    if (sunCoreTexture && sunHaloTexture) {
 
-        sun = new THREE.Sprite(
+        sunCore = new THREE.Sprite(
             new THREE.SpriteMaterial({
-                map: sunTexture,
+                map: sunCoreTexture,
+                transparent: true,
+                depthWrite: true,
+                depthTest: true,
+                // Coupe les fragments transparents hors du disque : seuls les
+                // pixels du corps ecrivent la profondeur, donc ils masquent
+                // reellement les etoiles situees derriere.
+                alphaTest: 0.4,
+                blending: THREE.NormalBlending
+            })
+        );
+
+        sunCore.scale.setScalar(SUN_CORE_RADIUS_PC * 2);
+
+        sunCore.position.set(0, 0, 0);
+
+        sunCore.renderOrder = -2;
+
+        scene.add(sunCore);
+
+        sunHalo = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+                map: sunHaloTexture,
                 transparent: true,
                 depthWrite: false,
                 depthTest: true,
@@ -544,15 +620,31 @@ async function main() {
             })
         );
 
-        // Meme diametre apparent que la sphere precedente (0,7 unite au
-        // coeur) pour conserver l'apparence validee par le proprietaire.
-        sun.scale.setScalar(2.6);
+        sunHalo.scale.setScalar(SUN_HALO_RADIUS_PC * 2);
 
-        sun.position.set(0, 0, 0);
+        sunHalo.position.set(0, 0, 0);
 
-        sun.renderOrder = -1;
+        sunHalo.renderOrder = -1;
 
-        scene.add(sun);
+        scene.add(sunHalo);
+
+    }
+
+    // Le disque s'efface quand la camera entre dedans : un aplat opaque
+    // remplirait sinon tout l'ecran. Aucun clignotement, aucune discontinuite.
+    function updateSun() {
+
+        if (!sunCore || !sunHalo) {
+            return;
+        }
+
+        const layers = sunLayers(camera.position.length());
+
+        sunCore.visible = layers.coreOpacity > 0.02;
+        sunCore.material.opacity = layers.coreOpacity;
+
+        sunHalo.visible = layers.haloOpacity > 0.02;
+        sunHalo.material.opacity = layers.haloOpacity;
 
     }
 
@@ -640,6 +732,8 @@ async function main() {
     const shell = setupAtlasShell({
 
         navigation,
+
+        selection,
 
         autopilot,
 
@@ -738,6 +832,8 @@ async function main() {
         distanceTool.update();
 
         trajectories.update();
+
+        updateSun();
 
         annotation.update();
 

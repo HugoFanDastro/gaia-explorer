@@ -1,5 +1,10 @@
 import { referenceEpochLabel } from "./time_science.js";
 
+import {
+    STELLAR_PROFILE_NOTES,
+    applyStellarProfileToMaterial
+} from "./stellar_profiles.js";
+
 /**
  * Coque d'interface « Atlas de nuit ».
  *
@@ -95,6 +100,7 @@ export function setupAtlasShell(options) {
         timeController = null,
         distanceRings = null,
         material = null,
+        selection = null,
         catalogue = {}
     } = options;
 
@@ -123,6 +129,7 @@ export function setupAtlasShell(options) {
     const distanceShells = get("distance-shells");
     const nightVision = get("night-vision");
     const stellarProfileGroup = get("stellar-profile");
+    const selectionSphere = get("selection-sphere");
     const stellarProfileNote = get("stellar-profile-note");
     const typeProfileGroup = get("type-profile");
     const badge = get("badge-catalogue");
@@ -919,13 +926,13 @@ export function setupAtlasShell(options) {
 
     /* ===== PROFILS DE RENDU ET DE TYPOGRAPHIE (DA-R06, DA-R11) ===== */
 
-    const STELLAR_PROFILE_NOTES = [
-        "A · Réalisme fin : cœur net, halo discret, proche du rendu historique.",
-        "B · Équilibre : cœur fin, halo progressif modéré.",
-        "C · Immersion : halo plus large et plus lumineux, jamais une pastille."
-    ];
-
     const TYPE_PROFILES = ["a", "b", "c"];
+
+    // Quatre variantes : la reference historique reste le choix par defaut,
+    // aucun nouveau rendu n'est impose avant validation (DA-R16).
+    const STELLAR_STORAGE_KEY = "gaia.render-profile";
+
+    const SPHERE_STORAGE_KEY = "gaia.selection-sphere";
 
     function remember(key, value) {
 
@@ -949,13 +956,11 @@ export function setupAtlasShell(options) {
 
     function applyStellarProfile(value) {
 
-        const index = [0, 1, 2].includes(Number(value))
-            ? Number(value)
-            : 1;
+        const index = applyStellarProfileToMaterial(material, value);
 
-        if (material?.uniforms?.uProfile) {
-            material.uniforms.uProfile.value = index;
-        }
+        // Le fond du ciel fait partie de la composition : il change avec la
+        // variante, sans aucun cout par image (degrade statique en CSS).
+        root.dataset.render = String(index);
 
         for (
             const button of
@@ -974,7 +979,21 @@ export function setupAtlasShell(options) {
                 STELLAR_PROFILE_NOTES[index];
         }
 
-        remember("gaia.stellar-profile", String(index));
+        remember(STELLAR_STORAGE_KEY, String(index));
+
+    }
+
+    function applySelectionSphere(value) {
+
+        const enabled = Boolean(value);
+
+        if (selectionSphere) {
+            selectionSphere.checked = enabled;
+        }
+
+        selection?.setSphereVisible?.(enabled);
+
+        remember(SPHERE_STORAGE_KEY, enabled ? "1" : "0");
 
     }
 
@@ -1022,8 +1041,16 @@ export function setupAtlasShell(options) {
 
     }
 
-    applyStellarProfile(recall("gaia.stellar-profile") ?? 1);
+    selectionSphere?.addEventListener("change", () => {
+        applySelectionSphere(selectionSphere.checked);
+    });
+
+    applyStellarProfile(recall(STELLAR_STORAGE_KEY) ?? 0);
     applyTypeProfile(recall("gaia.type-profile") ?? "a");
+
+    // Par defaut la sphere reste affichee, comme avant, mais desormais
+    // discrete et bornee : rien n'est retire sans decision du proprietaire.
+    applySelectionSphere(recall(SPHERE_STORAGE_KEY) !== "0");
 
     document.addEventListener("gaia:designation-name", event => {
 

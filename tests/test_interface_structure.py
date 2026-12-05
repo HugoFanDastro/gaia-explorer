@@ -407,15 +407,44 @@ def test_reticule_projette_avec_la_camera_de_l_image_courante():
     assert 'id="annotation-marker"' in _html()
 
 
-def test_soleil_une_seule_couche_donc_concentrique():
-    """DA-R08 : le disque et le halo vivent dans la meme texture."""
+def test_soleil_disque_opaque_et_halo_concentriques():
+    """DA-R08 : deux billboards au meme point, corps opaque, halo additif.
+
+    Une silhouette de sphere n'est pas centree sur la projection de son
+    centre : elle se decalait donc du halo en peripherie d'ecran. Deux
+    billboards au meme point partagent le meme centre a toute distance.
+    """
 
     explorer = (WEB / "explorer.js").read_text(encoding="utf-8")
 
-    assert "createSunDisc" in explorer
     assert "SphereGeometry" not in explorer
-    assert explorer.count("THREE.Sprite(") == 1
-    assert "sun.position.set(0, 0, 0)" in explorer
+    assert explorer.count("THREE.Sprite(") == 2
+    assert explorer.count("sunCore.position.set(0, 0, 0)") == 1
+    assert explorer.count("sunHalo.position.set(0, 0, 0)") == 1
+
+    assert "createSunCoreTexture" in explorer
+    assert "createSunHaloTexture" in explorer
+
+    # Le corps doit masquer les etoiles : test alpha, ecriture de profondeur
+    # et melange normal ; le halo reste additif et transparent.
+    assert "alphaTest" in explorer
+    assert "blending: THREE.NormalBlending" in explorer
+    assert "blending: THREE.AdditiveBlending" in explorer
+
+    # Il s'efface a l'approche au lieu de remplir l'ecran d'un aplat opaque.
+    assert "sunLayers" in explorer
+
+
+def test_soleil_rayons_illustratifs_et_borne_en_pixels():
+    """DA-R08 : les rayons solaires sont illustratifs et documentes."""
+
+    scale = (WEB / "scene_scale.js").read_text(encoding="utf-8")
+
+    assert "SUN_CORE_RADIUS_PC" in scale
+    assert "SUN_HALO_RADIUS_PC" in scale
+
+    for valeur in ("coreOpacity", "haloOpacity"):
+        assert valeur in scale, valeur
 
 
 def test_duree_de_voyage_garde_une_taille_stable():
@@ -465,30 +494,56 @@ def test_designations_et_suggestions_presentes():
 
 
 def test_profils_de_rendu_et_de_typographie():
-    """DA-R06 / DA-R11 : trois variantes selectionnables, un seul nuage."""
+    """DA-R06 / DA-R16 : quatre variantes selectionnables, un seul nuage."""
 
     html = _html()
+
+    css = _css()
 
     assert 'id="stellar-profile"' in html
     assert 'data-profile="0"' in html
     assert 'data-profile="1"' in html
     assert 'data-profile="2"' in html
+    assert 'data-profile="3"' in html
+
+    # La reference historique reste le choix par defaut : aucun nouveau
+    # rendu n'est impose avant validation (DA-R16).
+    assert 'data-profile="0" title="Rendu actuel' in html
+    assert "Référence" in html
 
     assert 'id="type-profile"' in html
     assert 'data-type-profile="c"' in html
 
     shader = (WEB / "stellar_material.js").read_text(encoding="utf-8")
 
-    assert "uProfile" in shader
+    # Un seul shader, parametre : ni geometrie par variante, ni branche
+    # dupliquee par profil dans le code JavaScript.
     assert "SphereGeometry" not in shader
+    assert "stellarProfileUniforms" in shader
+
+    for uniforme in ("uSizeGamma", "uHaloShape", "uSpikeWeight"):
+        assert uniforme in shader, uniforme
 
     shell = (WEB / "atlas_shell.js").read_text(encoding="utf-8")
 
-    assert "uProfile" in shell
+    assert "applyStellarProfileToMaterial" in shell
     assert "applyStellarProfile" in shell
     assert "applyTypeProfile" in shell
 
-    css = _css()
+    # Le fond du ciel fait partie de la composition : il suit la variante.
+    assert 'root.dataset.render' in shell
+    assert 'html[data-render="3"]' in css
+
+    profils = (WEB / "stellar_profiles.js").read_text(encoding="utf-8")
+
+    for uniforme in (
+        "uResponseSlope",
+        "uSizeGamma",
+        "uHaloFalloff",
+        "uSpikeWeight",
+        "uHaloWarmth"
+    ):
+        assert uniforme in profils, uniforme
 
     for family in (
         "Inter",
@@ -500,3 +555,54 @@ def test_profils_de_rendu_et_de_typographie():
 
     for profile in ("a", "b", "c"):
         assert f'html[data-type="{profile}"]' in css, profile
+
+
+def test_reticule_ambre_fin_et_sphere_optionnelle():
+    """DA-R14 : anneau ambre fin, et comparaison reticule seul / + sphere."""
+
+    css = _css()
+
+    reticle = _rule(css, ".reticle")
+
+    assert "18px" in reticle
+    assert "border: 1px solid var(--amber)" in reticle
+    assert "clip-path" not in reticle
+
+    html = _html()
+
+    assert 'id="selection-sphere"' in html
+
+    selection = (WEB / "selection.js").read_text(encoding="utf-8")
+
+    assert "setSphereVisible" in selection
+    assert "screenedRadius" in selection
+    assert "worldUnitsPerCssPixel" in selection
+
+    # Plus de rayon monde proportionnel a la distance : la sphere garde une
+    # taille apparente bornee et ne masque plus le reticule.
+    assert "distance * 0.012" not in selection
+    assert "SphereGeometry(1, 10, 7)" in selection
+
+    shell = (WEB / "atlas_shell.js").read_text(encoding="utf-8")
+
+    assert "gaia.selection-sphere" in shell
+    assert "setSphereVisible" in shell
+
+
+def test_pointe_du_vecteur_dimensionnee_en_pixels():
+    """DA-R15 : la pointe ne peut plus devenir un polygone geant."""
+
+    trajectories = (WEB / "trajectories.js").read_text(encoding="utf-8")
+
+    assert "arrowHead" in trajectories
+    assert "worldUnitsPerCssPixel" in trajectories
+
+    # Les anciennes bornes, exprimees en unites monde depuis la distance
+    # camera, sont la cause du defaut : elles ne doivent plus exister.
+    assert "arrowDistance * 0.025" not in trajectories
+    assert "arrowDistance * 0.020" not in trajectories
+
+    scale = (WEB / "scene_scale.js").read_text(encoding="utf-8")
+
+    assert "ARROW_HEAD_PIXELS = 7" in scale
+    assert "ARROW_HEAD_MAX_SHARE" in scale

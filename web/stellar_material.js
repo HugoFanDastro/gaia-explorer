@@ -1,23 +1,34 @@
 import * as THREE from "three";
 
+import { stellarProfileUniforms } from "./stellar_profiles.js";
+
 /**
- * Rendu stellaire : un seul nuage de points, trois profils de shader.
+ * Rendu stellaire : un seul nuage de points, un seul shader, quatre variantes.
  *
- * Les trois variantes ne changent que la repartition entre le coeur et le halo,
- * la taille affichee et l'opacite (uniform `uProfile`) : la geometrie, les
- * buffers, les positions, les couleurs BP-RP et les magnitudes ne sont jamais
- * reconstruits. Comparer les profils ne coute donc qu'un changement d'uniform
- * et ne peut pas deplacer la camera ni perdre la selection.
+ * Changer de variante ecrit des uniformes (voir `stellar_profiles.js`) : la
+ * geometrie, les buffers, les positions, les couleurs BP-RP et les magnitudes
+ * ne sont jamais reconstruits. Comparer les variantes ne peut donc ni deplacer
+ * la camera, ni perdre la selection, ni recharger la page.
  *
- * - 0 : realisme fin, proche du rendu historique (coeur serre, halo discret).
- * - 1 : equilibre, coeur fin et halo progressif modere (profil par defaut).
- * - 2 : immersion, halo plus large et plus lumineux, sans pastille nette.
+ * Le profil radial est continu a l'ecran : un coeur gaussien, un halo dont la
+ * forme change de variante (gaussien court pour la reference, loi de puissance
+ * longue pour les trois autres), un voile large, et pour certaines variantes
+ * des pointes de diffraction discretes, visibles seulement sur les sources les
+ * plus lumineuses. La teinte du halo peut deriver vers l'ambre : c'est une
+ * lumiere illustrative, pas la couleur scientifique, qui reste celle de BP-RP.
  *
- * La taille et la luminosite affichees sont illustratives : elles servent la
- * lecture de la scene, elles ne representent pas des diametres physiques.
+ * Photometrie : voir l'en-tete de `stellar_profiles.js`. La magnitude
+ * apparente ne sert qu'a dimensionner un point ; aucune magnitude Gaia n'est
+ * reecrite et aucune source n'est retiree du catalogue.
+ *
+ * Les attributs restent ceux du catalogue : `stellarColor` (sRGB converti en
+ * lineaire au chargement), `absoluteMagnitude`, `magnitudeValid`,
+ * `scientificVisible`, `stellarVelocity`, `motionStatus`.
  */
 
 export function createStellarMaterial(renderer) {
+
+    const profile = stellarProfileUniforms(0);
 
     const material = new THREE.ShaderMaterial({
 
@@ -51,9 +62,11 @@ export function createStellarMaterial(renderer) {
                 value: false
             },
 
-            uProfile: {
-                value: 1.0
-            }
+            ...Object.fromEntries(
+                Object.entries(profile).map(
+                    ([name, value]) => [name, { value }]
+                )
+            )
 
         },
 
@@ -83,7 +96,29 @@ export function createStellarMaterial(renderer) {
 
             uniform float uMagnitudeLimit;
 
-            uniform float uProfile;
+            uniform float uResponseSlope;
+
+            uniform float uResponseRef;
+
+            uniform float uResponseMin;
+
+            uniform float uResponseMax;
+
+            uniform float uSizeGain;
+
+            uniform float uSizeGamma;
+
+            uniform float uSizeMin;
+
+            uniform float uSizeMax;
+
+            uniform float uOpacityGain;
+
+            uniform float uOpacityGamma;
+
+            uniform float uAlphaMin;
+
+            uniform float uAlphaMax;
 
             varying vec3 vColor;
 
@@ -146,6 +181,7 @@ export function createStellarMaterial(renderer) {
 
                 } else {
 
+                    // Loi de Pogson, appliquee a la position simulee.
                     float apparentMagnitude =
                         absoluteMagnitude
                         + 5.0 * log(distancePc / 10.0)
@@ -154,44 +190,28 @@ export function createStellarMaterial(renderer) {
                     float displayedMagnitude =
                         apparentMagnitude - uExposure;
 
-                    float brightness = pow(
-                        10.0,
-                        clamp(
-                            -0.12 *
-                            (displayedMagnitude - 6.0),
-                            -6.0,
-                            6.0
-                        )
+                    // Reponse lumineuse compressee, propre a la variante :
+                    // la pente fixe le contraste du champ, les bornes
+                    // evitent toute divergence numerique.
+                    float logBrightness = clamp(
+                        uResponseSlope *
+                        (uResponseRef - displayedMagnitude),
+                        uResponseMin,
+                        uResponseMax
                     );
 
-                    float sizeGain =
-                        uProfile < 0.5
-                            ? 1.50
-                            : (uProfile < 1.5 ? 1.62 : 1.92);
+                    float brightness = pow(10.0, logBrightness);
 
-                    float maxSize =
-                        uProfile < 0.5
-                            ? 24.0
-                            : (uProfile < 1.5 ? 27.0 : 32.0);
-
-                    float opacityGain =
-                        uProfile < 0.5
-                            ? 0.65
-                            : (uProfile < 1.5 ? 0.72 : 0.80);
-
-                    float pointSize = clamp(
-                        sizeGain * brightness,
-                        1.0,
-                        maxSize
-                    );
-
-                    gl_PointSize =
-                        pointSize * uPixelRatio;
+                    gl_PointSize = clamp(
+                        uSizeGain * pow(brightness, uSizeGamma),
+                        uSizeMin,
+                        uSizeMax
+                    ) * uPixelRatio;
 
                     vOpacity = clamp(
-                        brightness * opacityGain,
-                        0.04,
-                        1.0
+                        uOpacityGain * pow(brightness, uOpacityGamma),
+                        uAlphaMin,
+                        uAlphaMax
                     );
 
                     if (
@@ -218,7 +238,27 @@ export function createStellarMaterial(renderer) {
 
             uniform bool uNightVision;
 
-            uniform float uProfile;
+            uniform float uCoreSharp;
+
+            uniform float uHaloShape;
+
+            uniform float uHaloSharp;
+
+            uniform float uHaloFalloff;
+
+            uniform float uHaloPower;
+
+            uniform float uHaloWeight;
+
+            uniform float uBloomWeight;
+
+            uniform float uSpikeWeight;
+
+            uniform float uSpikeGate;
+
+            uniform float uEdgeSoft;
+
+            uniform float uHaloWarmth;
 
             varying vec3 vColor;
 
@@ -252,9 +292,9 @@ export function createStellarMaterial(renderer) {
 
                 } else {
 
-                    float radius = length(
-                        gl_PointCoord - vec2(0.5)
-                    ) * 2.0;
+                    vec2 centered = gl_PointCoord - vec2(0.5);
+
+                    float radius = length(centered) * 2.0;
 
                     if (radius > 1.0) {
 
@@ -262,34 +302,18 @@ export function createStellarMaterial(renderer) {
 
                     }
 
-                    // Repartition coeur / halo / diffusion par profil.
-                    float coreExponent =
-                        uProfile < 0.5
-                            ? 9.0
-                            : (uProfile < 1.5 ? 16.0 : 24.0);
-
-                    float haloExponent =
-                        uProfile < 0.5
-                            ? 3.0
-                            : (uProfile < 1.5 ? 4.4 : 3.1);
-
-                    float haloWeight =
-                        uProfile < 0.5
-                            ? 0.18
-                            : (uProfile < 1.5 ? 0.26 : 0.34);
-
-                    float bloomWeight =
-                        uProfile < 0.5
-                            ? 0.0
-                            : (uProfile < 1.5 ? 0.05 : 0.11);
-
                     float core = exp(
-                        -radius * radius * coreExponent
+                        -radius * radius * uCoreSharp
                     );
 
-                    float halo = exp(
-                        -radius * radius * haloExponent
-                    );
+                    // Halo : gaussien court (reference) ou loi de puissance,
+                    // dont la queue longue porte la lumiere diffuse.
+                    float halo = uHaloShape < 0.5
+                        ? exp(-radius * radius * uHaloSharp)
+                        : pow(
+                            1.0 + radius * radius * uHaloFalloff,
+                            -uHaloPower
+                        );
 
                     float bloom = exp(
                         -radius * radius * 1.1
@@ -297,22 +321,72 @@ export function createStellarMaterial(renderer) {
 
                     float edge =
                         1.0 - smoothstep(
-                            0.78,
+                            uEdgeSoft,
                             1.0,
                             radius
                         );
 
-                    float alpha =
-                        (
-                            core * (1.0 - haloWeight - bloomWeight) +
-                            halo * haloWeight +
-                            bloom * bloomWeight
-                        )
-                        * vOpacity
-                        * edge;
+                    float coreWeight =
+                        core * (1.0 - uHaloWeight - uBloomWeight);
+
+                    float haloWeight =
+                        halo * uHaloWeight +
+                        bloom * uBloomWeight;
+
+                    // Pointes de diffraction : deux bras fins, gates sur la
+                    // luminosite affichee, donc visibles seulement sur les
+                    // sources les plus brillantes. Cout nul si le poids est 0.
+                    float spike = 0.0;
+
+                    if (uSpikeWeight > 0.0) {
+
+                        float gate = smoothstep(
+                            uSpikeGate,
+                            1.0,
+                            vOpacity
+                        );
+
+                        if (gate > 0.0) {
+
+                            float arms =
+                                exp(-abs(centered.y) * 22.0) +
+                                exp(-abs(centered.x) * 22.0);
+
+                            spike =
+                                arms *
+                                exp(-radius * 2.2) *
+                                gate *
+                                uSpikeWeight;
+
+                        }
+
+                    }
+
+                    float total = coreWeight + haloWeight + spike;
+
+                    // Teinte du halo : la lumiere diffuse peut deriver vers
+                    // l'ambre sans toucher a la couleur BP-RP du coeur.
+                    vec3 haloColor = mix(
+                        vColor,
+                        vec3(1.0, 0.90, 0.76),
+                        uHaloWarmth
+                    );
+
+                    vec3 mixed = total > 0.00001
+                        ? (
+                            vColor * coreWeight +
+                            haloColor * (haloWeight + spike)
+                        ) / total
+                        : vColor;
+
+                    float alpha = clamp(
+                        total * vOpacity * edge,
+                        0.0,
+                        1.0
+                    );
 
                     gl_FragColor = vec4(
-                        uNightVision ? nightColor : vColor,
+                        uNightVision ? nightColor : mixed,
                         alpha
                     );
 

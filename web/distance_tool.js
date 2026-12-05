@@ -11,6 +11,14 @@ import {
 
 } from "./distance_science.js";
 
+import {
+
+    screenedRadius,
+
+    worldUnitsPerCssPixel
+
+} from "./scene_scale.js";
+
 
 export function setupDistanceTool(
     scene,
@@ -183,7 +191,13 @@ function updatePointPosition(point) {
 
                 wireframe: true,
 
-                depthTest: false
+                transparent: true,
+
+                opacity: 0.5,
+
+                depthTest: false,
+
+                depthWrite: false
 
             })
 
@@ -737,8 +751,23 @@ updatePointPosition(pointB);
             const distance =
                 camera.position.distanceTo(marker.position);
 
+            // Meme convention que les autres reperes : taille en pixels,
+            // bornee, donc secondaire par rapport au champ stellaire.
+            const radius = screenedRadius({
+                pixels: 5,
+                minPx: 2.5,
+                maxPx: 8,
+                worldPerPixel: worldUnitsPerCssPixel(
+                    camera,
+                    distance,
+                    window.innerHeight
+                )
+            });
+
             marker.scale.setScalar(
-                Math.max(0.0001, distance * 0.009)
+                radius > 0
+                    ? radius
+                    : Math.max(0.0001, distance * 0.005)
             );
         }
     }
