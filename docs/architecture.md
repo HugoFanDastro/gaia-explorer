@@ -54,6 +54,8 @@ web/atlas_shell.js             UI state: rail, panels, chips, timeline, immersiv
 web/camera_autopilot.js        Camera transitions and auto-rotation (DOM-free)
 web/distance_rings.js          Distance references in the catalogue XZ plane
 web/star_annotation.js         Star annotation overlay (one projection per frame)
+web/scene_scale.js             Pixels -> world conversion, bounded marker sizes (DOM-free)
+web/stellar_profiles.js        The four rendering variants as plain numbers (DOM-free)
 web/fonts/                     Self-hosted woff2 subsets and their OFL notices
 tests/                         pytest suite
 web/tests/                     Node test suite
@@ -356,3 +358,34 @@ catalogue (`catalogue["source_id"]`, int64): reading a row with
 `catalogue.iloc[i]` upcasts the column to float64 and would turn
 5853498713190525696 into 5853498713190525952, which the SIMBAD guard would
 then — correctly — refuse.
+
+## Rendering pipeline (DA07)
+
+The star field is one `THREE.Points` over 372 226 vertices, drawn with a single
+`ShaderMaterial`. Per point, the vertex shader applies the simulated position,
+computes the illustrative apparent magnitude, derives the point size and opacity
+from the active variant's parameters, and rejects nothing except what the
+scientific filters already marked or what the graphic magnitude limit hides. The
+fragment shader composes the core, the halo, the bloom and the diffraction
+spikes, then writes one additive fragment. There is no per-star object, no
+per-star light and no CPU loop over the catalogue per frame.
+
+Per frame, the CPU work is bounded: one `getPosition` for the selected source,
+one projection for its annotation, a handful of matrix writes for the overlays
+and one uniform update when the epoch changes. The planetarium background is a
+static CSS gradient painted once by the compositor; the WebGL canvas stays
+transparent, so no full-screen shader runs per frame.
+
+Two conversion helpers keep the overlays honest: `worldUnitsPerCssPixel()` and
+`screenedRadius()` in `web/scene_scale.js`. All markers (selection sphere,
+trajectory markers, measurement markers, velocity head) are sized through them,
+which is why they keep the same apparent size at any zoom.
+
+Costs that were considered and rejected: a bloom post-process (a second
+full-screen pass on every frame), one sprite per bright star (thousands of
+draw calls), and CPU-built spike geometry. The current spikes live inside the
+point sprite, cost nothing when their weight is zero, and therefore add no
+draw call and no texture.
+
+Because the development machine reports software WebGL in the automated capture,
+no frames-per-second figure is claimed for the target Intel Arc 140V GPU.

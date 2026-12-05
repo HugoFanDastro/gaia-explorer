@@ -326,3 +326,110 @@ controls, long names and long numbers wrap instead of pushing their container,
 selection colour and scrollbars are styled, mobile rows drop the catalogue
 column, and the French labels and messages of the search, the travel calculator
 and the designation states are accented and consistent.
+
+## DA07 — visual excellence
+
+This section supersedes the DA06 entries on the Sun and on the star-rendering
+variants; the rest of the DA06 section still describes the shipped behaviour.
+
+### Star rendering: one shader, four variants (DA-R06, DA-R16)
+
+`web/stellar_profiles.js` holds the four variants as plain numbers;
+`web/stellar_material.js` is the only shader. Switching a variant writes
+uniforms: no buffer, no geometry, no camera, no selection is touched, and no
+reload is needed. The reference variant reproduces the previous shader values
+exactly (slope 0.12, reference m = 6, linear size gain 1.62 capped at 27 px,
+opacity 0.72, core exponent 16, halo exponent 4.4) so the owner can compare
+against what he already knows.
+
+| Variant | Response (slope / ref m) | Size gain, gamma, max | Core | Halo | Bright sources | Background |
+|---|---|---|---|---|---|---|
+| 0 Référence | 0.12 / 6 | 1.62, 1.00, 27 px | gaussian, 16 | gaussian, 4.4, weight 0.26 | bloom 0.05 | historical |
+| 1 Observatoire | 0.155 / 10.2 | 1.05, 0.50, 15 px | gaussian, 30 | power law, k 30, p 2.4, weight 0.16 | spikes 0.13 above α 0.55 | deepest, tight central glow |
+| 2 Espace naturel | 0.19 / 8.4 | 1.55, 0.60, 26 px | gaussian, 13 | power law, k 3.2, p 1.25, weight 0.40 | bloom 0.10, no spikes | wide, slightly warmer |
+| 3 Cinématographique | 0.21 / 7.4 | 1.70, 0.62, 32 px | gaussian, 46 | power law, k 5.5, p 1.05, weight 0.32 | bloom 0.24, spikes 0.20 above α 0.45 | vignetted, warm veil |
+
+The fragment shader composes four layers per point — core, halo, bloom and
+spikes — and mixes their colour: the halo may drift towards amber
+(`uHaloWarmth`: 0, 0, 0.06, 0.18) while the core keeps the BP−RP colour. Spikes
+are two thin arms (`exp(-|y|·22) + exp(-|x|·22)`, tapered by `exp(-2.2·r)`) gated
+on the displayed opacity, so they only appear on the brightest sources, and they
+cost nothing when their weight is zero.
+
+The sky itself participates: `html[data-render="1|2|3"] body::before` changes
+the static CSS gradients. Nothing here runs per frame — the canvas stays
+transparent and the background is painted once by the compositor.
+
+### Selection marker: ring, leader, optional sphere (DA-R14)
+
+The reticle is a single 1 px amber ring, 18 px in diameter, with a 7 px hairline
+leader towards the label; the label keeps the validated hierarchy (italic serif
+name, monospace values). The former four-bracket 30 px frame is gone. The size is
+fixed rather than tied to the star's rendered size: a ring that followed the
+photometric size would pulse with zoom, exposure and variant, which is exactly
+the instability the owner disliked.
+
+The wireframe sphere stays available as an option (`Sélection → Sphère
+grillageé`, stored in `gaia.selection-sphere`) and is on by default so nothing is
+removed without the owner's decision. Its radius is now bounded in CSS pixels
+(6 px, clamped to 4–8 px) through `screenedRadius()`, its mesh is coarser
+(10 × 7) and its opacity 0.22, so it sits inside the ring instead of covering it.
+
+### Sun: opaque body, additive halo, one centre (DA-R08)
+
+Two camera-facing sprites at the exact same point, `(0, 0, 0)`: a disc and a
+halo. Both are billboards, so their projections share the same centre at every
+distance and angle — the previous sphere-plus-sprite pair could not, because a
+sphere's silhouette is not centred on the projection of its centre. The disc is
+drawn with `alphaTest: 0.4`, `depthWrite: true` and normal blending, so it writes
+depth and the stars behind it are genuinely hidden; the halo is additive and
+does not write depth. Both fade out as the camera enters the disc
+(`sunLayers()`), which avoids a full-screen orange plane.
+
+The disc texture carries a limb darkening gradient (white-cream centre,
+golden edge) for volume. Its radii — 0.35 pc for the body, 3.1 pc for the halo —
+are illustrative, not a model of the photosphere and not the real solar radius.
+
+### Velocity arrow: head sized in pixels (DA-R15)
+
+The head was computed from world quantities: a minimum of `camera distance ×
+0.02` and a cap of half the arrow length. Close to the camera the minimum won
+and the cone filled the screen. `arrowHead()` now converts a 7 px CSS target at
+the arrow's distance (`worldUnitsPerCssPixel()`), caps it at 42 % of the projected
+length, and keeps the width at 85 % of the head length. The scientific vector —
+direction, origin, length over 10 000 years, kinematic data — is unchanged.
+
+Trajectory markers and measurement markers follow the same rule
+(`screenedRadius()`), so all the scientific overlays stay fine and secondary.
+
+### Comparison procedure for the owner
+
+Same window, same camera for every shot. The camera is not stored, so reproduce
+it by the shortest path:
+
+| Scene | How to reach it | What to look at |
+|---|---|---|
+| R1 global | reload, default camera (150, 100, 150) | composition, depth, range of brightness |
+| R2 dense field | *Soleil*, then search a nearby star | star fineness, saturation, readability |
+| R3 selection | search `Proxima Centauri` | ring, leader, label, sphere on/off |
+| R4 Sun close | *Soleil* (2.5 pc) | opaque body, halo, concentricity |
+| R5 Sun edge | *Pivot libre*, right-drag to push the Sun to the edge | no offset between the layers |
+| R6 vector | *Soleil*, search `Étoile de Barnard`, *Trajectoire* | line fineness, head size while zooming |
+| R7 immersive | `F` | general feel, fluidity |
+| R8 time | play the timeline at 1 000 a/s | stability of stars and annotation |
+
+Switch variant with `R` (render settings), first segment. The camera, zoom,
+selection, epoch, filters and open tools are preserved.
+
+### What was visually verified
+
+A local headless Microsoft Edge (software WebGL, `--enable-unsafe-swiftshader`)
+was driven over the DevTools protocol on the development instance: the four
+variants at the default camera, the reticle with and without the sphere, the Sun
+at 2.5 pc and pushed to the screen edge, and Barnard's star with its trajectory
+and velocity vector. No console error and no failed request appeared. The frames
+per second reported in that configuration (3–14) reflect software rendering and
+carry no information about the real GPU.
+
+Not verified this way: the immersive mode, the timeline animation, the arrow head
+at extreme close range, and the behaviour on the owner's Intel Arc GPU.

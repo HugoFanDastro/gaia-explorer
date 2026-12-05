@@ -214,11 +214,28 @@ presented as having no designation at all.
 
 ### Rendering and typography variants
 
-The render settings offer three star-rendering variants — *Fin* (close to the
-historical rendering), *Équilibre* (default: fine core, moderate halo) and
-*Immersif* (wider, brighter halo) — and three typographic profiles. Both switch
-live: same point cloud, same camera, same selection, no reload. The displayed
-size and brightness of a star are illustrative, never a physical diameter.
+The render settings offer four star-rendering variants — *Référence* (the
+previous rendering, kept as is for comparison), *Observatoire* (very fine stars,
+tight cores, short halos, deep background), *Espace naturel* (large soft cores,
+long halo, no diffraction spikes) and *Cinématographique* (crisp cores, broad
+warm veil, discrete spikes, vignetted background) — plus three typographic
+profiles. All switch live: same point cloud, same camera, same selection, no
+reload. *Référence* stays the default so no new rendering is imposed before the
+owner's choice.
+
+The variants differ by more than a few coefficients: the response curve that
+turns an apparent magnitude into a displayed brightness, the law that turns that
+brightness into a size, the radial profile of the core and of the halo (gaussian
+or power law), the treatment of the brightest sources (bloom, diffraction
+spikes) and the sky background. The displayed size and brightness are
+illustrative, never a physical diameter; BP−RP colours and Gaia magnitudes are
+untouched. See [docs/interface.md](docs/interface.md) for the parameter table.
+
+The selection marker is a thin amber ring around the star, its annotation
+attached by a hairline. The wireframe sphere became optional in the render
+settings, so the ring alone can be compared with the ring plus a discreet
+sphere; its radius is bounded in screen pixels and can no longer cover the
+ring.
 
 ### Panel layout
 
@@ -260,7 +277,7 @@ python -m pytest -q          # Python
 Push-Location web; npm test; Pop-Location   # JavaScript
 ```
 
-At the current commit: **657 Python tests** and **290 JavaScript tests**, all
+At the current commit: **662 Python tests** and **312 JavaScript tests**, all
 passing. The suites are offline — network access and filesystem writes are
 mocked, and the offline test fails the run if either is attempted.
 

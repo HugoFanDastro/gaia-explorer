@@ -522,3 +522,50 @@ the repository (data policy: heavy data under `C:\GAIA_Data`).
 object, not a component. For a resolved multiple system the identifiers may
 describe the system rather than the individual Gaia source, which is why the
 provenance and the exact queried identifier are shown alongside the list.
+
+## 15. Illustrative apparent magnitude and point size (DA-R16)
+
+The client gives a star a displayed brightness and a displayed size. Neither is
+a measurement, and neither modifies a Gaia value.
+
+**Model.** The apparent magnitude is estimated from the Gaia absolute magnitude
+along the line of sight, using the distance from the camera to the star's
+simulated position:
+
+    m_app = M_G + 5 · log10(d_cam / 10)
+
+This is the distance modulus of Pogson's law. It assumes no extinction and no
+photometric band correction beyond the G band the catalogue already carries; it
+is a display convenience, not an observed apparent magnitude.
+
+**Compression.** A raw flux ratio would saturate the screen. Each variant
+compresses the magnitude into a bounded brightness:
+
+    b = 10 ^ clamp(pente · (référence − (m_app − exposition)), min, max)
+    taille  = clamp(gainTaille · b ^ gammaTaille, tailleMin, tailleMax) pixels
+    opacité = clamp(gainOpacité · b ^ gammaOpacité, alphaMin, alphaMax)
+
+The clamp bounds prevent any divergence when a star passes very close to the
+camera (`d_cam` is floored at 0.001 pc). The exposure slider shifts `m_app`
+before compression and is a purely visual control.
+
+**Missing data.** Sources without a finite absolute magnitude are drawn as a
+fixed 1 px point at low opacity; they are never removed from the catalogue, from
+the counts, from the HR diagram or from the rankings. The photometric mode can be
+disabled entirely, which draws every visible source as a 1 px point at 0.35
+opacity.
+
+**Visibility threshold.** The magnitude limit (`uMagnitudeLimit`, default 18) is
+a *graphic* threshold computed from the same illustrative apparent magnitude. It
+is independent of the scientific filters, which act on the catalogue data
+(distance, M_G, BP−RP, signal-to-noise, availability) and are applied to the
+`visible` attribute; disabling the photometric mode restores every source.
+
+**Colour.** The point colour is the BP−RP colour of the star, converted to linear
+RGB once at load. It is never altered by distance. Only the diffuse part (halo,
+bloom, spikes) may drift towards amber by a per-variant amount; the core keeps
+the scientific colour, and the night-vision mode replaces all colours with a
+single red ramp, which the interface labels as a visual mode.
+
+**Sizes.** `tailleMin`–`tailleMax` (1–32 px) bound the illustrative diameter. No
+relation with a stellar radius is claimed: the catalogue does not carry one.
