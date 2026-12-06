@@ -1,6 +1,8 @@
+import os
 import subprocess
 import sys
 import time
+
 import pandas as pd
 
 from src.storage.cache import (
@@ -12,6 +14,8 @@ from src.storage.acquisition_lock import (
     acquisition_lock,
     AcquisitionAlreadyRunningError
 )
+
+import src.storage.acquisition_lock as lock_module
 
 
 CHILD_CODE = """
@@ -178,6 +182,63 @@ def wait_for_ready(process, ready_path, timeout=30):
     pytest.fail(
         "Delai maximal de demarrage depasse."
     )
+
+def test_second_handle_in_same_process_refused(tmp_path):
+
+    path = tmp_path / "acquisition.lock"
+
+    with acquisition_lock(path):
+
+        with pytest.raises(AcquisitionAlreadyRunningError):
+
+            with acquisition_lock(path):
+                pass
+
+
+def test_lock_file_preserved_after_release(tmp_path):
+
+    path = tmp_path / "acquisition.lock"
+
+    with acquisition_lock(path):
+        assert path.stat().st_size == 0
+
+    assert path.is_file()
+    assert path.read_bytes() == b""
+
+
+def test_refused_attempt_leaves_lock_file_untouched(tmp_path):
+
+    path = tmp_path / "acquisition.lock"
+
+    path.touch()
+
+    with acquisition_lock(path):
+
+        result = run_child(path)
+
+        assert result.returncode == 1
+        assert "LOCK_REFUSED" in result.stdout
+        assert path.is_file()
+        assert path.stat().st_size == 0
+
+
+def test_lock_parent_directory_created(tmp_path):
+
+    path = tmp_path / "nested" / "deeper" / "acquisition.lock"
+
+    with acquisition_lock(path):
+        assert path.is_file()
+
+
+@pytest.mark.skipif(
+    os.name == "nt",
+    reason="Unix seulement : verifie que msvcrt n'est pas importe."
+)
+def test_posix_branch_uses_fcntl_without_msvcrt():
+
+    assert hasattr(lock_module, "fcntl")
+    assert not hasattr(lock_module, "msvcrt")
+
 
 def test_forced_termination_during_cache_write(tmp_path):
 
