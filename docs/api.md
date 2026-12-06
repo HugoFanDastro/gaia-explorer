@@ -34,7 +34,11 @@ Liveness probe.
 ### `GET /api/metadata`
 
 Protocol description and catalogue statistics. This is the entry point for any
-client that needs to decode the binary arrays.
+client that needs to decode the binary arrays, and the **readiness probe**: the
+route only answers once the catalogue is loaded and the buffers are in place,
+so a supervisor can poll it and treat a `200` as ready to serve. While the
+server is still loading, the connection is refused. There is no separate
+`/api/health` route.
 
 | Field | Meaning |
 |---|---|

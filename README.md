@@ -154,13 +154,17 @@ to `<GAIA_DATA_DIR>/raw/gaia_dr3_full_sky_100pc.parquet`.
 ## Running the application
 
 ```powershell
-python -m uvicorn src.api.server:app --host 127.0.0.1 --port 8000
+python -m uvicorn src.api.server:app --host 127.0.0.1 --port 8000 --no-server-header
 ```
 
-Then open <http://127.0.0.1:8000/explorer/>.
+Then open <http://127.0.0.1:8000/explorer/>. `/api/metadata` answers `200` only
+once the catalogue is loaded, so it doubles as a readiness probe.
 
 The server binds to loopback only and is not designed to be exposed to a
-network. Do not start a second instance on the same port.
+network. Do not start a second instance on the same port. Stop it with `Ctrl+C`
+in the terminal that started it; if that terminal is lost, stop the process
+that owns the port, by PID and never by name —
+[docs/installation.md](docs/installation.md) gives both commands.
 
 ## Using the interface
 
@@ -285,8 +289,9 @@ python -m pytest -q          # Python
 Push-Location web; npm test; Pop-Location   # JavaScript
 ```
 
-At the current commit: **691 Python tests** and **331 JavaScript tests**, all
-passing. The suites are offline — network access and filesystem writes are
+At the current commit: **695 Python tests** and **331 JavaScript tests**, all
+passing. One more test — the POSIX branch of the acquisition lock — is skipped
+on Windows and runs on Linux. The suites are offline — network access and filesystem writes are
 mocked, and the offline test fails the run if either is attempted.
 
 `tests/test_interface_structure.py` parses `web/index.html`, `web/atlas.css`, the
@@ -366,36 +371,48 @@ These are properties of the current implementation, not future work items:
 - **Illustrative stellar colours**, not a calibrated rendering.
 - **Untrusted individual quality.** Gaia quality indicators such as `ruwe` are
   not yet used.
-- **Windows only.** Two modules use Windows-specific APIs (`msvcrt`,
-  `Path.is_junction`); no cross-platform fallback exists yet.
+- **Windows validated only.** Windows is the development platform; Linux is the
+  intended deployment target but no suite has been run there. The acquisition
+  lock uses `msvcrt` on Windows and `fcntl.flock` on POSIX, and
+  `Path.is_junction()` exists on every platform from Python 3.12; the POSIX
+  branch itself is untested.
 - **Single-machine, single-user server.** All data is held in RAM; the design
   targets a 100 pc catalogue, not the full release.
-- **Interface validation is partial.** It was inspected on 1 December 2026
-  against a synthetic 4,200-source catalogue: search by identifier, source
-  panel, HR diagram, time control, encounter rankings and the error paths were
-  exercised in a real browser, at 1366×768, 1440×900 and 1920×1080. The four
-  panel collisions reported by the first audit are fixed and the geometry was
-  re-measured at each size. No accessibility audit has been performed, and no
-  WCAG conformance is claimed. Intermediate window sizes, other browsers than
-  the packaged Chromium and high-DPI scaling were not examined.
+- **Interface validation is partial.** The layout was first checked on
+  1 December 2026 against a synthetic 4,200-source catalogue at 1366×768,
+  1440×900 and 1920×1080, and the interaction was later driven on the real
+  372,226-source catalogue: search, source sheet, HR diagram, time control,
+  filters, rankings and the selection marker were exercised in a real browser
+  during the design passes, and the frame rate was measured on the owner's
+  laptop (see [Measured performance](#measured-performance)). No accessibility
+  audit has been performed and no WCAG conformance is claimed; browsers other
+  than the packaged Chromium and high-DPI scaling were not examined.
 
 ## Roadmap
 
 1. Scientific audit of the DR3 pipeline — closed with reservations.
 2. Technical audit — closed.
-3. Verified offline backup — done.
+3. Offline backups — taken outside this repository and verified at the time.
+   The latest verified copy predates the current published state: a new one is
+   pending, and restoring from a backup has not been rehearsed yet.
 4. Repository perimeter and first versioned baseline — done.
 5. Public documentation (this file and `docs/`) — done.
 6. Governance and automation: contribution guide, citation metadata, MIT
-   licence, secret scanning and a Windows CI workflow — done. The first CI run
-   on GitHub passed on 1 December 2026.
+   licence, secret scanning and a Windows CI workflow — done, and the workflow
+   has run green on `main` since 1 December 2026.
 7. Scientific and technical corrections (uncertainty propagation, quality
-   indicators, portability).
-8. Adaptation to Gaia DR4.
-9. Visual design pass. The panel collisions found on 1 December 2026 were
-   corrected by a layout change (mission G08-B); the design pass itself is
-   still open.
-10. Final validation and publication.
+   indicators, portability). The acquisition lock is portable in code since
+   TF03-B; Linux execution remains to be validated.
+8. Hardware measurement (TF02) — closed for the owner's laptop: 60 FPS in the
+   six scenarios, within the limits stated in
+   [docs/benchmarks.md](docs/benchmarks.md).
+9. Visual design pass — closed. The art direction is validated by the owner,
+   the panel collisions are fixed and the selection marker was reworked (DA11).
+10. Adaptation to Gaia DR4.
+11. Autonomous operation and restoration (TF03) — audit done, documentation
+    corrections and the POSIX lock done; the restore drill and the Linux
+    deployment procedure remain.
+12. Final validation and publication.
 
 **Gaia DR4** is announced by ESA for **2 December 2026, 12:00 CET**. It is not
 used by this project: `config/settings.py` refuses any release other than

@@ -136,18 +136,53 @@ nothing; if the catalogue is missing or invalid, it exits with status 1.
 ## Starting the application
 
 ```powershell
-python -m uvicorn src.api.server:app --host 127.0.0.1 --port 8000
+python -m uvicorn src.api.server:app --host 127.0.0.1 --port 8000 --no-server-header
 ```
 
-Then open <http://127.0.0.1:8000/explorer/>.
+Then open <http://127.0.0.1:8000/explorer/>. `--no-server-header` removes the
+`Server: uvicorn` banner; the command above is the one to reproduce, and the
+port is the only value you may need to change.
 
-The server loads the catalogue into memory at startup. Do not start a second
-instance on the same port; uvicorn will fail to bind.
+The server loads the whole catalogue into memory at startup, so the port only
+answers once that load is finished. `/api/metadata` is the readiness probe: it
+returns `200` with the catalogue identity and the buffer descriptions when the
+server is ready, and the connection is refused while it is still loading. The
+`/` route only reports that the process is alive.
+
+Logs go to `<GAIA_DATA_DIR>/logs/uvicorn.log`, rotating at 5 MiB with three
+backups.
 
 The interface was measured at 1366×768, 1440×900 and 1920×1080. Below about
 900 px of window height, opening the HR diagram and the time control together
 leaves a small plot; see [interface.md](interface.md) for the layout rules and
 the measured geometry.
+
+### Stopping it safely
+
+The server belongs to the process that started it. Stop it with `Ctrl+C` in
+that terminal first: uvicorn closes its listeners and the port is free at once.
+Do not start a second instance on the same port; uvicorn fails to bind, and two
+instances would append to the same log file.
+
+If the terminal is gone, identify the process that owns the port and stop that
+PID only:
+
+```powershell
+# Windows
+Get-NetTCPConnection -State Listen -LocalPort 8000 | Select-Object OwningProcess
+Stop-Process -Id <pid>
+```
+
+```bash
+# Linux
+ss -ltnp 'sport = :8000'
+kill <pid>
+```
+
+Never stop by process name (`Stop-Process -Name python`, `pkill -f uvicorn`):
+the pattern also matches unrelated processes, including the terminal that runs
+the command. Stopping is safe for the data — the server only reads the
+catalogue, and the only files it writes are the SIMBAD caches and its log.
 
 ## Running the tests
 
@@ -161,8 +196,8 @@ npm test
 Pop-Location
 ```
 
-Reference results at the current commit: **449 Python tests** and **256
-JavaScript tests**, all passing. The suites are offline: network calls and
+Reference results at the current commit: **695 Python tests** and **331
+JavaScript tests**, all passing; one POSIX-only test is skipped on Windows. The suites are offline: network calls and
 filesystem writes are mocked, and `tests/test_offline.py` fails the run if the
 offline path attempts either.
 
@@ -218,16 +253,19 @@ secret scanning, push protection and Dependabot alerts are enabled since
 the repository became public on 1 December 2026; the gitleaks job stays the
 control that runs on every push.
 
-Two modules use Windows-only APIs:
+Two modules carried Windows-only assumptions; one is now portable in code, and
+the other was never a blocker on a recent Python:
 
 | Module | API | Consequence |
 |---|---|---|
-| `src/storage/acquisition_lock.py` | `msvcrt.locking` | `ImportError` on Linux/macOS |
-| `src/storage/cache.py` | `Path.is_junction()` | Attribute error on Python builds without it |
+| `src/storage/acquisition_lock.py` | `msvcrt.locking` on Windows, `fcntl.flock` on POSIX | none since TF03-B: one primitive is imported per platform, with the same lock file and the same refusal |
+| `src/storage/cache.py` | `Path.is_junction()` | none on Python 3.12+: the method exists on every platform and returns `False` outside Windows. Python 3.10 and earlier would raise `AttributeError` |
 
-The storage root is configurable, but these two points must be addressed
-before any cross-platform claim. A POSIX lock fallback and a portable junction
-check are the minimum requirements.
+The storage root is configurable, so no code path contains a machine
+directory. **Linux is nevertheless unvalidated**: both suites have only been run
+on Windows, and the POSIX branch of the acquisition lock has not been executed
+anywhere. Running both suites on the deployment host is the validation step
+that remains before any cross-platform claim.
 
 ## Troubleshooting
 
@@ -235,6 +273,6 @@ check are the minimum requirements.
 |---|---|---|
 | `Catalogue absent ou invalide` at startup | The expected Parquet file is missing | Run an acquisition, or set `GAIA_DATA_DIR` to the directory holding it |
 | `Une autre acquisition GAIA est deja en cours` | Lock held by another process | Wait for it to finish; do not delete the lock file while a process runs |
-| Port 8000 already in use | A previous server is still running | Reuse or stop the existing instance |
+| Port 8000 already in use | A previous server is still running | Stop the process that owns the port, by PID (see [Stopping it safely](#stopping-it-safely)) |
 | `Service SIMBAD indisponible` | Both SIMBAD mirrors failed or are saturated | Retry later; offline name search returns `offline_unavailable` instead |
 | `Journal serveur indisponible : ...` at startup | `<root>/logs/` is not writable | The server still starts; fix permissions or point `GAIA_DATA_DIR` at a writable directory |

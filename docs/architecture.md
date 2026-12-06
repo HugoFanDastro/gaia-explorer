@@ -32,7 +32,7 @@ src/science/name_aliases.py    Curated French and composite name aliases
 src/science/name_normalization.py  Folding of case, accents, apostrophes and articles
 src/storage/cache.py           Atomic Parquet writes, split markers, quotas
 src/storage/cache_keys.py      Canonical radius key
-src/storage/acquisition_lock.py  Exclusive acquisition lock (Windows)
+src/storage/acquisition_lock.py  Exclusive acquisition lock (msvcrt on Windows, fcntl on POSIX)
 src/storage/name_cache.py      JSON index of resolved names
 src/storage/designation_cache.py  JSON cache of designation lists per Gaia identifier
 src/science/coordinates.py     RA/Dec/parallax to Cartesian XYZ
@@ -62,7 +62,7 @@ web/fonts/                     Self-hosted woff2 subsets and their OFL notices
 tests/                         pytest suite
 web/tests/                     Node test suite
 tools/                         Manual, read-only verification tools
-.github/workflows/ci.yml       Windows CI (written, not yet executed on GitHub)
+.github/workflows/ci.yml       Windows CI: Python, JavaScript and secret scan
 .gitleaks.toml                 Secret scan configuration
 CONTRIBUTING.md                Contribution guide
 CITATION.cff                   Citation metadata
@@ -249,7 +249,7 @@ query parameters.
 
 Automated tests cover duplicate parameters, percent-encoded parameter
 names, non-finite values, numerical overflow, extremely small positive
-horizons and rejection before catalogue access.x  x
+horizons and rejection before catalogue access.
 
 ### Frontend input validation and DOM safety
 
@@ -311,15 +311,19 @@ See [data.md](data.md) for the on-disk layout, quotas and provenance rules.
 
 ## Portability status
 
-The project currently runs on Windows only. Two modules use Windows-specific
-APIs:
+The project is developed and validated on Windows, and Linux is the intended
+deployment target. The acquisition lock is portable in code:
+`src/storage/acquisition_lock.py` imports `msvcrt` and locks one byte on
+Windows, or imports `fcntl` and takes an exclusive `flock` on POSIX, with the
+same lock file, the same `AcquisitionAlreadyRunningError` and the same release
+path. `src/storage/cache.py` calls `Path.is_junction()`, which exists on every
+platform from Python 3.12 and returns `False` outside Windows.
 
-- `src/storage/acquisition_lock.py` imports `msvcrt` at module level.
-- `src/storage/cache.py` uses `Path.is_junction()`.
-
-Neither has a cross-platform fallback yet. The storage root is configurable
-through `GAIA_DATA_DIR` (see [installation.md](installation.md)), which removes
-the hard-coded path but does not by itself make the project portable.
+No suite has been executed on Linux, and the POSIX branch has not run anywhere:
+portable in code is not validated. The storage root is configurable through
+`GAIA_DATA_DIR` (see [installation.md](installation.md)), which removes the
+hard-coded path. Node.js is also needed at run time, because the server serves
+three.js from `web/node_modules/three`.
 
 ## Notable design trade-offs
 
@@ -393,5 +397,9 @@ draw calls), and CPU-built spike geometry. The current spikes live inside the
 point sprite, cost nothing when their weight is zero, and therefore add no
 draw call and no texture.
 
-Because the development machine reports software WebGL in the automated capture,
-no frames-per-second figure is claimed for the target Intel Arc 140V GPU.
+The figures published for the Intel Arc 140V are the owner's manual
+measurements, not a capture taken here: 60 FPS at 1912×948 in the six TF02
+scenarios, with their caveats (a `requestAnimationFrame` callback rate, no GPU
+headroom figure, one graphics profile) listed in
+[benchmarks.md](benchmarks.md). The development machine itself reports software
+WebGL, so its own numbers describe the procedure, not the GPU.

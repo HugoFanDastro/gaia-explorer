@@ -139,10 +139,12 @@ not restructure the science layer for style reasons.
 
 ## Current compatibility limits
 
-- **Windows only.** Two modules use Windows-specific APIs: `msvcrt` in
-  `src/storage/acquisition_lock.py` and `Path.is_junction` in
-  `src/storage/cache.py`. A portable fallback is wanted but has not been
-  written or tested.
+- **Windows validated only.** Windows is the development platform; Linux is the
+  intended deployment target but no suite has been run there. The acquisition
+  lock uses `msvcrt` on Windows and `fcntl.flock` on POSIX
+  (`src/storage/acquisition_lock.py`); `Path.is_junction()` in
+  `src/storage/cache.py` exists on every platform from Python 3.12. A
+  contribution that runs both suites on Linux is welcome, with its output.
 - **Python 3.14 only** is validated.
 - **Gaia DR3 only.** `config/settings.py` refuses any other release.
 - **No uncertainty propagation**, no extinction correction, rectilinear motion

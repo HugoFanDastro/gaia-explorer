@@ -51,8 +51,9 @@ reported.
    cumulative duration`, never `1000 / P50`: the median interval alone ignores
    the distribution and hides long frames.
 4. **Percentiles are taken by rank.** Sort the intervals, then take index
-   `floor(q · n)`, clamped to `n − 1` (0-based). State the rule; a different
-   convention moves P95 and P99 by a frame.
+   `ceil(q · n) − 1`, clamped to `0 … n − 1` (0-based). This is the
+   convention the TF02-FINAL measurements used; state it, because a
+   different rule moves P95 and P99 by a frame.
 5. **A scenario counts only if its filters are effectively applied.** Read the
    filter switches back and check that the retained-source counter changed from
    the unfiltered total; a click that did not apply measures the previous state.
@@ -201,7 +202,7 @@ window.__bench = {
     window.removeEventListener("resize", this.onResize);
     const values = this.frames.slice().sort((a, b) => a - b);
     const total = values.reduce((sum, value) => sum + value, 0);
-    const pick = q => values.length ? values[Math.min(values.length - 1, Math.floor(q * values.length))] : null;
+    const pick = q => values.length ? values[Math.min(values.length - 1, Math.max(0, Math.ceil(q * values.length) - 1))] : null;
     const round = value => value === null ? null : +value.toFixed(1);
     const result = {
       valid: !this.invalid,
