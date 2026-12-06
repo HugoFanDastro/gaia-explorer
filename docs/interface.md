@@ -382,20 +382,32 @@ The sky itself participates: `html[data-render="1|2|3"] body::before` changes
 the static CSS gradients. Nothing here runs per frame — the canvas stays
 transparent and the background is painted once by the compositor.
 
-### Selection marker: ring, leader, optional sphere (DA-R14)
+### Selection marker: amber cross, leader, optional sphere (DA11)
 
-The reticle is a single 1 px amber ring, 18 px in diameter, with a 7 px hairline
-leader towards the label; the label keeps the validated hierarchy (italic serif
-name, monospace values). The former four-bracket 30 px frame is gone. The size is
-fixed rather than tied to the star's rendered size: a ring that followed the
-photometric size would pulse with zoom, exposure and variant, which is exactly
-the instability the owner disliked.
+DA-R14 had replaced the prototype's four-bracket 30 px frame with a single 1 px
+amber ring, 18 px in diameter. DA11 removes that ring, which the owner rejected,
+and restores a discontinuous cross: four 1 px hairline branches around the star —
+horizontal left and right, vertical above and below — with an entirely clear
+centre. The branches run from an 8 px inner radius to a 15 px outer one, so each
+is 7 px long and the gap across the centre is 16 px. `.reticle` is a 30 px box
+centred on the projected star (same marker transform as before) painted by two
+`linear-gradient` layers, one per axis; there is no circle, no border, no fill,
+no glow and no animation, and the 0.92 opacity of the amber is unchanged.
+
+The hairline leader towards the label keeps its 7 px and 0.35 opacity, now drawn
+from the branch tip (15 px from the centre) outwards so it stays visible on both
+sides; its mirroring near the right edge (`#annotation[data-flip="1"]`) is
+unchanged, and the label keeps the validated hierarchy (italic serif name,
+monospace values). The size is fixed rather than tied to the star's rendered
+size: a marker that followed the photometric size would pulse with zoom,
+exposure and variant, which is exactly the instability the owner disliked.
 
 The wireframe sphere stays available as an option (`Sélection → Sphère
 grillageé`, stored in `gaia.selection-sphere`) and is on by default so nothing is
-removed without the owner's decision. Its radius is now bounded in CSS pixels
-(6 px, clamped to 4–8 px) through `screenedRadius()`, its mesh is coarser
-(10 × 7) and its opacity 0.22, so it sits inside the ring instead of covering it.
+removed without the owner's decision. Its radius stays bounded in CSS pixels
+(6 px, clamped to 4–8 px) through `screenedRadius()`, its mesh is coarse
+(10 × 7) and its opacity 0.22, so its silhouette (12 px across) sits inside the
+cross' 16 px clear centre instead of covering the branches.
 
 ### Sun: opaque body, additive halo, one centre (DA-R08)
 
@@ -503,7 +515,7 @@ it by the shortest path:
 |---|---|---|
 | R1 global | reload, default camera (150, 100, 150) | composition, depth, range of brightness |
 | R2 dense field | *Soleil*, then search a nearby star | star fineness, saturation, readability |
-| R3 selection | search `Proxima Centauri` | ring, leader, label, sphere on/off |
+| R3 selection | search `Proxima Centauri` | cross, leader, label, sphere on/off |
 | R4 Sun close | *Soleil* (2.5 pc) | opaque body, halo, concentricity |
 | R5 Sun edge | *Pivot libre*, right-drag to push the Sun to the edge | no offset between the layers |
 | R6 vector | *Soleil*, search `Étoile de Barnard`, *Trajectoire* | line fineness, head size while zooming |
@@ -534,6 +546,17 @@ vector was examined from the side, at 140 pc, at 0.6 pc, and in its axis: the
 far views; it was absent in the side and close views. The axial capture needed
 the DOM annotation hidden, because the tip then projects onto the selected star
 and the reticle covers it; no orange cone or screen-filling polygon appeared.
+
+DA11 added the reticle checks in the same setup, on Barnard's Star and Proxima
+Centauri: default zoom, close and far zoom, sphere on and off, then the marker
+pushed to the right edge and out of frame with a camera view offset (the orbit
+target is the selected star, so a drag only turns around it). Sampled from the
+rendered frames, the four branches were 1 px thick and 7 px long around a 16 px
+clear centre, the box stayed 30 × 30 at every zoom and its centre matched the
+marker position, the leader mirrored at the right edge, and the marker hid once
+out of frame. The sphere's silhouette stayed inside the clear centre without
+touching a branch. Only the software renderer's driver warnings appeared in the
+console; no application error.
 
 Not verified this way: the immersive mode, the timeline animation, and the
 behaviour on the owner's Intel Arc GPU. The marker's visibility in a still image

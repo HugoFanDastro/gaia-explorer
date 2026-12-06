@@ -1527,28 +1527,38 @@ tr[aria-selected="true"] td {
     display: none !important;
 }
 
-/* Réticule (DA-R14) : un seul anneau ambre de 1 px, 18 px de diamètre,
-   autour de l'étoile sélectionnée — la finesse du marqueur validé dans le
-   prototype, sans cadre ni crochets. L'amorce de trait à droite relie
-   l'anneau à l'étiquette, qui reste la seule hiérarchie typographique.
-   La taille est fixe : elle ne pulse ni au zoom, ni avec l'exposition. */
+/* Réticule (DA11) : croix discontinue ambre, quatre branches rectilignes
+   autour de l'étoile sélectionnée — un segment horizontal de chaque côté et
+   un segment vertical au-dessus et en dessous. Branches de 7 px, rayons 8 px
+   (centre entièrement dégagé) à 15 px, épaisseur 1 px. Plus d'anneau, de
+   fond, de remplissage ni de halo. Les deux dégradés ci-dessous ne dessinent
+   que les quatre branches ; la taille reste fixe : elle ne pulse ni au zoom,
+   ni avec l'exposition. L'amorce de trait à droite relie la croix à
+   l'étiquette, qui reste la seule hiérarchie typographique. */
 
 .reticle {
     position: absolute;
-    left: -9px;
-    top: -9px;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    border: 1px solid var(--amber);
+    left: -15px;
+    top: -15px;
+    width: 30px;
+    height: 30px;
     opacity: 0.92;
-    box-shadow: 0 0 10px rgba(242, 179, 94, 0.14);
+    background-image:
+        linear-gradient(90deg, var(--amber) 0 7px, transparent 7px 23px, var(--amber) 23px 100%),
+        linear-gradient(180deg, var(--amber) 0 7px, transparent 7px 23px, var(--amber) 23px 100%);
+    background-size: 30px 1px, 1px 30px;
+    background-position: center;
+    background-repeat: no-repeat;
 }
+
+/* Amorce conservée : 7 px, 0,35 d'opacité, dans l'axe du segment horizontal.
+   Elle part de la pointe de la branche (15 px du centre) pour rester visible
+   des deux côtés : au rayon intérieur elle se confondrait avec la branche. */
 
 .reticle::before {
     content: "";
     position: absolute;
-    left: 100%;
+    left: 30px;
     top: 50%;
     width: 7px;
     height: 1px;
@@ -1559,7 +1569,7 @@ tr[aria-selected="true"] td {
 
 #annotation[data-flip="1"] .reticle::before {
     left: auto;
-    right: 100%;
+    right: 30px;
 }
 
 #annotation-label {

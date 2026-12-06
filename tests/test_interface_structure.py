@@ -558,15 +558,42 @@ def test_profils_de_rendu_et_de_typographie():
 
 
 def test_reticule_ambre_fin_et_sphere_optionnelle():
-    """DA-R14 : anneau ambre fin, et comparaison reticule seul / + sphere."""
+    """DA11 : croix ambre discontinue, et comparaison reticule seul / + sphere."""
 
     css = _css()
 
     reticle = _rule(css, ".reticle")
 
-    assert "18px" in reticle
-    assert "border: 1px solid var(--amber)" in reticle
+    # Quatre branches de 1 px, rayons 8 px (centre degage) a 15 px.
+    assert "width: 30px" in reticle
+    assert "height: 30px" in reticle
+    assert "left: -15px" in reticle
+    assert "background-size: 30px 1px, 1px 30px" in reticle
+    assert "background-position: center" in reticle
+
+    for axe in ("90deg", "180deg"):
+        assert (
+            f"linear-gradient({axe}, var(--amber) 0 7px,"
+            " transparent 7px 23px, var(--amber) 23px 100%)"
+        ) in reticle, axe
+
+    # Plus de cercle, de bordure, de fond, de remplissage ni de halo.
+    assert "border" not in reticle
+    assert "border-radius" not in reticle
+    assert "box-shadow" not in reticle
     assert "clip-path" not in reticle
+
+    # Le trait de liaison et son inversion pres de l'ecran sont preserves.
+    amorce = _rule(css, ".reticle::before")
+
+    assert "left: 30px" in amorce
+    assert "width: 7px" in amorce
+    assert "height: 1px" in amorce
+    assert "margin-top: -0.5px" in amorce
+    assert "opacity: 0.35" in amorce
+    assert "right: 30px" in _rule(
+        css, '#annotation[data-flip="1"] .reticle::before'
+    )
 
     html = _html()
 
