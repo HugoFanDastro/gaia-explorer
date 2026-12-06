@@ -159,10 +159,15 @@ four `LineLoop`s and four sprites created once. Auto-rotation and the fly-to
 integrator write only camera vectors. No CSS filter, blur or backdrop-filter is
 used above the canvas, and only `opacity`/`transform` are animated.
 
-**No frame-rate measurement is claimed.** The browser panel used for this work
-reported the page as hidden, which suspends `requestAnimationFrame`; measuring
-60 FPS requires a visible window. The existing on-screen counter (`FPS :`) stays
-the only measurement tool.
+**No hardware frame-rate measurement is claimed.** The only measurements taken
+here come from a headless Chromium rendering through SwiftShader, i.e. on the
+CPU: 12 FPS with an 83–100 ms median frame interval, at 1920×1080, in all four
+scenarios. That is enough to prove the shell adds no per-frame work of its own —
+the four scenarios stay within a few milliseconds of each other — and nothing
+at all about an Intel Arc 140V or a dedicated GPU. The on-screen counter
+(`FPS :`) remains the tool inside the interface; the reproducible procedure for
+real hardware, with the frame-interval sampler and the four scenarios, is in
+[`benchmarks.md`](benchmarks.md).
 
 ## Geometry measured on 3 December 2026
 
@@ -176,7 +181,11 @@ all open:
 | 1920×1080 | 80–640 × 84–855 | 1558–1918 × 84–855 | 80–1904 × 873–1064 | 542×373 | none |
 
 The document does not scroll at either size, and the HR footer and hint stay
-inside the panel. The star field, the HR plot and the filter chips were **not**
+inside the panel. Re-checked in TF01 on a freshly loaded page, panels closed:
+`scrollWidth` and `scrollHeight` equal the viewport at 2560×1440, 1920×1080,
+1440×900, 1366×768, 1280×800 and 1024×768, and the tool rail stays visible at
+every one of them. Only Chromium was available on this machine, so no other
+engine is claimed. The star field, the HR plot and the filter chips were **not**
 seen rendered as pixels: the page was hidden, so its animation frames never ran.
 Colour, typography, panel geometry and control wiring were verified through the
 computed styles and the accessibility tree, not by looking at a capture.
