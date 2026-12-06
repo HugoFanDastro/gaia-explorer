@@ -604,5 +604,7 @@ def test_pointe_du_vecteur_dimensionnee_en_pixels():
 
     scale = (WEB / "scene_scale.js").read_text(encoding="utf-8")
 
-    assert "ARROW_HEAD_PIXELS = 7" in scale
-    assert "ARROW_HEAD_MAX_SHARE" in scale
+    # DA09 : cible de 10 px CSS (7 px etaient trop petits), plafond inchange.
+    assert "ARROW_HEAD_PIXELS = 10" in scale
+    assert "ARROW_HEAD_MAX_SHARE = 0.42" in scale
+    assert "ARROW_HEAD_WIDTH_RATIO = 0.5" in scale

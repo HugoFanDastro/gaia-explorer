@@ -394,10 +394,19 @@ are illustrative, not a model of the photosphere and not the real solar radius.
 
 The head was computed from world quantities: a minimum of `camera distance ×
 0.02` and a cap of half the arrow length. Close to the camera the minimum won
-and the cone filled the screen. `arrowHead()` now converts a 7 px CSS target at
-the arrow's distance (`worldUnitsPerCssPixel()`), caps it at 42 % of the projected
-length, and keeps the width at 85 % of the head length. The scientific vector —
-direction, origin, length over 10 000 years, kinematic data — is unchanged.
+and the cone filled the screen. `arrowHead()` now converts a CSS target at the
+arrow's distance (`worldUnitsPerCssPixel()`) and caps it at 42 % of the projected
+length. The scientific vector — direction, origin, length over 10 000 years,
+kinematic data — is unchanged.
+
+The target went from 7 px to **10 px** in DA09: at 7 px the head stayed legible
+but read as too small on long vectors. `ArrowHelper` applies its width argument
+to the *cone radius*, so `ARROW_HEAD_WIDTH_RATIO = 0.5` gives a visible base
+equal to the head length (half-angle 27°): a plain arrow rather than DA07's wide
+wedge, whose base was 1.7 times the length. Everything else is unchanged — the
+target shrinks with the projected length (`min(10 px, 42 %)`), so a short vector
+keeps a proportioned head, and near the clipping plane the world size collapses
+instead of growing.
 
 Trajectory markers and measurement markers follow the same rule
 (`screenedRadius()`), so all the scientific overlays stay fine and secondary.

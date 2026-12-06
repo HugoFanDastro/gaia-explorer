@@ -28,9 +28,25 @@
 
 const MIN_DISTANCE = 1e-9;
 
-export const ARROW_HEAD_PIXELS = 7;
+/**
+ * Longueur visee de la pointe du vecteur vitesse, en pixels CSS.
+ *
+ * 10 px et non 7 depuis DA09 : a 7 px la pointe restait lisible mais passait
+ * pour trop petite sur les vecteurs longs.
+ */
+export const ARROW_HEAD_PIXELS = 10;
 
 export const ARROW_HEAD_MIN_PIXELS = 4;
+
+/**
+ * Demi-largeur de la pointe, en fraction de sa longueur.
+ *
+ * `ArrowHelper.setLength(longueur, tete, largeur)` applique cette valeur au
+ * RAYON du cone : la base visible vaut donc deux fois ce produit. A 0,5 la
+ * base egale la longueur (demi-angle 27 degres), proportion d'une fleche
+ * lisible plutot que du coin large de DA07 (base 1,7 fois la longueur).
+ */
+export const ARROW_HEAD_WIDTH_RATIO = 0.5;
 
 /** Part maximale de la longueur projetee que peut occuper la pointe. */
 export const ARROW_HEAD_MAX_SHARE = 0.42;
@@ -139,7 +155,8 @@ export function arrowHead(options = {}) {
 
     return {
         headLength,
-        headWidth: headLength * 0.85,
+        // Rayon du cone : la base visible est deux fois cette valeur.
+        headWidth: headLength * ARROW_HEAD_WIDTH_RATIO,
         headPx
     };
 

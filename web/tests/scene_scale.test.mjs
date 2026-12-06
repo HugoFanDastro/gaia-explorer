@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+    ARROW_HEAD_MAX_SHARE,
     ARROW_HEAD_PIXELS,
+    ARROW_HEAD_WIDTH_RATIO,
     SUN_CORE_RADIUS_PC,
     SUN_HALO_RADIUS_PC,
     arrowHead,
@@ -53,12 +55,16 @@ test("Echelle ecran : une hauteur nulle ou non finie est refusee", () => {
 
 });
 
-test("Pointe de fleche : elle vise 7 px CSS quelle que soit la longueur", () => {
+test("Pointe de fleche : elle vise 10 px CSS quelle que soit la longueur", () => {
+
+    // DA09 : la cible passe de 7 a 10 px, la pointe restant plafonnee par
+    // une fraction de la longueur projetee du vecteur.
+    assert.equal(ARROW_HEAD_PIXELS, 10);
 
     const worldPerPixel = worldUnitsPerCssPixel(camera(), 20, 900);
 
     // A cette distance, 3 unites monde couvrent ~117 px et 23 unites ~896 px :
-    // deux vecteurs tres differents a l'ecran, la meme pointe de 7 px.
+    // deux vecteurs tres differents a l'ecran, la meme pointe de 10 px.
     const shortArrow = arrowHead({
         screenLength: 117,
         arrowLength: 3,
@@ -79,11 +85,18 @@ test("Pointe de fleche : elle vise 7 px CSS quelle que soit la longueur", () => 
         Math.abs(shortArrow.headLength - ARROW_HEAD_PIXELS * worldPerPixel) < 1e-12
     );
 
-    assert.ok(shortArrow.headWidth < shortArrow.headLength);
+    // Proportions : la base visible vaut deux fois le rayon, soit la
+    // longueur de la pointe. Ni coin large, ni aiguille.
+    assert.equal(ARROW_HEAD_WIDTH_RATIO, 0.5);
+    assert.ok(
+        Math.abs(shortArrow.headWidth * 2 - shortArrow.headLength) < 1e-12
+    );
 
 });
 
 test("Pointe de fleche : elle ne depasse jamais 42 % du vecteur", () => {
+
+    assert.equal(ARROW_HEAD_MAX_SHARE, 0.42);
 
     const worldPerPixel = worldUnitsPerCssPixel(camera(), 3, 900);
 
@@ -111,6 +124,26 @@ test("Pointe de fleche : les longueurs invalides ne produisent rien", () => {
         assert.deepEqual(head, { headLength: 0, headWidth: 0, headPx: 0 });
 
     }
+
+});
+
+test("Pointe de fleche : pres du plan de coupe, elle reste minuscule", () => {
+
+    // Camera a 2 cm du vecteur : la conversion devient tres petite, donc la
+    // pointe aussi. C'est ce qui empechait le cone geant de DA06, et cela
+    // doit rester vrai avec une cible de 10 px.
+    const worldPerPixel = worldUnitsPerCssPixel(camera(), 0.02, 900);
+
+    const head = arrowHead({
+        screenLength: 12000,
+        arrowLength: 0.5,
+        worldPerPixel
+    });
+
+    assert.ok(head.headLength > 0);
+    assert.ok(head.headLength <= 0.5 * ARROW_HEAD_MAX_SHARE + 1e-12);
+    assert.ok(head.headLength < 0.01);
+    assert.equal(head.headPx, ARROW_HEAD_PIXELS);
 
 });
 
