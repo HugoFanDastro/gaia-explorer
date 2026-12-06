@@ -238,11 +238,12 @@ spikes) and the sky background. The displayed size and brightness are
 illustrative, never a physical diameter; BP−RP colours and Gaia magnitudes are
 untouched. See [docs/interface.md](docs/interface.md) for the parameter table.
 
-The selection marker is a thin amber ring around the star, its annotation
-attached by a hairline. The wireframe sphere became optional in the render
-settings, so the ring alone can be compared with the ring plus a discreet
-sphere; its radius is bounded in screen pixels and can no longer cover the
-ring.
+The selection marker is a thin amber cross with a cleared centre: four
+straight branches, no circle, no halo, no fill. Its annotation is attached by
+a hairline. The wireframe sphere is optional in the render settings, so the
+cross alone can be compared with the cross plus a discreet sphere; its radius
+is bounded in screen pixels and the sphere sits in the gap of the cross
+without covering it.
 
 ### Panel layout
 
@@ -284,7 +285,7 @@ python -m pytest -q          # Python
 Push-Location web; npm test; Pop-Location   # JavaScript
 ```
 
-At the current commit: **662 Python tests** and **312 JavaScript tests**, all
+At the current commit: **691 Python tests** and **331 JavaScript tests**, all
 passing. The suites are offline — network access and filesystem writes are
 mocked, and the offline test fails the run if either is attempted.
 
@@ -299,6 +300,29 @@ of the automatic camera (`docs/interface.md`, sections DA-R02 and DA-R03).
 Read-only inspection scripts live in `tools/` and are not part of the suite:
 `audit_cache`, `audit_catalogue_integrity` and `benchmark_kinematics`. See
 [tools/README.md](tools/README.md).
+
+## Measured performance
+
+Measured by the owner on 6 December 2026 on a Lenovo Yoga (Core Ultra 7 258V,
+32 GB, Intel Arc 140V), Edge with WebGL2, 1912×948 CSS pixels, device pixel
+ratio 1, 60 Hz display, 372 226 Gaia DR3 sources, reference graphics profile.
+These are manual observations, reported as transmitted: they were not
+reproduced independently here, and the GPU headroom they suggest is unknown.
+
+- **Frame rate:** 60.00 mean FPS in all six scenarios (rest, automatic
+  rotation, time simulation, dynamic filtering, filtering with the HR diagram,
+  filters and HR together), computed from 10 805 `requestAnimationFrame`
+  intervals over 180.10 s. P95 between 16.8 and 16.9 ms, worst interval 19.9 ms,
+  none above 50 ms — a callback rate, not GPU time.
+- **Load:** last API response at 405 ms with a warm browser cache and 450 ms
+  with an empty one, measured from the start of the navigation (five samples
+  each). In the separate Edge trace: LCP 140 ms, CLS 0.04, scripting 359 ms.
+
+The API answers with `no-store`, so the two load figures differ only by the
+cached HTML, CSS and modules, not by the catalogue; the instant at which the
+scene became usable was not timed; only the reference rendering profile was
+measured, and no other machine has been. The procedure, the raw samples and the
+full list of limits are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Scientific methods
 

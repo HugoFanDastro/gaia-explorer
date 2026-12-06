@@ -166,8 +166,10 @@ scenarios. That is enough to prove the shell adds no per-frame work of its own â
 the four scenarios stay within a few milliseconds of each other â€” and nothing
 at all about an Intel Arc 140V or a dedicated GPU. The on-screen counter
 (`FPS :`) remains the tool inside the interface; the reproducible procedure for
-real hardware, with the frame-interval sampler and the four scenarios, is in
-[`benchmarks.md`](benchmarks.md).
+real hardware, with the frame-interval sampler and the six scenarios, is in
+[`benchmarks.md`](benchmarks.md). Owner-reported figures for the Intel Arc 140V
+laptop are recorded there as well, under the experimental limits stated with
+them.
 
 ## Geometry measured on 3 December 2026
 

@@ -1,28 +1,68 @@
-# Benchmark procedure (TF01)
+# Benchmark procedure (TF02)
 
 A short, repeatable measurement of the explorer on real hardware. Everything
 here runs in the browser, on the real catalogue, with no remote acquisition.
 
-Two machines are targeted: the owner's laptop with an **Intel Arc 140V** and the
-second user's laptop with an **RTX 4060 Laptop**. The figures below are compared
-between the two, never against the numbers measured on this development machine:
-those come from a software renderer (SwiftShader) and say nothing about GPU
-performance.
+Two experimental configurations are recorded, and they are never compared with
+each other:
+
+| Configuration | Renderer | Documented in |
+|---|---|---|
+| Owner's laptop, Intel Arc 140V, Edge, WebGL2 | hardware | *TF02-FINAL results* below |
+| Development machine, headless Chromium, 1920×1080 | SwiftShader, CPU rasterisation | *TF01 reference figures*, kept at the end |
+
+The SwiftShader figures document the procedure and the application's own
+overhead; they say nothing about GPU performance. The second user's RTX 4060
+Laptop has not been measured.
 
 ## What the procedure measures, and what it cannot
 
 | Question | Measured by | Honest limit |
 |---|---|---|
-| Initial load | `performance` navigation entries plus the badge timestamp | includes catalogue download and shader compilation, not disk cache state |
+| Reception of the API data | `performance` resource entries, from the start of the navigation | says nothing about when the scene is usable |
+| Availability of the WebGL scene | first frame after the catalogue badge is filled | a script callback, not a guaranteed presentation |
 | Frame interval P50/P95/P99 | the `requestAnimationFrame` sampler below | the browser's frame cadence; compositing is included, GPU time is not isolated |
+| Mean frame rate | interval count divided by cumulative interval duration | same limit; it is a callback rate, not a GPU rate |
 | Smoothness of rotation, flight, time simulation | the same sampler, per scenario | a stable cadence at 60 Hz is the goal; below ~30 Hz a scenario is not smooth |
-| Impact of HR, filters, render variants | same scenario, toggled | one variable at a time |
+| Impact of HR, filters, render variants | same scenario, toggled | one variable at a time; the cost of the filtering itself is not isolated |
 | WebGL errors | browser console, `webglcontextlost` listener | a silent driver failure can escape both |
 | Velocity arrow near the camera | visual check, 10 px target | qualitative, not a number |
 
 It does **not** isolate GPU time. To separate browser, CPU and GPU work, use
 DevTools → Performance (one trace per scenario, look at *Frames*, *Scripting*,
 *Rendering*, *GPU*), and `chrome://gpu` for the acceleration status.
+
+## Measurement rules
+
+These rules were fixed after the first round, where the numbers below were
+collected. A measurement that breaks one of them is not comparable and is not
+reported.
+
+1. **Timing starts at the navigation, not at the console.** A script pasted after
+   the load cannot see the load it is supposed to time: read
+   `performance.getEntriesByType("navigation")` and
+   `performance.getEntriesByType("resource")`, whose timestamps are relative to
+   the navigation start.
+2. **Data reception and scene availability are two different figures.** The last
+   API response tells when the catalogue *arrived*; the first frame drawn after
+   it is filled tells when the scene is *usable*. Report both, or say which one
+   is missing.
+3. **The mean frame rate comes from the samples.** `fps = interval count /
+   cumulative duration`, never `1000 / P50`: the median interval alone ignores
+   the distribution and hides long frames.
+4. **Percentiles are taken by rank.** Sort the intervals, then take index
+   `floor(q · n)`, clamped to `n − 1` (0-based). State the rule; a different
+   convention moves P95 and P99 by a frame.
+5. **A scenario counts only if its filters are effectively applied.** Read the
+   filter switches back and check that the retained-source counter changed from
+   the unfiltered total; a click that did not apply measures the previous state.
+6. **The time speed must not saturate the epoch.** The timeline covers
+   ±100 000 years. At 10 000 yr/s it reaches the upper bound in 10 s and the
+   remaining seconds measure a frozen catalogue; 1 000 yr/s over 30 s moves
+   30 000 years and stays inside the range.
+7. **A run is invalidated by a visibility or viewport change.** A background tab
+   suspends `requestAnimationFrame`, and a window resize or a DPR change moves
+   the work to another pixel count. Discard the run instead of reporting it.
 
 ## Preconditions
 
@@ -31,9 +71,9 @@ DevTools → Performance (one trace per scenario, look at *Frames*, *Scripting*,
 2. Confirm hardware acceleration and the actual GPU:
    `chrome://gpu` must say `Hardware accelerated` for *Canvas* and *WebGL*, and
    the console script in step 1 must print the laptop GPU (not `SwiftShader`).
-3. Window **focused and full screen at 1920×1080** (or 2560×1440, but use the
-   same resolution on both machines). A background tab suspends
-   `requestAnimationFrame` and yields meaningless numbers.
+3. Window **focused**, on mains power, with the other GPU and CPU consumers
+   stopped (BOINC suspended, background services idle, video closed). Use the
+   same window size on every machine and record it with its device pixel ratio.
 4. Start from the atlas view at epoch `J2016.0`, no source selected, HR diagram,
    filters and rankings closed, timeline at `-100 000`, auto-rotation off.
 5. `http://127.0.0.1:8010/explorer/` served locally on the same machine. Do not
@@ -61,72 +101,119 @@ Record the output. If `renderer` contains `SwiftShader`, `llvmpipe` or `Basic
 Render Driver`, the browser is **not** using the GPU: stop, fix the flag
 (`chrome://flags` → *Override software rendering list*), and start again.
 
-## Step 2 — initial load
+## Step 2 — load: reception, then scene availability
 
-Reload with **Ctrl+Shift+R** (empty cache), then paste immediately:
+Reload with **Ctrl+Shift+R** (empty cache) and, once the page is up, read the
+navigation and resource timings. This is retroactive and needs no paste before
+the load:
 
 ```js
-window.__benchLoadStart = performance.now();
 (() => {
-  const check = () => {
-    const badge = document.getElementById("badge-catalogue");
-    if (badge && badge.textContent.includes("sources")) {
-      const navigation = performance.getEntriesByType("navigation")[0] || {};
-      console.table({
-        badgeSeconds: +((performance.now() - window.__benchLoadStart) / 1000).toFixed(2),
-        domContentLoaded: Math.round(navigation.domContentLoadedEventEnd || 0),
-        loadEvent: Math.round(navigation.loadEventEnd || 0)
-      });
-      return;
-    }
-    requestAnimationFrame(check);
+  const navigation = performance.getEntriesByType("navigation")[0] || {};
+  const apis = performance.getEntriesByType("resource")
+    .filter(entry => new URL(entry.name).pathname.startsWith("/api/"))
+    .map(entry => ({
+      path: new URL(entry.name).pathname,
+      endMs: +entry.responseEnd.toFixed(1),
+      transferMs: +(entry.responseEnd - entry.startTime).toFixed(1)
+    }))
+    .sort((a, b) => a.endMs - b.endMs);
+  console.table(apis);
+  return {
+    lastApiEndMs: apis.length ? apis[apis.length - 1].endMs : null,
+    htmlResponseEndMs: navigation.responseEnd ? +navigation.responseEnd.toFixed(1) : null,
+    domContentLoadedMs: +navigation.domContentLoadedEventEnd.toFixed(1),
+    loadEventMs: +navigation.loadEventEnd.toFixed(1)
   };
-  check();
 })()
 ```
 
+The six API buffers are requested in parallel, so their individual durations do
+not add; the figure that matters is `lastApiEndMs`.
+
 Then reload once more without clearing the cache and repeat: the second figure
-is the warm load. Report both.
+is the warm load. Report both, and the number of samples.
+
+For scene availability, paste this **immediately after** the reload, before the
+catalogue badge is filled; the value is only usable if it was armed in time:
+
+```js
+(() => {
+  window.__sceneReadyMs = null;
+  const armedAt = performance.now();
+  const check = () => {
+    const badge = document.getElementById("badge-catalogue");
+    if (badge && badge.textContent.includes("sources") && /\d/.test(badge.textContent)) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => { window.__sceneReadyMs = +performance.now().toFixed(1); });
+      });
+      return;
+    }
+    if (performance.now() - armedAt < 60000) { requestAnimationFrame(check); }
+  };
+  requestAnimationFrame(check);
+  return "armé à " + Math.round(armedAt) + " ms";
+})()
+```
+
+`window.__sceneReadyMs` is the moment the badge was full on two consecutive
+frames. It is a JavaScript callback time: it does not prove that the frame was
+presented, and it does not include the first GPU flush.
 
 ## Step 3 — frame interval sampler
 
-Paste once. It defines `__bench.start()` and `__bench.stop()`:
+Paste once. It defines `__bench.start()` and `__bench.stop()`, computes the mean
+rate from the samples, takes the percentiles by rank, and invalidates the run on
+a visibility or viewport change:
 
 ```js
 window.__bench = {
   frames: [],
-  stamps: new Set(),
   collecting: false,
-  loop(now) {
-    if (!this.stamps.has(now)) {
-      this.stamps.add(now);
-      const previous = this.last;
-      this.last = now;
-      if (this.collecting && previous && now > previous) {
-        this.frames.push(now - previous);
-      }
-    }
-    if (this.collecting) { requestAnimationFrame(t => this.loop(t)); }
-  },
+  invalid: false,
+  reason: "",
   start() {
+    if (this.collecting) { return "mesure déjà en cours"; }
     this.frames = [];
-    this.stamps = new Set();
+    this.invalid = false;
+    this.reason = "";
     this.last = null;
+    this.startedAt = performance.now();
     this.collecting = true;
+    this.onVisibility = () => {
+      if (document.visibilityState !== "visible") { this.invalid = true; this.reason = "visibility"; }
+    };
+    this.onResize = () => { this.invalid = true; this.reason = "viewport"; };
+    document.addEventListener("visibilitychange", this.onVisibility);
+    window.addEventListener("resize", this.onResize);
     requestAnimationFrame(t => this.loop(t));
     return "mesure en cours";
   },
+  loop(now) {
+    const previous = this.last;
+    this.last = now;
+    if (this.collecting && previous !== null && now > previous) { this.frames.push(now - previous); }
+    if (this.collecting) { requestAnimationFrame(t => this.loop(t)); }
+  },
   stop() {
     this.collecting = false;
+    document.removeEventListener("visibilitychange", this.onVisibility);
+    window.removeEventListener("resize", this.onResize);
     const values = this.frames.slice().sort((a, b) => a - b);
-    const pick = q => values.length ? +values[Math.min(values.length - 1, Math.floor(q * values.length))].toFixed(1) : null;
+    const total = values.reduce((sum, value) => sum + value, 0);
+    const pick = q => values.length ? values[Math.min(values.length - 1, Math.floor(q * values.length))] : null;
+    const round = value => value === null ? null : +value.toFixed(1);
     const result = {
-      images: values.length,
-      medianMs: pick(0.5),
-      p95Ms: pick(0.95),
-      p99Ms: pick(0.99),
-      maxMs: values.length ? +values[values.length - 1].toFixed(1) : null,
-      medianFps: pick(0.5) ? +(1000 / pick(0.5)).toFixed(1) : null
+      valid: !this.invalid,
+      invalidReason: this.reason || null,
+      intervals: values.length,
+      seconds: +((performance.now() - this.startedAt) / 1000).toFixed(2),
+      fpsMean: values.length && total > 0 ? +(values.length / (total / 1000)).toFixed(2) : null,
+      p50Ms: round(pick(0.5)),
+      p95Ms: round(pick(0.95)),
+      p99Ms: round(pick(0.99)),
+      maxMs: round(values.length ? values[values.length - 1] : null),
+      over50ms: values.filter(value => value > 50).length
     };
     console.table(result);
     return result;
@@ -135,12 +222,13 @@ window.__bench = {
 "prêt"
 ```
 
-Then, for each scenario: `__bench.start()`, wait **15 s** without touching the
-window, `__bench.stop()`, and copy the printed table.
+Then, for each scenario: `__bench.start()`, wait **30 s** without touching the
+window, `__bench.stop()`, and copy the printed table. A result with
+`valid: false` is discarded and the scenario is repeated.
 
-## Step 4 — the four scenarios
+## Step 4 — the scenarios
 
-Reproducible, identical on both machines. Each line is pasted in the console;
+Reproducible, identical on every machine. Each line is pasted in the console;
 wait for the interface to settle (about 1 s) before `__bench.start()`.
 
 **S1 — rest.** Default atlas view, no motion. The baseline every other scenario
@@ -152,23 +240,61 @@ is compared to.
 document.getElementById("auto-rotate").click()
 ```
 
-**S3 — time simulation.** 10 000 years per second, playing:
+**S3 — time simulation.** 1 000 years per second, playing: the epoch moves
+30 000 years in 30 s, well inside the ±100 000 range. Do not use 10 000 yr/s
+here — it saturates the bound halfway through the run.
 
 ```js
-Array.from(document.querySelectorAll("button"))
-  .find(b => b.textContent.trim() === "10 000 a/s").click();
-document.getElementById("time-play").click()
+document.querySelector('[data-speed="1000"]').click();
+document.getElementById("time-play").click();
 ```
 
-**S4 — time, HR diagram and filters together.** S3 still running, plus:
+**S4 — time, filters and HR diagram together.** S3 still running, plus the
+distance and magnitude cuts and the radial-velocity requirement, with the HR
+diagram open. Setting `.checked` or `.value` from the console fires no event, so
+each control is dispatched explicitly:
 
 ```js
+const setSwitch = (id, value) => {
+  const input = document.getElementById(id);
+  input.checked = value;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const setRange = (id, value) => {
+  const input = document.getElementById(id);
+  input.value = String(value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+setSwitch("filter-distance-enabled", true);
+setRange("filter-distance", 10);
+setSwitch("filter-magnitude-enabled", true);
+setRange("filter-magnitude-min", 0);
+setRange("filter-magnitude-max", 15);
+setSwitch("filter-rv", true);
 document.querySelector('[data-tool="hr"]').click();
-document.querySelector('[data-tool="filters"]').click();
+```
+
+Before starting the sampler, verify that the cuts really applied: the retained
+count must be smaller than the catalogue total.
+
+```js
+(() => ({
+  target: document.getElementById("filter-distance").value,
+  distance: document.getElementById("filter-distance-enabled").checked,
+  magnitude: document.getElementById("filter-magnitude-enabled").checked,
+  magnitudeRange: [
+    document.getElementById("filter-magnitude-min").value,
+    document.getElementById("filter-magnitude-max").value
+  ],
+  radialVelocity: document.getElementById("filter-rv").checked,
+  retained: document.getElementById("filter-count").textContent.trim(),
+  percent: document.getElementById("filter-percent").textContent.trim()
+}))()
 ```
 
 Stop S4 with `__bench.stop()`, then reload the page before the next scenario:
-the timeline does not reset itself.
+the timeline and the filters do not reset themselves.
 
 **Optional S5 — render variants.** Repeat S1 with each stellar variant, in the
 render panel (`data-tool="render"`):
@@ -203,33 +329,156 @@ Paste once before the scenarios; it only reports:
 ```
 
 At the end of the session: `window.__webglErrors`. An empty array is the expected
-result; any entry must be copied into the report.
+result; any entry must be copied into the report. Driver messages that are not
+application errors are reported as such, with their wording.
 
 ## Step 6 — fill the table and send it
 
 One row per scenario per machine:
 
-| Machine | Scenario | Images | Median ms | P95 ms | P99 ms | Median FPS | Notes |
-|---|---|---|---|---|---|---|---|
-| Intel Arc 140V | S1 | | | | | | |
-| Intel Arc 140V | S2 | | | | | | |
-| Intel Arc 140V | S3 | | | | | | |
-| Intel Arc 140V | S4 | | | | | | |
-| RTX 4060 Laptop | S1 | | | | | | |
-| RTX 4060 Laptop | S2 | | | | | | |
-| RTX 4060 Laptop | S3 | | | | | | |
-| RTX 4060 Laptop | S4 | | | | | | |
+| Machine | Scenario | Intervals | Duration s | Mean FPS | P50 ms | P95 ms | P99 ms | Max ms | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| Intel Arc 140V | S1 | | | | | | | | |
+| Intel Arc 140V | S2 | | | | | | | | |
+| Intel Arc 140V | S3 | | | | | | | | |
+| Intel Arc 140V | S4 | | | | | | | | |
+| RTX 4060 Laptop | S1 | | | | | | | | |
+| RTX 4060 Laptop | S2 | | | | | | | | |
+| RTX 4060 Laptop | S3 | | | | | | | | |
+| RTX 4060 Laptop | S4 | | | | | | | | |
 
-With each table: the step 1 output (renderer, resolution, engine) and the step 2
-load figures. Without them the numbers cannot be compared.
+With each table: the step 1 output (renderer, resolution, device pixel ratio,
+engine), the step 2 figures (raw samples, warm and cold, last API response and,
+when it was armed in time, the scene availability), and the state of the filters
+and of the timeline for S3 and S4.
 
-## Reference figures measured on this machine (software renderer only)
+## TF02-FINAL results — Intel Arc 140V
 
-Measured on 6 December 2026, headless Chromium `Edg/158`, 1920×1080,
-`ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader
-driver)` — that is, **CPU rasterisation, no GPU at all**. These figures document
-the procedure and the application's own overhead; they are **not** a hardware
-performance claim and must not be presented as one.
+Measured by the owner on 6 December 2026, manually, with the reference graphics
+profile. The assistant did not run these measurements and cannot reproduce them:
+they are reported as transmitted.
+
+| Item | Value |
+|---|---|
+| Machine | Lenovo Yoga, Intel Core Ultra 7 258V, 32 GB RAM |
+| GPU | Intel Arc 140V |
+| Browser / API | Edge, WebGL2 |
+| Display | external screen, HDMI |
+| Viewport (CSS px) | 1912 × 948 |
+| Device pixel ratio | 1 |
+| Observed cadence | 60 Hz |
+| Power | mains |
+| Background load | BOINC suspended, Freebuff idle, YouTube closed |
+| Server | local development instance, `127.0.0.1:8010` |
+| Catalogue | Gaia DR3, 372 226 sources |
+
+### Load
+
+Time of the last API response, measured from the start of the navigation:
+
+| Cache | Samples (ms) | Mean (ms) | Median (ms) |
+|---|---|---:|---:|
+| Disabled | 563, 382, 457, 475, 372 | 449.8 | 457 |
+| Enabled | 401, 448, 455, 353, 369 | 405.2 | 401 |
+
+First detailed sample, per resource. The six requests are parallel, so these
+durations do not add:
+
+| Step | Value |
+|---|---:|
+| HTML response complete | 17.6 ms |
+| DOMContentLoaded | 475.4 ms |
+| `load` event | 479.6 ms |
+| `/api/metadata` | 22 ms |
+| positions | 70 ms |
+| colours | 53 ms |
+| magnitudes | 32 ms |
+| scientific attributes | 88 ms |
+| kinematics | 49 ms |
+
+That sample is not labelled with its cache state, so it is reported as measured
+and is not merged into either average.
+
+Separate Edge Performance trace:
+
+| Metric | Value |
+|---|---:|
+| LCP | 140 ms |
+| CLS | 0.04 |
+| Trace duration | 5.443 s |
+| Scripting | 359 ms |
+| System | 167 ms |
+| Rendering | 93 ms |
+| Painting | 45 ms |
+
+The exact time at which the WebGL scene became usable was **not** established:
+the scene-availability figure of step 2 is missing for this run.
+
+### Fluidity
+
+Intervals between `requestAnimationFrame` callbacks, about 30 s per scenario:
+
+| Scenario | Mean FPS | P50 ms | P95 ms | P99 ms | Max ms | Intervals | Duration s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Rest | 60.00 | 16.70 | 16.80 | 16.80 | 19.20 | 1801 | 30.02 |
+| Automatic rotation | 60.00 | 16.70 | 16.80 | 16.90 | 17.50 | 1801 | 30.02 |
+| Time simulation | 60.00 | 16.70 | 16.80 | 16.90 | 19.90 | 1801 | 30.02 |
+| Dynamic filtering | 60.00 | 16.70 | 16.90 | 17.00 | 17.30 | 1801 | 30.02 |
+| Dynamic filtering + HR | 60.00 | 16.70 | 16.90 | 17.00 | 18.00 | 1800 | 30.00 |
+| Filters + HR | 60.00 | 16.70 | 16.90 | 17.00 | 18.00 | 1801 | 30.02 |
+
+Total: 10 805 intervals, 180.10 s cumulated, no interval above 50 ms.
+
+Scenario configuration: start at epoch `J2016.0`; time speed 1 000 yr/s; the
+dynamic filter cuts the distance at 10 pc; the last scenario combines a 10 pc
+distance cut, an absolute magnitude between 0 and 15, the availability of a
+radial velocity and an open HR diagram.
+
+### Limits of this series
+
+- The results are **manual measurements communicated by the owner**; Freebuff
+  did not reproduce them independently.
+- The state of the filters and of the simulation was **not recorded
+  automatically**; the configuration above is what the owner reported, not a
+  capture of the interface at measurement time.
+- The server was already initialised: process start, catalogue loading into
+  memory and the science products were excluded from the load figures.
+- The API answers with `no-store`, so an *enabled* browser cache does not mean a
+  cached catalogue: the two samples differ by the HTML, CSS and module caching
+  only. The 405 ms and 450 ms figures are therefore close by construction.
+- Five samples per cache state: **no dispersion figure is claimed** and the
+  difference between the two means is not significant on this sample.
+- The frame rate is a `requestAnimationFrame` callback rate. It does not measure
+  GPU time and does not prove that every image was presented. A 60 Hz cadence
+  with a 16.8 ms P95 is consistent with a smooth scene, not a proof of one.
+- The GPU headroom is **unknown**: a scenario locked at the display cadence
+  cannot show how much margin remains, and the maximum interval (19.9 ms) is a
+  single long frame, not a trend.
+- Only the reference graphics profile was measured. The four stellar variants
+  and the typographic profiles were not benchmarked.
+- Oracle, the RTX 4060 Laptop and any other configuration are **not evaluated**.
+- The proper cost of the scientific filtering is **not isolated**: the two
+  filtering scenarios add the HR diagram and the time propagation at once, and
+  there is no filtered-without-HR counterpart.
+- The internal computation time of the filters (the array pass and the buffer
+  rebuild) was not measured in this series.
+
+### Scope of the closure
+
+**TF02 is closed for this perimeter only:** one machine, one browser, one
+viewport, one graphics profile and one catalogue size. Reopening it requires a
+second configuration, a stellar or typographic variant, or a change to the
+scene that alters its cost. The RTX 4060 Laptop remains unmeasured, and no
+figure above may be generalised to it.
+
+## TF01 reference figures (software renderer only)
+
+Kept for comparison of the procedure itself. Measured on 6 December 2026,
+headless Chromium `Edg/158`, 1920×1080, `ANGLE (Google, Vulkan 1.3.0
+(SwiftShader Device (Subzero)), SwiftShader driver)` — that is, **CPU
+rasterisation, no GPU at all**. These figures document the procedure and the
+application's own overhead; they are **not** a hardware performance claim and
+must not be presented as one, nor compared with the Arc 140V table above.
 
 | Scenario | Images / 12 s | Median ms | P95 ms | P99 ms | HUD FPS |
 |---|---|---|---|---|---|
@@ -243,3 +492,8 @@ catalogue transfer, shader compilation) and **1.4 s** on a warm reload. Server
 side, `/api/encounters?limit=20` answers in 0.38 s and `/api/metadata` in 3 ms,
 so the client-side delay observed while ranking was the software renderer
 starving the main thread, not the API.
+
+These runs used a 12 s window and the `HUD FPS` readout, and they predate the
+measurement rules above: no mean rate from the samples, no filter-state capture,
+and no invalidation on visibility change. They are kept as a record of the
+earlier procedure, not as a reference for the corrected one.
