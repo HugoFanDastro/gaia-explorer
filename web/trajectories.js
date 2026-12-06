@@ -7,6 +7,8 @@ import {
 } from "./time_science.js";
 import {
     arrowHead,
+    arrowTipMarker,
+    foreshorteningFactor,
     screenedRadius,
     worldUnitsPerCssPixel
 } from "./scene_scale.js";
@@ -61,6 +63,12 @@ let trajectoryReady = false;
 const markerWorldPosition = new THREE.Vector3();
 
 const arrowWorldPosition = new THREE.Vector3();
+
+const arrowDirection = new THREE.Vector3(1, 0, 0);
+
+const viewDirection = new THREE.Vector3();
+
+const tipWorldPosition = new THREE.Vector3();
 
 let arrowLength = 0;
 
@@ -195,6 +203,74 @@ let arrowLength = 0;
     }
 
     group.add(arrow);
+
+    // Marqueur d'extremite (DA10). Le cone d'une fleche vue dans son axe
+    // n'offre que sa surface laterale de profil : il s'efface presque
+    // entierement. Ce point ambre reste centre sur la vraie extremite du
+    // vecteur (vitesse x 10 000 ans) et ne remplace jamais la fleche : il
+    // n'apparait que lorsque celle-ci est devenue trop courte a l'ecran.
+    function createTipMarkerTexture() {
+
+        const size = 32;
+
+        const canvas = document.createElement("canvas");
+
+        canvas.width = size;
+        canvas.height = size;
+
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+            return null;
+        }
+
+        const centre = size / 2;
+
+        const gradient = context.createRadialGradient(
+            centre, centre, 0,
+            centre, centre, centre
+        );
+
+        gradient.addColorStop(0, "rgba(255, 214, 150, 1)");
+        gradient.addColorStop(0.45, "rgba(255, 178, 96, 0.85)");
+        gradient.addColorStop(1, "rgba(255, 170, 85, 0)");
+
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, size, size);
+
+        const texture = new THREE.CanvasTexture(canvas);
+
+        texture.colorSpace = THREE.SRGBColorSpace;
+
+        return texture;
+
+    }
+
+    const tipMarkerTexture = createTipMarkerTexture();
+
+    let tipMarker = null;
+
+    if (tipMarkerTexture) {
+
+        tipMarker = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+                map: tipMarkerTexture,
+                color: 0xffaa55,
+                transparent: true,
+                opacity: 0,
+                // Le marqueur obeit aux plans de coupe et aux occultations :
+                // il ne traverse ni le Soleil ni un corps devant lui.
+                depthTest: true,
+                depthWrite: false
+            })
+        );
+
+        tipMarker.visible = false;
+        tipMarker.renderOrder = 106;
+
+        group.add(tipMarker);
+
+    }
 
     function format(value, digits = 2) {
 
@@ -335,9 +411,9 @@ let arrowLength = 0;
 
         }
 
-        arrow.setDirection(
-            velocity.clone().normalize()
-        );
+        arrowDirection.copy(velocity).normalize();
+
+        arrow.setDirection(arrowDirection);
 
         arrowLength =
     velocity.length() * 10000;
@@ -404,6 +480,15 @@ const arrowDistance =
         arrowWorldPosition
     );
 
+// Vecteur vu sous un angle : la longueur projetee vaut la longueur monde
+// multipliee par le sinus de l'angle de visee. Dans l'axe, elle s'annule.
+viewDirection.copy(camera.position)
+    .sub(arrowWorldPosition)
+    .normalize();
+
+const alignment =
+    Math.abs(arrowDirection.dot(viewDirection));
+
 // Pointe dimensionnee en pixels CSS : sa taille ne depend plus de la
 // longueur scientifique du vecteur ni de la proximite de la camera. C'est
 // cette conversion qui supprime le « polygone orange » (DA-R15).
@@ -413,8 +498,11 @@ const worldPerPixel = worldUnitsPerCssPixel(
     window.innerHeight
 );
 
+const projectedLength =
+    arrowLength * foreshorteningFactor(alignment);
+
 const arrowScreenLength = worldPerPixel > 0
-    ? arrowLength / worldPerPixel
+    ? projectedLength / worldPerPixel
     : 0;
 
 const head = arrowHead({
@@ -428,6 +516,39 @@ arrow.setLength(
     Math.max(head.headLength, arrowLength * 0.0001),
     Math.max(head.headWidth, arrowLength * 0.0001)
 );
+
+// Extremite reelle du vecteur, puis marqueur ambre proportionne en pixels.
+// La transition d'opacite est continue : aucun saut quand la fleche change
+// de lisibilite en tournant autour de son axe.
+tipWorldPosition.copy(arrowWorldPosition)
+    .addScaledVector(arrowDirection, arrowLength);
+
+const tip = arrowTipMarker({ screenLength: arrowScreenLength });
+
+if (tipMarker) {
+
+    const tipWorldPerPixel = worldUnitsPerCssPixel(
+        camera,
+        camera.position.distanceTo(tipWorldPosition),
+        window.innerHeight
+    );
+
+    const tipScale = tip.pixels * tipWorldPerPixel;
+
+    if (tip.visible && tipScale > 0) {
+
+        tipMarker.visible = true;
+        tipMarker.position.copy(tipWorldPosition);
+        tipMarker.scale.setScalar(tipScale);
+        tipMarker.material.opacity = 0.9 * tip.opacity;
+
+    } else {
+
+        tipMarker.visible = false;
+
+    }
+
+}
 
         for (const marker of trajectoryMarkers) {
 

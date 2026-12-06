@@ -51,6 +51,22 @@ export const ARROW_HEAD_WIDTH_RATIO = 0.5;
 /** Part maximale de la longueur projetee que peut occuper la pointe. */
 export const ARROW_HEAD_MAX_SHARE = 0.42;
 
+/**
+ * Diametre du marqueur d'extremite, en pixels CSS (DA10).
+ *
+ * Quand le cone est vu dans l'axe du vecteur, sa surface laterale est de
+ * profil : il ne reste presque rien a l'ecran. Ce point ambre marque alors
+ * l'extremite reelle du vecteur, sans remplacer la fleche ni changer sa
+ * geometrie.
+ */
+export const ARROW_TIP_MARKER_PIXELS = 7;
+
+/** Longueur projetee au-dela de laquelle le marqueur est absent. */
+export const ARROW_TIP_FADE_START_PX = 16;
+
+/** Longueur projetee en deca de laquelle le marqueur est plein. */
+export const ARROW_TIP_FADE_END_PX = 8;
+
 /** Rayon monde du disque solaire illustratif, en parsecs. */
 export const SUN_CORE_RADIUS_PC = 0.35;
 
@@ -158,6 +174,70 @@ export function arrowHead(options = {}) {
         // Rayon du cone : la base visible est deux fois cette valeur.
         headWidth: headLength * ARROW_HEAD_WIDTH_RATIO,
         headPx
+    };
+
+}
+
+/**
+ * Facteur de raccourcissement d'un vecteur vu sous un angle donne.
+ *
+ * `alignment` est la valeur absolue du cosinus entre la direction du vecteur
+ * et l'axe de visee : 0 quand le vecteur est perpendiculaire a la vue, 1
+ * quand la camera regarde exactement dans son axe. Le facteur vaut alors 0 :
+ * la longueur projetee s'annule, meme si la longueur monde ne change pas.
+ *
+ * C'est ce raccourcissement geometrique normal que l'ancienne longueur
+ * ecran ignorait, en divisant la longueur monde par la conversion de pixel.
+ *
+ * @param {number} alignment |cos| entre vecteur et axe de visee
+ */
+export function foreshorteningFactor(alignment) {
+
+    const value = Number(alignment);
+
+    if (!Number.isFinite(value)) {
+        return 1;
+    }
+
+    const cosine = clamp(Math.abs(value), 0, 1);
+
+    return Math.sqrt(Math.max(0, 1 - cosine * cosine));
+
+}
+
+/**
+ * Marqueur d'extremite du vecteur vitesse, en pixels CSS.
+ *
+ * Il n'apparait que lorsque la fleche projetee devient trop courte pour
+ * etre lue, et s'efface progressivement entre `ARROW_TIP_FADE_END_PX` et
+ * `ARROW_TIP_FADE_START_PX` : aucune bascule brutale au seuil.
+ *
+ * @param {object} options
+ * @param {number} options.screenLength longueur projetee, en pixels CSS
+ * @returns {{ visible: boolean, opacity: number, pixels: number }}
+ */
+export function arrowTipMarker(options = {}) {
+
+    const screenLength = Number(options.screenLength);
+
+    if (!Number.isFinite(screenLength) ||
+        screenLength >= ARROW_TIP_FADE_START_PX) {
+
+        return { visible: false, opacity: 0, pixels: 0 };
+
+    }
+
+    const opacity = clamp(
+        (ARROW_TIP_FADE_START_PX - clamp(screenLength, 0, Infinity)) /
+            (ARROW_TIP_FADE_START_PX - ARROW_TIP_FADE_END_PX),
+        0,
+        1
+    );
+
+    return {
+        visible: true,
+        opacity,
+        pixels: ARROW_TIP_MARKER_PIXELS
     };
 
 }

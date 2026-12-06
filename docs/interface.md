@@ -472,6 +472,28 @@ instead of growing.
 Trajectory markers and measurement markers follow the same rule
 (`screenedRadius()`), so all the scientific overlays stay fine and secondary.
 
+### Velocity arrow: axial foreshortening and tip marker (DA10)
+
+The head was still invisible under some angles. The cause was not the head
+size but the projected length it was compared with: `arrowScreenLength`
+divided the world length by the pixel conversion, which assumes the vector is
+perpendicular to the view. Seen along its axis, the same vector projects to
+zero pixels, but the code still believed it covered hundreds; the 10 px cone
+then collapsed to an edge-on silhouette (its lateral surface is seen in
+profile) and, from the tip side, its base cap is back-facing. This is normal
+geometric foreshortening, and the direction and the 10 000-year length remain
+exactly the scientific ones.
+
+The screen length now multiplies the world length by `foreshorteningFactor()`,
+the sine of the angle between the vector and the view axis, so the head is
+sized against what is really visible. When the projected arrow falls below
+16 px, a discrete amber marker (7 px, `ARROW_TIP_MARKER_PIXELS`) appears at the
+true tip; its opacity fades continuously between 16 px and 8 px
+(`ARROW_TIP_FADE_START_PX`, `ARROW_TIP_FADE_END_PX`), so rotating around the
+vector never makes it pop. The sprite uses `depthTest: true` and
+`depthWrite: false`: it obeys the near and far clipping planes and stays
+hidden behind an opaque body such as the Sun, without punching through it.
+
 ### Comparison procedure for the owner
 
 Same window, same camera for every shot. The camera is not stored, so reproduce
@@ -501,5 +523,19 @@ and velocity vector. No console error and no failed request appeared. The frames
 per second reported in that configuration (3–14) reflect software rendering and
 carry no information about the real GPU.
 
-Not verified this way: the immersive mode, the timeline animation, the arrow head
-at extreme close range, and the behaviour on the owner's Intel Arc GPU.
+DA10 added three checks in the same setup. Exposure, magnitude limit, the
+photometric switch, night vision, the distance shells, the rendering variant,
+the typographic profile and the sphere were set, then read back after a reload
+and after a full browser shutdown and relaunch: sliders, labels, shader
+uniforms, night theme and rings all matched. A stored exposure of `999` and a
+non-numeric magnitude were repaired to `10` and `18`. For the arrow, Barnard's
+vector was examined from the side, at 140 pc, at 0.6 pc, and in its axis: the
+7 px marker was reported at the exact tip, fully opaque, only in the axial and
+far views; it was absent in the side and close views. The axial capture needed
+the DOM annotation hidden, because the tip then projects onto the selected star
+and the reticle covers it; no orange cone or screen-filling polygon appeared.
+
+Not verified this way: the immersive mode, the timeline animation, and the
+behaviour on the owner's Intel Arc GPU. The marker's visibility in a still image
+is limited when it coincides with the selected star's reticle; its presence,
+size and opacity were confirmed numerically in the scene graph.

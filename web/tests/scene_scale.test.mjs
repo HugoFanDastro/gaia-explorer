@@ -5,10 +5,15 @@ import {
     ARROW_HEAD_MAX_SHARE,
     ARROW_HEAD_PIXELS,
     ARROW_HEAD_WIDTH_RATIO,
+    ARROW_TIP_FADE_END_PX,
+    ARROW_TIP_FADE_START_PX,
+    ARROW_TIP_MARKER_PIXELS,
     SUN_CORE_RADIUS_PC,
     SUN_HALO_RADIUS_PC,
     arrowHead,
+    arrowTipMarker,
     clamp,
+    foreshorteningFactor,
     screenedRadius,
     sunLayers,
     worldUnitsPerCssPixel
@@ -264,5 +269,104 @@ test("clamp : valeurs non finies ramenees a la borne basse", () => {
     assert.equal(clamp(-5, 0, 1), 0);
     assert.equal(clamp(Number.NaN, 2, 3), 2);
     assert.equal(clamp(0.5, 0, 1), 0.5);
+
+});
+
+/**
+ * DA10 : la pointe disparaissait sous certains angles. La longueur ecran
+ * ignorait le raccourcissement geometrique du vecteur vu dans son axe ; elle
+ * en tient compte desormais, et un marqueur ambre signale l'extremite quand la
+ * fleche projetee devient trop courte pour etre lue.
+ */
+
+test("Raccourcissement : un vecteur vu dans son axe ne couvre plus d'ecran", () => {
+
+    // Perpendiculaire a la vue : longueur entiere. Dans l'axe : rien.
+    assert.equal(foreshorteningFactor(0), 1);
+    assert.equal(foreshorteningFactor(1), 0);
+
+    // 36,87 degres : le classique 3-4-5, facteur 0,8.
+    assert.ok(Math.abs(foreshorteningFactor(0.6) - 0.8) < 1e-12);
+
+    // Valeurs hors bornes : jamais de longueur negative ni de NaN.
+    assert.equal(foreshorteningFactor(2), 0);
+    assert.equal(foreshorteningFactor(-1), 0);
+    assert.equal(foreshorteningFactor(Number.NaN), 1);
+
+});
+
+test("Marqueur d'extremite : absent sur un vecteur lisible, plein dans l'axe", () => {
+
+    const readable = arrowTipMarker({ screenLength: 80 });
+
+    assert.equal(readable.visible, false);
+    assert.equal(readable.opacity, 0);
+    assert.equal(readable.pixels, 0);
+
+    const axial = arrowTipMarker({ screenLength: 0 });
+
+    assert.equal(axial.visible, true);
+    assert.equal(axial.opacity, 1);
+    assert.equal(axial.pixels, ARROW_TIP_MARKER_PIXELS);
+
+    // Au seuil de disparition, le marqueur est deja transparent.
+    assert.equal(
+        arrowTipMarker({ screenLength: ARROW_TIP_FADE_START_PX }).visible,
+        false
+    );
+
+    // Il atteint son opacite pleine a la longueur basse, pas avant.
+    assert.equal(
+        arrowTipMarker({ screenLength: ARROW_TIP_FADE_END_PX }).opacity,
+        1
+    );
+
+});
+
+test("Marqueur d'extremite : transition continue et bornee", () => {
+
+    let previous = 2;
+
+    for (
+        let length = 0;
+        length <= ARROW_TIP_FADE_START_PX + 2;
+        length += 0.25
+    ) {
+
+        const { opacity } = arrowTipMarker({ screenLength: length });
+
+        assert.ok(opacity >= 0 && opacity <= 1);
+        assert.ok(
+            opacity <= previous + 1e-12,
+            "l'opacite ne remonte jamais quand la fleche rallonge"
+        );
+
+        previous = opacity;
+
+    }
+
+    assert.ok(ARROW_TIP_FADE_END_PX < ARROW_TIP_FADE_START_PX);
+
+});
+
+test("Marqueur d'extremite : un vecteur long vu de biais reste sans marqueur", () => {
+
+    // Cas reel : 1,45 pc de vecteur a 20 pc, champ de 60 degres, 900 px.
+    const worldPerPixel = worldUnitsPerCssPixel(camera(), 20, 900);
+
+    const sideways = 1.45 * foreshorteningFactor(0) / worldPerPixel;
+    const oblique = 1.45 * foreshorteningFactor(0.6) / worldPerPixel;
+    const axial = 1.45 * foreshorteningFactor(1) / worldPerPixel;
+
+    assert.ok(sideways > ARROW_TIP_FADE_START_PX);
+    assert.ok(oblique > ARROW_TIP_FADE_START_PX);
+
+    assert.equal(arrowTipMarker({ screenLength: sideways }).visible, false);
+    assert.equal(arrowTipMarker({ screenLength: oblique }).visible, false);
+
+    // Dans l'axe, la fleche ne couvre plus aucun pixel : le marqueur prend
+    // le relais, sans modifier la longueur scientifique de 10 000 ans.
+    assert.equal(axial, 0);
+    assert.equal(arrowTipMarker({ screenLength: axial }).visible, true);
 
 });
