@@ -194,6 +194,13 @@ palette that is explicitly a display mode, not a colour mapping. Neither is
 applied by default, and both are refused when the system asks for reduced
 motion.
 
+Display settings are remembered across reloads and browser restarts: rendering
+variant, typographic profile, selection sphere, dynamic luminosity, exposure,
+magnitude limit, night vision and distance references. They are validated on
+load, so a damaged value falls back to its default instead of breaking the
+scene. Scientific filters stay temporary, and auto-rotation is never restored,
+because it must not restart a camera movement on its own.
+
 ### Names, aliases and designations
 
 The search accepts a Gaia identifier, a common name, a documented alias, or any

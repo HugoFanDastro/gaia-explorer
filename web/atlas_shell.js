@@ -1,6 +1,11 @@
 import { referenceEpochLabel } from "./time_science.js";
 
 import {
+    readPreference,
+    writePreference
+} from "./graphics_preferences.js";
+
+import {
     STELLAR_PROFILE_NOTES,
     applyStellarProfileToMaterial
 } from "./stellar_profiles.js";
@@ -905,15 +910,27 @@ export function setupAtlasShell(options) {
 
     });
 
-    distanceShells?.addEventListener("change", () => {
+    function applyDistanceShells(value) {
 
-        distanceRings?.setVisible(distanceShells.checked);
+        const visible = Boolean(value);
 
-    });
+        if (distanceShells) {
+            distanceShells.checked = visible;
+        }
 
-    nightVision?.addEventListener("change", () => {
+        distanceRings?.setVisible?.(visible);
 
-        const night = nightVision.checked;
+        writePreference("distanceShells", visible);
+
+    }
+
+    function applyNightVision(value) {
+
+        const night = Boolean(value);
+
+        if (nightVision) {
+            nightVision.checked = night;
+        }
 
         root.dataset.theme = night ? "night" : "atlas";
         body.dataset.theme = night ? "night" : "atlas";
@@ -922,6 +939,20 @@ export function setupAtlasShell(options) {
             material.uniforms.uNightVision.value = night;
         }
 
+        writePreference("nightVision", night);
+
+    }
+
+    distanceShells?.addEventListener("change", () => {
+
+        applyDistanceShells(distanceShells.checked);
+
+    });
+
+    nightVision?.addEventListener("change", () => {
+
+        applyNightVision(nightVision.checked);
+
     });
 
     /* ===== PROFILS DE RENDU ET DE TYPOGRAPHIE (DA-R06, DA-R11) ===== */
@@ -929,30 +960,9 @@ export function setupAtlasShell(options) {
     const TYPE_PROFILES = ["a", "b", "c"];
 
     // Quatre variantes : la reference historique reste le choix par defaut,
-    // aucun nouveau rendu n'est impose avant validation (DA-R16).
-    const STELLAR_STORAGE_KEY = "gaia.render-profile";
-
-    const SPHERE_STORAGE_KEY = "gaia.selection-sphere";
-
-    function remember(key, value) {
-
-        try {
-            window.localStorage.setItem(key, value);
-        } catch {
-            // Stockage indisponible : le choix vaut pour la session.
-        }
-
-    }
-
-    function recall(key) {
-
-        try {
-            return window.localStorage.getItem(key);
-        } catch {
-            return null;
-        }
-
-    }
+    // aucun nouveau rendu n'est impose avant validation (DA-R16). Toutes les
+    // preferences graphiques passent par `graphics_preferences.js` (DA10) :
+    // cle unique, validation et repli sur la valeur par defaut.
 
     function applyStellarProfile(value) {
 
@@ -979,7 +989,7 @@ export function setupAtlasShell(options) {
                 STELLAR_PROFILE_NOTES[index];
         }
 
-        remember(STELLAR_STORAGE_KEY, String(index));
+        writePreference("stellarProfile", index);
 
     }
 
@@ -993,7 +1003,7 @@ export function setupAtlasShell(options) {
 
         selection?.setSphereVisible?.(enabled);
 
-        remember(SPHERE_STORAGE_KEY, enabled ? "1" : "0");
+        writePreference("selectionSphere", enabled);
 
     }
 
@@ -1015,7 +1025,7 @@ export function setupAtlasShell(options) {
             );
         }
 
-        remember("gaia.type-profile", profile);
+        writePreference("typeProfile", profile);
 
     }
 
@@ -1045,12 +1055,17 @@ export function setupAtlasShell(options) {
         applySelectionSphere(selectionSphere.checked);
     });
 
-    applyStellarProfile(recall(STELLAR_STORAGE_KEY) ?? 0);
-    applyTypeProfile(recall("gaia.type-profile") ?? "a");
+    applyStellarProfile(readPreference("stellarProfile"));
+    applyTypeProfile(readPreference("typeProfile"));
 
     // Par defaut la sphere reste affichee, comme avant, mais desormais
     // discrete et bornee : rien n'est retire sans decision du proprietaire.
-    applySelectionSphere(recall(SPHERE_STORAGE_KEY) !== "0");
+    applySelectionSphere(readPreference("selectionSphere"));
+
+    // Memes regles pour l'ambiance et les reperes : etat du controle, effet
+    // graphique et valeur memorisee sont restaures ensemble au chargement.
+    applyNightVision(readPreference("nightVision"));
+    applyDistanceShells(readPreference("distanceShells"));
 
     document.addEventListener("gaia:designation-name", event => {
 

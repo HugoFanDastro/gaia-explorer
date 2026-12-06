@@ -84,7 +84,7 @@ toggles another module's panel.
 | Scientific filters | `web/scientific_filters.js`; every existing filter is kept, each with an enable switch |
 | Measures and travel | `web/distance_tool.js` (`/api/source`, real positions at the simulated epoch) |
 | Rankings | `web/rankings.js` (`/api/encounters`, `/api/velocities`) |
-| Render settings | `web/photometric_controls.js` (exposure, magnitude limit) plus distance rings, auto-rotation and night vision |
+| Render settings | `web/photometric_controls.js` (exposure, magnitude limit) plus distance rings, auto-rotation and night vision; every value is validated and restored by `web/graphics_preferences.js` |
 | Navigation controls | Orbital / free pivot / free flight segments, Sun and global view |
 | Graduated, collapsible timeline | `web/time_controller.js` + shell ruler (ticks built with `createElementNS`, no dynamic HTML) |
 | Immersive mode | Shell + `web/navigation.js` |
@@ -411,6 +411,45 @@ does not write depth. Both fade out as the camera enters the disc
 The disc texture carries a limb darkening gradient (white-cream centre,
 golden edge) for volume. Its radii — 0.35 pc for the body, 3.1 pc for the halo —
 are illustrative, not a model of the photosphere and not the real solar radius.
+
+### Persisted graphics settings (DA10)
+
+Every control of the *Réglages* panel now survives a reload or a browser
+restart through one store, `web/graphics_preferences.js`, which owns the keys,
+the validation and the fallback. The two values the owner reported as lost —
+exposure and magnitude limit — are part of it, together with the photometric
+switch, night vision and the distance shells. The render variant, the
+typographic profile and the selection sphere keep their existing keys, so the
+owner's stored choices are preserved.
+
+| Setting | Key | Default | Validation |
+|---|---|---|---|
+| Star rendering variant | `gaia.render-profile` | `0` (Référence) | integer, 0–3 |
+| Typographic profile | `gaia.type-profile` | `a` | one of `a`, `b`, `c` |
+| Selection sphere | `gaia.selection-sphere` | shown | boolean (`1`/`0`, `true`/`false`) |
+| Dynamic luminosity | `gaia.photometric-mode` | on | boolean |
+| Exposure | `gaia.exposure` | `0` | finite, −5 to 10, step 0.1 |
+| Magnitude limit | `gaia.magnitude-limit` | `18` | finite, 6 to 30, step 0.1 |
+| Night vision | `gaia.night-vision` | off | boolean |
+| Distance references | `gaia.distance-shells` | shown | boolean |
+
+An unreadable value falls back to the default; a finite value outside its range
+is clamped and snapped to the slider step, then written back normalised, so an
+old or damaged entry repairs itself on the first load. A storage that refuses
+reads or writes (private mode, quota) is caught and simply leaves the defaults
+for the session. Values are restored before the first frame: the sliders, their
+labels, the shader uniforms, the night theme and the distance rings all show
+the saved state immediately, and the choice applies to all four rendering
+variants.
+
+Two things are deliberately **not** persisted. Scientific filters are temporary
+selection states, reset from the panel as before. Auto-rotation is a camera
+motion that stops by itself on the first interaction (DA-R02), not a display
+preference; restoring it would restart a movement the user did not ask for.
+
+The unit tests live in `web/tests/graphics_preferences.test.mjs`: defaults on an
+empty store, restoration, invalid and out-of-range values, step snapping,
+legacy boolean forms, unknown names and a storage that throws.
 
 ### Velocity arrow: head sized in pixels (DA-R15)
 

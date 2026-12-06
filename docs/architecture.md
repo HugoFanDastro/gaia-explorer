@@ -56,6 +56,7 @@ web/camera_autopilot.js        Camera transitions and auto-rotation (DOM-free)
 web/distance_rings.js          Distance references in the catalogue XZ plane
 web/star_annotation.js         Star annotation overlay (one projection per frame)
 web/scene_scale.js             Pixels -> world conversion, bounded marker sizes (DOM-free)
+web/graphics_preferences.js    Persisted graphics settings, validation and fallback (DOM-free)
 web/stellar_profiles.js        The four rendering variants as plain numbers (DOM-free)
 web/fonts/                     Self-hosted woff2 subsets and their OFL notices
 tests/                         pytest suite

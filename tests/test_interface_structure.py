@@ -585,8 +585,15 @@ def test_reticule_ambre_fin_et_sphere_optionnelle():
 
     shell = (WEB / "atlas_shell.js").read_text(encoding="utf-8")
 
-    assert "gaia.selection-sphere" in shell
+    # DA10 : la cle et sa validation vivent dans le magasin commun ; la coque
+    # ne fait plus que lire et ecrire la preference nommee.
+    assert 'readPreference("selectionSphere")' in shell
+    assert 'writePreference("selectionSphere", enabled)' in shell
     assert "setSphereVisible" in shell
+
+    preferences = (WEB / "graphics_preferences.js").read_text(encoding="utf-8")
+
+    assert "gaia.selection-sphere" in preferences
 
 
 def test_pointe_du_vecteur_dimensionnee_en_pixels():
