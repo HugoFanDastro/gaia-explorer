@@ -507,6 +507,15 @@ of the domain: a multiple system, one of its components, a nearby object with a
 similar position, or a name SIMBAD resolves to a different star. No association
 is ever made from positional proximity or textual resemblance.
 
+**Suggestions.** A separate, purely local index (`name_suggestions.py`) ranks
+what the caches already contain, so that a partial or mistyped query still
+leads to the right star: exact name, exact alias, then prefix, partial and
+approximate matches (bounded Levenshtein distance, same initial letter). The
+index is rebuilt from the caches and the alias table whenever they change;
+nothing is guessed into it. This is why `Barnard` now proposes
+`Barnard's Star` while the resolver still refuses to settle the bare surname
+on its own — a suggestion is offered, never applied.
+
 **Completeness.** The list is exhaustive for what SIMBAD indexes — a few hundred
 catalogues, not all of astronomy. Cross-identifications that only exist in
 catalogues SIMBAD does not ingest are therefore absent, and the interface says

@@ -159,6 +159,62 @@ Status values: `found` (resolved and present locally),
 With `offline=true` no network request is made; an uncached name returns
 `offline_unavailable`.
 
+### `GET /api/search/suggest?q=<text>&limit=<1-20>`
+
+Local autocompletion for the search field. No network access: candidates come
+from the resolved-name cache, the designation cache and the curated alias table
+(`src/science/name_aliases.py`), and only sources present in the local catalogue
+are returned. Typing therefore never costs a SIMBAD request.
+
+Ranking, best first, with the tier echoed in `match`:
+
+| `match` | Meaning |
+|---|---|
+| `exact` | the query is exactly a known name or a cached designation |
+| `alias` | the query is exactly a documented alias (`Étoile de Barnard`) |
+| `prefix` | the query starts a word of the label (`Barnard`, `barn`) |
+| `partial` | the label contains the query, or each query word starts a label word |
+| `approximate` | one label word is within edit distance 2, same initial (`proxma`) |
+
+At equal tier a resolved name outranks a catalogue designation, then the shorter
+label and finally the Gaia identifier, so the order is deterministic. A source
+appears only once.
+
+```json
+{
+  "query": "Barnard",
+  "status": "ok",
+  "local_only": true,
+  "count": 1,
+  "limit": 8,
+  "candidates": [
+    {
+      "gaia_id": "4472832130942575872",
+      "index": 243508,
+      "label": "Barnard's Star",
+      "alias": null,
+      "match": "prefix",
+      "origin": "cache"
+    }
+  ],
+  "notice": "Suggestions locales : cache et alias documentés ; couverture partielle de SIMBAD."
+}
+```
+
+`gaia_id` is always a JSON string: Gaia identifiers exceed the 53-bit integer
+range of JSON numbers, and `5853498713190525696` would lose its last digits in a
+float. `index` is the local catalogue row, never a reconstructed identifier.
+
+Limits: queries shorter than two characters, and pure-digit queries (an
+identifier is searched, not suggested), return an empty list; `limit` is clamped
+to 1–20; text validation is the shared one (120 code points, no control
+characters). `local_only` and `notice` are always present: this list is a
+convenience over what is already cached, not a claim of SIMBAD coverage.
+
+- **200** — candidates, possibly empty
+- **400** — invalid query
+- **503** — suggestion service unavailable (catalogue not loaded)
+
 ### `GET /api/source/{index}/designations?offline=<bool>`
 
 Returns the designations SIMBAD documents for the exact Gaia identifier of the

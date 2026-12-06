@@ -1112,3 +1112,39 @@ def test_security_unhandled_api_500(client, monkeypatch):
 
     finally:
         diagnostic_client.close()
+
+
+def test_search_suggest_is_local_only(client):
+
+    response = client.get(
+        "/api/search/suggest",
+        params={"q": "bar"}
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["local_only"] is True
+    assert data["candidates"] == []
+    assert "SIMBAD" in data["notice"]
+
+
+def test_search_suggest_rejects_blank_query(client):
+
+    response = client.get(
+        "/api/search/suggest",
+        params={"q": "   "}
+    )
+
+    assert response.status_code == 400
+
+
+def test_search_suggest_rejects_long_query(client):
+
+    response = client.get(
+        "/api/search/suggest",
+        params={"q": "a" * 121}
+    )
+
+    assert response.status_code == 400

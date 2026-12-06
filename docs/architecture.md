@@ -41,6 +41,7 @@ src/science/encounters.py      Encounter and velocity rankings
 src/science/photometry.py      Absolute magnitude and stellar colours
 src/science/search.py          Search by Gaia identifier
 src/science/name_search.py     Name to identifier resolution pipeline
+src/science/name_suggestions.py  Local ranked autocompletion over caches and aliases
 src/science/search_validation.py  Shared search input validation and identifier bounds
 src/science/source_details.py  Serialisable per-source record
 src/science/validation.py      Scientific validation of a HEALPix region
@@ -338,7 +339,11 @@ Three layers answer three different questions, and none of them guesses:
    curated aliases, then SIMBAD. `GET /api/search/name` returns `found`,
    `ambiguous` (with explicit candidates), `not_found`, `offline_unavailable`
    or `service_unavailable` — an unreachable service is never reported as a
-   missing name.
+   missing name. `name_suggestions.py` sits beside it and answers a
+   different question, « what do I probably mean while I type? »: it ranks
+   local candidates (exact, exact alias, prefix, partial, approximate) and
+   resolves nothing — `GET /api/search/suggest` returns candidates, and a
+   source is selected only when the reader clicks one.
 2. **Gaia identifier → designation list** (`designations.py`). The server asks
    SIMBAD for the identifiers of `Gaia DR3 <id>` and only accepts the answer if
    that exact string is part of it; a different identifier is discarded

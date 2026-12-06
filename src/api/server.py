@@ -56,6 +56,10 @@ from src.science.name_search import (
     AstronomicalNameSearch
 )
 
+from src.science.name_suggestions import (
+    NameSuggestions
+)
+
 from src.science.kinematics import (
     compute_kinematics,
     REFERENCE_EPOCH,
@@ -212,6 +216,14 @@ async def lifespan(app: FastAPI):
         designations=app.state.designations
     )
 
+    # Suggestions de frappe : uniquement les caches locaux et les alias
+    # documentes, donc aucun appel SIMBAD declenche par la saisie.
+    app.state.name_suggestions = NameSuggestions(
+        app.state.name_search.cache,
+        app.state.search,
+        app.state.designations.cache
+    )
+
     catalogue_bytes = int(
         stars.memory_usage(
             index=True,
@@ -328,6 +340,7 @@ async def lifespan(app: FastAPI):
         app.state.catalogue_generation = None
         app.state.search = None
         app.state.name_search = None
+        app.state.name_suggestions = None
         app.state.designations = None
 
 
@@ -626,6 +639,35 @@ def search_name(
         ) from error
 
     return result
+
+
+@app.get("/api/search/suggest")
+def search_suggest(
+    q: str,
+    request: Request,
+    limit: int = 8
+):
+    """Suggestions locales classees ; aucun acces reseau, aucune selection."""
+
+    service = request.app.state.name_suggestions
+
+    if service is None:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Suggestions indisponibles."
+        )
+
+    try:
+
+        return service.suggest(q, limit=limit)
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        ) from error
 
 
 WEB_DIR = (

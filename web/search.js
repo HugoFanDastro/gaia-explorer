@@ -8,6 +8,15 @@ const LOCAL_SEARCH_TIMEOUT_MS = 5000;
 
 const REMOTE_SEARCH_TIMEOUT_MS = 20000;
 
+// Autocompletion locale : une frappe ne doit jamais declencher d'appel
+// SIMBAD. Le delai evite une requete par caractere.
+
+const SUGGEST_DEBOUNCE_MS = 170;
+
+const SUGGEST_TIMEOUT_MS = 2500;
+
+const SUGGEST_MIN_LENGTH = 2;
+
 const MESSAGES = {
 
     not_found:
@@ -56,6 +65,17 @@ export function setupSearch(
 
     let searching = false;
 
+    let suggestTimer = null;
+
+    let suggestToken = 0;
+
+    let activeSuggestion = -1;
+
+    // Dernieres suggestions locales connues : une soumission qui echoue
+    // les reaffiche sans relancer de requete.
+    let lastSuggestions = { query: "", data: null };
+
+
     function messageFor(apiStatus) {
 
         if (apiStatus === "no_gaia_" + catalogueRelease.toLowerCase()) {
@@ -77,12 +97,60 @@ export function setupSearch(
 
         suggestions.replaceChildren();
         suggestions.hidden = true;
+        suggestions.dataset.source = "";
+        activeSuggestion = -1;
 
     }
 
-    function showSuggestions(candidates) {
+    function describeSuggestion(candidate) {
 
-        if (!suggestions || !Array.isArray(candidates) || !candidates.length) {
+        const origin = ORIGINS[candidate.origin] ?? "local";
+
+        if (candidate.match === "approximate") {
+            return "\u2248 " + origin;
+        }
+
+        return origin;
+
+    }
+
+    function setActiveSuggestion(position) {
+
+        if (!suggestions) {
+            return;
+        }
+
+        const buttons = Array.from(
+            suggestions.querySelectorAll(".sugg-btn")
+        );
+
+        if (!buttons.length) {
+            return;
+        }
+
+        activeSuggestion = Math.max(
+            0,
+            Math.min(position, buttons.length - 1)
+        );
+
+        buttons.forEach((choice, index) => {
+
+            choice.classList.toggle(
+                "is-active",
+                index === activeSuggestion
+            );
+
+        });
+
+    }
+
+    function showSuggestions(candidates, source, notice) {
+
+        if (
+            !suggestions ||
+            !Array.isArray(candidates) ||
+            !candidates.length
+        ) {
             return;
         }
 
@@ -94,13 +162,24 @@ export function setupSearch(
 
                 choice.type = "button";
                 choice.className = "sugg-btn";
-                choice.textContent =
-                    "Gaia " + catalogueRelease + " " + candidate.gaia_id;
+
+                const name = document.createElement("span");
+
+                name.className = "sugg-name";
+                name.textContent = candidate.label ??
+                    ("Gaia " + catalogueRelease + " " + candidate.gaia_id);
+
+                const meta = document.createElement("span");
+
+                meta.className = "sugg-origin";
+                meta.textContent = describeSuggestion(candidate);
+
+                choice.append(name, meta);
 
                 choice.setAttribute(
                     "aria-label",
-                    "Sélectionner Gaia " + catalogueRelease + " " +
-                    candidate.gaia_id
+                    "Sélectionner " + name.textContent +
+                    " (" + meta.textContent + ")"
                 );
 
                 choice.addEventListener("click", async () => {
@@ -110,9 +189,13 @@ export function setupSearch(
                     );
 
                     if (selected) {
+
                         centerButton.click();
-                        status.textContent = "Source sélectionnée : " +
-                            choice.textContent + ".";
+
+                        status.textContent =
+                            "Source sélectionnée : " +
+                            name.textContent + ".";
+
                     }
 
                     clearSuggestions();
@@ -128,9 +211,152 @@ export function setupSearch(
         }
 
         suggestions.replaceChildren(...buttons);
+
+        // Les noms suggeres ne viennent que du cache local : le dire, pour
+        // ne pas laisser croire a une couverture complete de SIMBAD.
+        if (source === "local" && notice) {
+
+            const note = document.createElement("span");
+
+            note.className = "sugg-note";
+            note.textContent = notice;
+
+            suggestions.append(note);
+
+        }
+
+        suggestions.dataset.source = source ?? "api";
         suggestions.hidden = false;
+        activeSuggestion = -1;
 
     }
+
+    async function fetchSuggestions(query) {
+
+        if (!suggestions) {
+            return;
+        }
+
+        const token = ++suggestToken;
+
+        try {
+
+            const response = await fetchCatalogue(
+                "/api/search/suggest?q=" + encodeURIComponent(query),
+                { signal: AbortSignal.timeout(SUGGEST_TIMEOUT_MS) }
+            );
+
+            if (!response.ok) {
+                return;
+            }
+
+            validateApiResponse(response);
+
+            const data = await response.json();
+
+            if (token !== suggestToken || input.value.trim() !== query) {
+                return;
+            }
+
+            if (
+                Array.isArray(data.candidates) &&
+                data.candidates.length
+            ) {
+
+                lastSuggestions = { query, data };
+
+                showSuggestions(
+                    data.candidates,
+                    "local",
+                    data.notice
+                );
+
+                return;
+
+            }
+
+            if (suggestions.dataset.source === "local") {
+                clearSuggestions();
+            }
+
+        } catch (error) {
+
+            // Une suggestion manquante ne doit jamais bloquer la saisie :
+            // le formulaire reste utilisable, la recherche exacte aussi.
+            clearTimeout(suggestTimer);
+
+        }
+
+    }
+
+    input.addEventListener("input", () => {
+
+        const query = input.value.trim();
+
+        clearTimeout(suggestTimer);
+
+        if (query.length < SUGGEST_MIN_LENGTH || /^[0-9]+$/.test(query)) {
+            clearSuggestions();
+            return;
+        }
+
+        suggestTimer = setTimeout(
+            () => fetchSuggestions(query),
+            SUGGEST_DEBOUNCE_MS
+        );
+
+    });
+
+    input.addEventListener("keydown", event => {
+
+        if (!suggestions || suggestions.hidden) {
+            return;
+        }
+
+        const buttons = Array.from(
+            suggestions.querySelectorAll(".sugg-btn")
+        );
+
+        if (!buttons.length) {
+            return;
+        }
+
+        if (event.key === "ArrowDown") {
+
+            event.preventDefault();
+            setActiveSuggestion(activeSuggestion + 1);
+
+        } else if (event.key === "ArrowUp") {
+
+            event.preventDefault();
+            setActiveSuggestion(Math.max(activeSuggestion - 1, 0));
+
+        } else if (event.key === "Escape") {
+
+            clearSuggestions();
+
+        } else if (event.key === "Enter" && activeSuggestion >= 0) {
+
+            event.preventDefault();
+            buttons[activeSuggestion].click();
+
+        }
+
+    });
+
+    document.addEventListener("click", event => {
+
+        if (!suggestions || suggestions.hidden) {
+            return;
+        }
+
+        if (suggestions.contains(event.target) || form.contains(event.target)) {
+            return;
+        }
+
+        clearSuggestions();
+
+    });
 
     form.addEventListener("submit", async event => {
 
@@ -166,6 +392,9 @@ export function setupSearch(
 
         searching = true;
         button.disabled = true;
+
+        clearTimeout(suggestTimer);
+        suggestToken++;
 
         clearSuggestions();
 
@@ -236,7 +465,20 @@ export function setupSearch(
 
                 status.textContent = messageFor(data.status);
 
-                showSuggestions(data.candidates);
+                showSuggestions(data.candidates, "api");
+
+                if (
+                    lastSuggestions.query === query &&
+                    lastSuggestions.data
+                ) {
+
+                    showSuggestions(
+                        lastSuggestions.data.candidates,
+                        "local",
+                        lastSuggestions.data.notice
+                    );
+
+                }
 
                 return;
 

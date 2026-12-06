@@ -319,6 +319,19 @@ a documented alias (French or composite names, listed in
 network. An ambiguous query returns `ambiguous` with explicit candidates, shown
 as suggestion chips; nothing is selected automatically.
 
+Typing also runs a local autocompletion (DA09). After a 170 ms pause the field
+queries `GET /api/search/suggest`, which reads only the caches and the alias
+table: no SIMBAD request is issued per keystroke. Each chip shows the name and
+its provenance (« cache local », « désignations en cache », « alias
+documenté »), an « ≈ » marks an approximate match, and a note under the chips
+recalls that the list is local and not exhaustive. Arrow keys move between
+chips, Enter selects the highlighted one, Escape closes the list, and a chip
+selects a source only when it is clicked: an approximate or ambiguous match
+is shown, never applied. Pressing Enter on a name the resolver cannot settle
+(for example « Barnard ») replays the chips already computed instead of
+hiding them, and a Gaia identifier typed in full still bypasses suggestions
+entirely.
+
 ### Finish pass (DA-R13)
 
 Section labels no longer stick to the previous block, focus rings cover the new

@@ -1994,6 +1994,41 @@ html:not([data-type="a"]) #brand i {
     border-color: var(--amber);
 }
 
+/* Autocompletion locale : nom lisible, provenance discrete. */
+
+.sugg-btn {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.sugg-name {
+    color: inherit;
+}
+
+.sugg-origin {
+    font: 400 10px/1 var(--f-mono);
+    color: var(--mist);
+    letter-spacing: 0.02em;
+}
+
+.sugg-btn:hover .sugg-origin,
+.sugg-btn.is-active .sugg-origin {
+    color: var(--amber);
+}
+
+.sugg-btn.is-active {
+    color: var(--amber);
+    border-color: var(--amber);
+}
+
+.sugg-note {
+    flex-basis: 100%;
+    padding: 2px 2px 0;
+    font: 400 10px/1.35 var(--f-mono);
+    color: var(--mist);
+}
+
 /* ===== PASSE DE FINITION (DA-R13) ===== */
 
 #pht {

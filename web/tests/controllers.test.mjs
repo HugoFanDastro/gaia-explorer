@@ -27,6 +27,13 @@ class FakeElement {
         this.textContent = "";
         this.children = [];
         this.listeners = new Map();
+        this.dataset = {};
+        this.attributes = new Map();
+        this.classList = {
+            toggle() {},
+            add() {},
+            remove() {}
+        };
         this.clickCount = 0;
 
     }
@@ -68,6 +75,30 @@ class FakeElement {
     querySelector() {
 
         return this.button;
+
+    }
+
+    querySelectorAll() {
+
+        return [];
+
+    }
+
+    contains() {
+
+        return false;
+
+    }
+
+    setAttribute(name, value) {
+
+        this.attributes.set(name, value);
+
+    }
+
+    getAttribute(name) {
+
+        return this.attributes.get(name) ?? null;
 
     }
 
@@ -119,6 +150,14 @@ function createEnvironment(t) {
     globalThis.document = {
 
         getElementById: get,
+
+        listeners: new Map(),
+
+        addEventListener(type, callback) {
+
+            this.listeners.set(type, callback);
+
+        },
 
         dispatchEvent(event) {
 
@@ -1923,5 +1962,108 @@ test("Securite DOM : erreur de classement affichee comme texte", async t => {
     );
 
     assert.equal(status.children.length, 0);
+
+});
+
+
+test("Autocompletion locale : propose sans selectionner", async t => {
+
+    const env = searchEnvironment(t);
+
+    const queries = [];
+
+    globalThis.fetch = async url => {
+
+        assert.equal(
+            String(url).startsWith("/api/search/suggest?q=barn"),
+            true
+        );
+
+        queries.push(String(url));
+
+        return response({
+            status: "ok",
+            local_only: true,
+            notice: "Suggestions locales.",
+            count: 1,
+            candidates: [
+                {
+                    gaia_id: "4472832130942575872",
+                    index: 7,
+                    label: "Barnard's Star",
+                    match: "prefix",
+                    origin: "cache",
+                    alias: null
+                }
+            ]
+        });
+
+    };
+
+    const input = env.get("search-input");
+
+    input.value = "barn";
+
+    await input.emit("input");
+
+    await new Promise(resolve => setTimeout(resolve, 260));
+
+    assert.deepEqual(env.selected, []);
+
+    const chips = env.get("search-suggestions");
+
+    assert.equal(chips.hidden, false);
+
+    // Une puce, plus la note qui rappelle la couverture locale.
+    assert.equal(chips.children.length, 2);
+
+    assert.equal(
+        chips.children[0].children[0].textContent,
+        "Barnard's Star"
+    );
+
+    assert.match(
+        chips.children[0].getAttribute("aria-label"),
+        /Barnard's Star/
+    );
+
+    await chips.children[0].click();
+
+    assert.deepEqual(env.selected, [7]);
+
+    assert.equal(env.get("center-source").clickCount, 1);
+
+    assert.equal(chips.hidden, true);
+
+    assert.equal(queries.length, 1);
+
+});
+
+
+test("Autocompletion : un identifiant Gaia ne declenche rien", async t => {
+
+    const env = searchEnvironment(t);
+
+    let calls = 0;
+
+    globalThis.fetch = async () => {
+
+        calls++;
+
+        return response({});
+
+    };
+
+    const input = env.get("search-input");
+
+    input.value = "4472832130942575872";
+
+    await input.emit("input");
+
+    await new Promise(resolve => setTimeout(resolve, 260));
+
+    assert.equal(calls, 0);
+
+    assert.equal(env.get("search-suggestions").hidden, true);
 
 });
