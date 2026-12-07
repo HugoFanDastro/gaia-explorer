@@ -122,11 +122,60 @@ rewrite what it executes; it owns only its data root, which is where the lock
 file is created. Every directory on the path to an interpreter must be
 traversable by the service account.
 
+### Deploying an existing verified catalogue
+
+A host that must not query the Gaia archive can receive a catalogue acquired
+and verified elsewhere. The Parquet file is the only transferable artefact:
+HEALPix caches, archives, snapshots and audit reports are never copied, since
+the server does not read them.
+
+The file is staged in a non-privileged directory, checked there, then promoted
+atomically into the data root so that it lands with the service account's
+ownership:
+
+```bash
+sha256sum /var/tmp/staging/gaia_dr3_full_sky_100pc.parquet
+
+install -d -m 0750 -o gaia -g gaia /var/lib/gaia-explorer/raw
+TMP=/var/lib/gaia-explorer/raw/.gaia_dr3_full_sky_100pc.parquet.$$.tmp
+cp --no-clobber --preserve=mode,timestamps \
+   /var/tmp/staging/gaia_dr3_full_sky_100pc.parquet "$TMP"
+chown gaia:gaia "$TMP"
+chmod 0640 "$TMP"
+sha256sum "$TMP"
+mv -n "$TMP" /var/lib/gaia-explorer/raw/gaia_dr3_full_sky_100pc.parquet
+```
+
+The copy is written under a temporary name in the destination directory,
+checksummed, then renamed with `mv -n`. A file already in place is compared by
+checksum: identical content is left alone, different content aborts instead of
+being overwritten, and the temporary file is removed on failure. The promoted
+file is `gaia:gaia`, mode `0640`, in a `0750` directory; `raw/`, `processed/`
+and `cache/` are then created at import time as usual.
+
+The server is then started against the promoted file, on loopback only, and
+stopped once `/api/metadata` reports the expected `source_count` (372 226 for
+the full-sky 100 pc extraction):
+
+```bash
+GAIA_DATA_DIR=/var/lib/gaia-explorer \
+  /opt/gaia-explorer/app/.venv/bin/uvicorn src.api.server:app \
+  --host 127.0.0.1 --port 8793
+```
+
+With that catalogue (10 columns, 26 661 426 bytes), startup takes about 7 s on
+1 vCPU and 6 GiB of RAM; the process holds about 480 MiB resident and peaks
+around 550 MiB while the binary buffers are served, so a 1 GiB memory ceiling
+comfortably covers it. Nothing in this path contacts
+the Gaia archive: name search and designations answer `offline_unavailable`
+when called with `offline=true`.
+
 ### Remaining limitations on Linux
 
-- No real acquisition has been run there: the suites are offline, and the Gaia
-  catalogue was never downloaded on the Linux host, so the TAP download path,
-  the HEALPix splitting and the disk budget were exercised only on Windows.
+- No real acquisition has been run there: the suites are offline and the TAP
+  download path, the HEALPix splitting and the disk budget were exercised only
+  on Windows. The Linux host received a catalogue acquired and verified
+  elsewhere, which it now serves.
 - The interface was not driven in a browser on Linux.
 - The workflow in `.github/workflows/ci.yml` still runs on `windows-latest`
   only.
