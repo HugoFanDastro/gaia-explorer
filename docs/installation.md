@@ -313,7 +313,11 @@ the dedicated service account, bound to loopback and to a fixed budget:
 | `StartLimitIntervalSec` / `StartLimitBurst` | `300` / `5` | five failures in five minutes stop the loop instead of restarting forever |
 | `TimeoutStopSec` | `30s` | `SIGTERM` first, then the cgroup is killed |
 | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`, empty `CapabilityBoundingSet`, `SystemCallFilter=@system-service` | — | read-only code, writes only in the data root, no privilege escalation |
-| `IPAddressDeny=any` + `IPAddressAllow=localhost` | — | the process may not open a socket outside loopback |
+
+Outbound connections are deliberately left available: name search and
+designations resolve identifiers against SIMBAD at runtime, so filtering
+egress would break them. Only the listening side is constrained, by binding to
+`127.0.0.1`.
 
 ```bash
 systemd-analyze verify deploy/gaia-explorer.service
@@ -324,12 +328,14 @@ systemctl show gaia-explorer.service -p MainPID -p CPUQuotaPerSecUSec -p MemoryM
 curl -fsS http://127.0.0.1:8010/api/metadata
 ```
 
-`systemd-analyze verify` reports nothing for this unit on systemd 249. The
-`IPAddressDeny`/`IPAddressAllow` pair needs a kernel with cgroup BPF: where it
-is unavailable the unit fails at start and those two lines must be removed —
-the loopback binding itself does not depend on them. The unit is prepared and
-syntax-checked, and its `ExecStart` line was exercised by hand against the real
-catalogue; it has **not** yet been installed and measured as a system service.
+`systemd-analyze verify` reports nothing for this unit on systemd 249. Deploy
+it from a root-owned directory that ordinary accounts cannot write to, with the
+unit's SHA-256 pinned: the installation procedure refuses a file whose hash
+differs from the reviewed one, installs it as `root:root 0644`, and rejects a
+pre-existing unit that does not match, so a writable source tree cannot become
+the service definition. The unit is prepared and syntax-checked, and its
+`ExecStart` line was exercised by hand against the real catalogue; it has
+**not** yet been installed and measured as a system service.
 
 Logs are kept twice on purpose: the journal carries stdout/stderr under
 `SyslogIdentifier=gaia-explorer` (`journalctl -u gaia-explorer -f`), and the
@@ -351,7 +357,13 @@ never enabled, so nothing is published to the internet. A path-mounted prefix
 is not an option here — the application serves `/api/*`, `/vendor/three/*` and
 `/explorer/` from the origin root, so a prefix would break those URLs.
 
-Removing the service and the dedicated HTTPS route keeps the catalogue:
+The final validation fails when that route is missing or points at another
+target, so the service is never reported ready while remote access is broken.
+It also fails if a check cannot be performed at all.
+
+The rollback removes only the unit and the route whose identity it verified —
+any other unit or route is refused rather than deleted — and it keeps the
+catalogue:
 
 ```bash
 systemctl disable --now gaia-explorer.service
