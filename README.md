@@ -331,6 +331,27 @@ scene became usable was not timed; only the reference rendering profile was
 measured, and no other machine has been. The procedure, the raw samples and the
 full list of limits are in [docs/benchmarks.md](docs/benchmarks.md).
 
+## Backup and restoration
+
+Two generic tools cover operational continuity: `backup_snapshot` writes a
+timestamped copy of the project and of the data root with a SHA-256 manifest,
+and `restore_snapshot` verifies that copy, extracts it into an empty directory
+and checks the result. Policy, manifest format and stages are in
+[docs/backup.md](docs/backup.md).
+
+The full cycle was run on 7 December 2026: a snapshot of 1 080 files
+(82 291 460 bytes) at commit `4a413bc`, verified with no missing, extra or
+corrupted entry, then restored into an independent directory. `git fsck` was
+clean, the HEAD was identical, the dependencies were rebuilt, and the restored
+server answered on a local port with 372 226 sources and source 0
+`18510969743939072`.
+
+That is one verified recovery point on one machine. The snapshot covers commit
+`4a413bc` only, rebuilding the dependencies needs network access, the restored
+interface was checked through the API and its assets rather than in a browser
+session, and no restore has been attempted on a second machine — so it is not a
+guarantee against every form of data loss.
+
 ## Scientific methods
 
 A summary of what the code actually computes:
@@ -394,10 +415,10 @@ These are properties of the current implementation, not future work items:
 
 1. Scientific audit of the DR3 pipeline — closed with reservations.
 2. Technical audit — closed.
-3. Offline backups — taken outside this repository and verified at the time.
-   The latest verified copy predates the current published state: a new one is
-   pending, and restoring from a backup has not been rehearsed yet. A verified
-   snapshot and restore procedure is in place ([docs/backup.md](docs/backup.md)).
+3. Offline backups — done. Snapshot no. 15 (7 December 2026) covers commit
+   `4a413bc` with 1 080 files and a verified SHA-256 manifest, and a full
+   restore into an independent directory was checked end to end
+   ([docs/backup.md](docs/backup.md)).
 4. Repository perimeter and first versioned baseline — done.
 5. Public documentation (this file and `docs/`) — done.
 6. Governance and automation: contribution guide, citation metadata, MIT
@@ -412,9 +433,10 @@ These are properties of the current implementation, not future work items:
 9. Visual design pass — closed. The art direction is validated by the owner,
    the panel collisions are fixed and the selection marker was reworked (DA11).
 10. Adaptation to Gaia DR4.
-11. Autonomous operation and restoration (TF03) — audit done, documentation
-    corrections and the POSIX lock done; the restore drill and the Linux
-    deployment procedure remain.
+11. Autonomous operation and restoration (TF03) — closed for the validated
+    Windows perimeter: audit, documentation corrections, portable acquisition
+    lock, verified snapshot and a tested restore. The Linux validation and the
+    deployment procedure there remain open.
 12. Final validation and publication.
 
 **Gaia DR4** is announced by ESA for **2 December 2026, 12:00 CET**. It is not

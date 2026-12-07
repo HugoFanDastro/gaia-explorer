@@ -158,6 +158,32 @@ Exit codes: `0` restored and verified, `1` restoration refused or failed,
 target partially filled and says so; nothing is rolled back and nothing outside
 the target is touched.
 
+## Verified in practice (7 December 2026)
+
+The whole cycle was executed on the reference installation, with the real
+catalogue.
+
+**Snapshot no. 15** — 1 080 files, 82 291 460 bytes, manifest generated and
+verified: no missing, extra, corrupted or linked entry, and the final directory
+was verified a second time in full. The HEAD recorded is `4a413bc`. Fifteen
+snapshots are kept on the volume, none was deleted, and 488.42 MiB remained
+free afterwards.
+
+**Restore** — the simulation passed, then 1 080 files were restored and
+verified, `git fsck` came back clean and the HEAD was identical. A new virtual
+environment was built from `requirements-lock.txt`, `npm ci` passed, and the
+restored server answered on `127.0.0.1:49951`: `/api/metadata` reported
+372 226 sources, source 0 was `18510969743939072` and the same identifier came
+back through `/api/search`, the Three.js asset and the binary buffers answered,
+and the server was stopped afterwards.
+
+What this establishes, and what it does not: one verified recovery point, on
+one machine, for the reference catalogue. Dependency rebuilding used network
+access; no graphical session was exercised on the restored copy; no restore has
+been made on a second physical machine. Snapshot no. 15 covers commit
+`4a413bc` — documentation commits made after it are **not** in it. It is a
+verified recovery point, not a guarantee against every form of data loss.
+
 ## Limits
 
 - The volume marker proves intent, not identity: any directory holding the
