@@ -1,0 +1,177 @@
+# Offline backup and restoration
+
+GAIA Explorer can be saved as a self-contained, verified snapshot and restored
+into a separate directory. Two tools do the work: `tools/backup_snapshot.py`
+and `tools/restore_snapshot.py`. Both are generic — they take every path from
+an argument and contain no machine-specific value.
+
+The backup itself is **private**. It holds the Gaia catalogue (CC BY-NC 3.0
+IGO), the caches, and the internal documentation; it must never be committed,
+published or uploaded.
+
+## What a snapshot contains
+
+A snapshot has two roots, `project/` and `data/`, plus three files of its own
+at the top level (`MANIFEST_SHA256.csv`, `RESTORE_NOTICE.txt`,
+`VERIFICATION_REPORT.txt`).
+
+| Included | Why |
+|---|---|
+| Source code, tests, tools, configuration | Everything needed to rebuild and run |
+| Public documentation (`README.md`, `docs/*.md`) | Part of the codebase |
+| Internal documentation (`docs/internal/`) | Carries the operating and restore procedures |
+| Private Windows scripts (`scripts/*.ps1`) | Not in Git; needed to run the supervised instance |
+| Scheduled-task export | Not in Git; needed to rebuild the task |
+| `.git/` (objects, refs, index, logs) | Full history; a clone is not required to restore |
+| Locked dependencies (`requirements*.txt`, `web/package*.json`) | Reproducible rebuild |
+| `data/raw/*.parquet` | The catalogue; a byte-identical re-acquisition is not guaranteed |
+| `data/cache/gaia_dr3/` | HEALPix cache; expensive and not exactly reproducible |
+| `data/cache/simbad/` | Resolved names and designations |
+| `data/audits/` | Integrity reports |
+
+| Excluded | Why |
+|---|---|
+| `.venv/`, `venv/` | Rebuilt from `requirements-lock.txt` |
+| `web/node_modules/` | Rebuilt with `npm ci` |
+| `__pycache__/`, `*.pyc`, `.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/` | Derived from the source |
+| `.idea/`, `.freebuff/` | Editor and agent state |
+| `data/logs/`, `*.log`, `*.log.N` | Runtime noise, no restore value |
+| `*.tmp`, `*.bak`, `Thumbs.db`, `.DS_Store` | Temporary files |
+
+The exclusion list is fixed in `tools/backup_snapshot.py`; nothing is excluded
+because of its name pattern inside `data/cache/` or `data/raw/`.
+
+## Creating a snapshot
+
+`--dest` must be the root of an **authorised volume**: a directory containing a
+file named `GAIA_BACKUP_VOLUME`. Create that file once, by hand, on the volume
+you intend to use; the tool refuses any destination without it, and any
+destination inside the project or the data directory.
+
+```powershell
+# one-off, on the backup volume
+New-Item -ItemType File -Path E:\GAIA_BACKUP_VOLUME
+
+# dry run: inventory, estimated size, free space — writes nothing
+python -m tools.backup_snapshot --dest E:\ --dry-run
+
+# real snapshot
+python -m tools.backup_snapshot --dest E:\
+```
+
+Options: `--project` (default: the repository containing the tool),
+`--data-dir` (default: `GAIA_DATA_DIR` or the platform default). Exit codes:
+`0` complete, `1` copy or verification failed, `2` invalid destination,
+invalid input, name collision or insufficient space.
+
+What the tool does, in order:
+
+1. validates the destination and the volume marker;
+2. inventories both roots without following links, and estimates the size;
+3. checks free space against the estimate plus a 64 MiB margin;
+4. refuses a name collision (`GAIA_Explorer_<stamp>` already present);
+5. copies into `.<name>.partial`, hashing each file while writing it, then
+   re-hashing the copy and comparing;
+6. re-reads the size and modification time of every source to detect a file
+   changed during the copy;
+7. writes `RESTORE_NOTICE.txt`, then the manifest, then verifies the whole
+   partial directory against that manifest;
+8. writes `VERIFICATION_REPORT.txt` and renames `.partial` to the final name.
+
+A failure at any step leaves the `.partial` directory in place and prints its
+path: an incomplete backup is always visible and is never renamed. Nothing is
+ever deleted, and no earlier snapshot is overwritten.
+
+Symbolic links and directory junctions are skipped (and counted in the report).
+Ordinary files of a synchronised folder are copied, including reparse-tagged
+ones: reading a file whose content has not been downloaded yet triggers that
+download.
+
+## Manifest format
+
+`MANIFEST_SHA256.csv`, UTF-8 with BOM, one row per file:
+
+```
+"Path","Size","SHA256"
+"project\src\api\server.py","12345","A1B2…"
+```
+
+Paths are relative to the snapshot root, with `\` separators and uppercase
+hexadecimal digests. This is the convention of the earlier manual backups, so
+an old manifest can still be read and verified.
+
+## Verifying a snapshot
+
+```powershell
+python -m tools.backup_snapshot --verify E:\GAIA_Explorer_2026-12-07_120000
+```
+
+Every listed file is re-hashed and compared to its size and digest. The report
+lists **missing**, **extra** (present but not listed), **corrupt** (size or
+digest mismatch) and **link** entries; the tool exits `0` only when all four
+lists are empty, `1` otherwise, `2` if the manifest is absent or malformed.
+A manifest row with an absolute path, a drive letter, or a `..` component is
+rejected.
+
+## Restoring
+
+The target must be a new or empty directory, and must not be inside the
+project, the data directory or the snapshot. The original project and the
+original `GAIA_DATA_DIR` are never modified.
+
+```powershell
+# check the snapshot without writing anything
+python -m tools.restore_snapshot --snapshot E:\GAIA_Explorer_… --target D:\restauration --dry-run
+
+# restore the files, verify them, check the Git repository
+python -m tools.restore_snapshot --snapshot E:\GAIA_Explorer_… --target D:\restauration
+
+# also rebuild the Python and JavaScript dependencies (network required)
+python -m tools.restore_snapshot --snapshot E:\GAIA_Explorer_… --target D:\restauration --with-dependencies
+
+# also start the restored server on a free local port and check the routes
+python -m tools.restore_snapshot --snapshot E:\GAIA_Explorer_… --target D:\restauration --with-application-check
+```
+
+| Stage | What it does | Network |
+|---|---|---|
+| Verification | Re-hashes the whole snapshot against its manifest | no |
+| Extraction | Copies each listed file into the target, re-hashing it, and rejects absolute paths, `..` components, drive letters and links | no |
+| Git | `git fsck --full --strict` and `rev-parse HEAD`, compared with the HEAD recorded in the snapshot's report | no |
+| Dependencies (`--with-dependencies`) | `python -m venv`, `pip install -r requirements-lock.txt`, `npm ci` in `web/` | **yes** |
+| Application (`--with-application-check`) | Starts `uvicorn` with `GAIA_DATA_DIR` pointed at the restored data, then checks the routes | no outbound request |
+
+The application stage checks, in order: `/api/metadata` answers `200` with the
+expected source count (372 226 for the reference catalogue, `--expected-count`);
+`/explorer/` answers `200`; `/api/positions` answers `200`; the Three.js asset
+`/vendor/three/build/three.module.js` answers `200`; `/api/source/0` returns a
+numeric identifier and `/api/search?q=<that id>` returns the same source. Only
+local routes are called: no Gaia query, no SIMBAD lookup.
+
+The port is chosen free automatically; `--port` lets you impose one, and the
+tool refuses a port already in use. The server process is the one created by
+the tool and is the only one stopped at the end (`terminate`, then `kill` after
+20 s).
+
+Exit codes: `0` restored and verified, `1` restoration refused or failed,
+`2` invalid manifest or invalid input. An interrupted restoration leaves the
+target partially filled and says so; nothing is rolled back and nothing outside
+the target is touched.
+
+## Limits
+
+- The volume marker proves intent, not identity: any directory holding the
+  marker is accepted.
+- Free space is checked against an estimate computed before copying; a volume
+  that shrinks during the copy fails at write time, leaving a `.partial`.
+- The source-stability check compares size and modification time. A file
+  rewritten with the same size and the same timestamp during the copy would go
+  unnoticed.
+- Copying one file at a time is deliberate (it makes the copy readable); no
+  parallelism, so a large catalogue takes as long as the disk allows.
+- `--with-dependencies` needs Internet. It is not part of the offline
+  validation, which only reads the restored files.
+- No retention policy is implemented: nothing is deleted, and deciding when to
+  remove an old snapshot is the owner's call.
+- The backup is not encrypted by the tool. Encrypting the volume is the
+  owner's responsibility.

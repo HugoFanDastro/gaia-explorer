@@ -206,8 +206,11 @@ offline path attempts either.
 
 ## Manual verification tools
 
-`tools/` holds read-only scripts that inspect an existing installation. They
-are not part of the automated suite and are never run by the CI.
+`tools/` holds scripts that inspect an existing installation without writing,
+plus two that build and restore a verified offline snapshot. They are not part
+of the automated suite and are never run by the CI. See
+[backup.md](backup.md) for the snapshot policy, the manifest format and the
+restore procedure.
 
 ```powershell
 python -m tools.audit_cache                       # validate the HEALPix cache

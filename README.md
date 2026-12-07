@@ -302,9 +302,11 @@ CSP pins, the rail tools and inspector sections, the measured column offsets, a
 the canvas. `web/tests/camera_autopilot.test.mjs` covers the interruption rules
 of the automatic camera (`docs/interface.md`, sections DA-R02 and DA-R03).
 
-Read-only inspection scripts live in `tools/` and are not part of the suite:
-`audit_cache`, `audit_catalogue_integrity` and `benchmark_kinematics`. See
-[tools/README.md](tools/README.md).
+Operational scripts live in `tools/` and are not part of the suite. Three inspect
+an installation without writing (`audit_cache`, `audit_catalogue_integrity`,
+`benchmark_kinematics`); two build and restore a verified offline snapshot
+(`backup_snapshot`, `restore_snapshot`). See [tools/README.md](tools/README.md)
+and [docs/backup.md](docs/backup.md).
 
 ## Measured performance
 
@@ -394,7 +396,8 @@ These are properties of the current implementation, not future work items:
 2. Technical audit — closed.
 3. Offline backups — taken outside this repository and verified at the time.
    The latest verified copy predates the current published state: a new one is
-   pending, and restoring from a backup has not been rehearsed yet.
+   pending, and restoring from a backup has not been rehearsed yet. A verified
+   snapshot and restore procedure is in place ([docs/backup.md](docs/backup.md)).
 4. Repository perimeter and first versioned baseline — done.
 5. Public documentation (this file and `docs/`) — done.
 6. Governance and automation: contribution guide, citation metadata, MIT

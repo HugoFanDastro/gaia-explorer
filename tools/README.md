@@ -1,25 +1,34 @@
-# Manual verification tools
+# Operational tools
 
-Small scripts that inspect an existing installation. They are **not** part of
-the automated test suite: they run on demand, on real or synthetic data, and
-they are not executed by the CI.
+Scripts that inspect or snapshot an existing installation. They are **not part
+of the automated test suite**: they run on demand, on real or synthetic data,
+and they are not executed by the CI.
 
 ## Guarantees
 
-Every tool in this directory:
+**Inspection tools** (`audit_cache`, `audit_catalogue_integrity`,
+`benchmark_kinematics`) are **read-only** — they never write, move or delete a
+catalogue, a cache file or a log.
 
-- is **read-only** — it never writes, moves or deletes a catalogue, a cache
-  file or a log;
-- performs **no network access** — no TAP query, no SIMBAD lookup;
-- takes its paths from an explicit argument (`--data-dir`, `--catalogue`) and
-  never from a hard-coded personal path;
-- returns `0` on success, `1` when a check fails, `2` when its inputs are
+**Snapshot tools** (`backup_snapshot`, `restore_snapshot`) write, but only where
+they are told to: a backup destination must carry the `GAIA_BACKUP_VOLUME`
+marker, and a restore target must be a new or empty directory outside the
+project and the data directory.
+
+All five:
+
+- perform **no network access** — no TAP query, no SIMBAD lookup (the optional
+  dependency rebuild of `restore_snapshot` is the single exception, and it is
+  explicit);
+- take their paths from an explicit argument (`--data-dir`, `--catalogue`,
+  `--dest`, `--snapshot`, `--target`) and never from a hard-coded personal path;
+- return `0` on success, `1` when a check fails, `2` when their inputs are
   missing or invalid;
-- prints its report to standard output only. **Redirected output must never be
-  committed**: reports can describe a local installation.
+- print to standard output only. **Redirected output must never be committed**:
+  reports can describe a local installation.
 
-They are excluded from the test suite by design. Offline tests for their logic
-live in `tests/test_tools.py`.
+Offline tests live in `tests/test_tools.py` and `tests/test_backup_snapshot.py`;
+every fixture is synthetic and created under `tmp_path`.
 
 ## Available tools
 
@@ -61,6 +70,32 @@ python -m tools.benchmark_kinematics
 python -m tools.benchmark_kinematics --catalogue D:/gaia/raw/custom.parquet
 ```
 
+### `backup_snapshot`
+
+Copies the project and the data root into a timestamped, verified snapshot with
+a SHA-256 manifest, checks free space and the destination marker first, and
+leaves an explicit `.partial` directory if anything fails.
+
+```bash
+python -m tools.backup_snapshot --dest E:/ --dry-run
+python -m tools.backup_snapshot --dest E:/
+python -m tools.backup_snapshot --verify E:/GAIA_Explorer_2026-12-07_120000
+```
+
+### `restore_snapshot`
+
+Restores a snapshot into a new directory: verifies every hash, confines every
+path to the target, runs `git fsck`, then — on request — rebuilds the
+dependencies and starts the restored server on a free local port for an
+offline check of the API and the assets.
+
+```bash
+python -m tools.restore_snapshot --snapshot E:/GAIA_Explorer_… --target D:/restauration --dry-run
+python -m tools.restore_snapshot --snapshot E:/GAIA_Explorer_… --target D:/restauration
+```
+
+Policy, manifest format, restore stages and limits: [docs/backup.md](../docs/backup.md).
+
 ## Not published
 
 These tools were extracted from internal audit scripts. Tools that require a
@@ -69,6 +104,6 @@ deliberately kept private: they are not reproducible for an outside user.
 
 ## Data
 
-No tool downloads anything. Point `--data-dir` at the directory described in
-`docs/data.md`; the Gaia catalogue itself is subject to the licence terms in
-that document and is never distributed with this repository.
+No inspection tool downloads anything. Point `--data-dir` at the directory
+described in `docs/data.md`; the Gaia catalogue itself is subject to the licence
+terms in that document and is never distributed with this repository.
