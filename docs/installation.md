@@ -371,16 +371,43 @@ regression in local resolution is visible rather than silently masked.
 
 ### Updating a deployment
 
-Code updates travel as a signed-off archive built from the development
-checkout, never as a `git pull` on the host: the host's tree is root-owned and
-the service account cannot write to it. `or03-update.sh <archive.tar.gz>
-<sha256>` checks the archive hash, refuses a tree without `src/`, `config/`,
-`web/` and `main.py`, saves the current code (without `.venv` or
-`web/node_modules`), stops the service, synchronises the new tree with
-`rsync --delete` while preserving both, restarts and replays the validation.
-If validation fails it restores the saved tree, restarts and reports the
-failure; the archive and the backup stay on disk either way. Data and the
-runtime environment are untouched by the swap.
+Code updates travel as an archive built from the development checkout, never as
+a `git pull` on the host: the host's tree is root-owned and the service account
+cannot write to it. The archive is `git archive --format=tar.gz <commit>` and
+the script that applies it is reviewed in the repository as
+`deploy/linux/gaia-update.sh`:
+
+```bash
+sudo deploy/linux/gaia-update.sh \
+    --archive /var/tmp/gaia-explorer-<commit>.tar.gz --sha256 <sha256>
+```
+
+Before anything is unpacked it checks the archive hash, then reads the member
+list and refuses absolute paths, `..` components, links, device nodes, setuid or
+sticky bits, members over 64 MiB, and any `.env`, `.venv`, `.git`,
+`web/node_modules` or `__pycache__` entry; extraction runs with
+`--no-same-owner --no-same-permissions` inside a `0700` directory. It requires
+the four sentinels (`main.py`, `config/settings.py`, `src/api/server.py`,
+`web/index.html`) and refuses an archive whose `requirements-lock.txt` differs
+from the installed one: a dependency change is a deliberate step, never a side
+effect of a code swap.
+
+It then saves the current code (without `.venv`, `web/node_modules`, the data
+directory or caches), stops the unit, synchronises with `rsync --delete` while
+preserving those paths, restarts and replays the validation. If validation fails
+it restores the saved tree, restarts, reports the state and exits non-zero; the
+archive and the backup stay on disk either way. The runtime environment and the
+catalogue are untouched by the swap.
+
+`--rehearse --app <directory under /var/tmp>` performs the same file operations
+with no systemd and no root, and refuses any other target, so the procedure can
+be exercised against a copy of the deployed tree without approaching the
+installed one. It was rehearsed on Linux ARM64 on 7 December 2026: a nominal
+update, a forced validation failure whose rollback restored a byte-identical
+tree that then started, seven hostile archives refused (absolute path, `..`,
+symlink, hardlink, setuid, `.env`, `web/node_modules`), a wrong hash refused, a
+modified lockfile refused, and a rehearsal aimed at `/opt/gaia-explorer/app`
+refused.
 
 The rollback removes only the unit and the route whose identity it verified —
 any other unit or route is refused rather than deleted — and it keeps the

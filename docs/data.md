@@ -132,8 +132,29 @@ interrupted acquisition leaves temporary files, not partial Parquet files.
 
 ## Gaia DR4
 
-Gaia DR4 is announced by ESA for **2 December 2026, 12:00 CET**. It is not
-used by this project, and `config/settings.py` refuses any release other than
-`DR3`. The source identifier encoding, column availability and selection
-thresholds must all be re-verified against the DR4 data model before any
-migration; see the roadmap in the README.
+Gaia DR4 was released on **2 December 2026** and is served by the Gaia ESA
+Archive. Availability was checked on 7 December 2026 with single-row ADQL
+queries only, no bulk download:
+
+| Service | Schema | Verification |
+| --- | --- | --- |
+| ESA TAP (`gea.esac.esa.int/tap-server/tap`) | `gaiadr4` | 120 tables; `SELECT TOP 1 source_id, ra, dec, parallax, phot_g_mean_mag FROM gaiadr4.gaia_source` returns a row |
+| ESA TAP, DR3 | `gaiadr3` | still served; `SELECT TOP 1 source_id FROM gaiadr3.gaia_source` returns a row |
+| Heidelberg TAP (`gaia.ari.uni-heidelberg.de/tap`) | `gaiadr4` | 58 tables; `SELECT TOP 1 source_id FROM gaiadr4.gaia_source` returns a row |
+
+The main source table announced by ESA holds about 2.0 billion sources (586 GB,
+against 10 TB of total DR4 products), with the source parameters consolidated
+from several processing modules and lower-level epochs published separately.
+The column count could not be read from `TAP_SCHEMA.columns` on ESA (the count
+query answered zero, so the schema view is not exposed there); columns are
+confirmed per query instead.
+
+This project still reads DR3 only, and `config/settings.py` refuses any release
+other than `DR3`; nothing here has been downloaded, converted or re-derived from
+DR4. Before a migration, the source identifier encoding, the column names and
+units of the astrometric and photometric products, the availability of the
+fields the selection depends on, and the effect of the consolidation on
+`bp_rp`, parallax signal-to-noise and proper-motion flags must all be re-verified
+against the DR4 data model. A 2-billion-source catalogue would also change the
+transport and memory budget measured in `benchmarks.md`, which is sized for
+372 226 sources.

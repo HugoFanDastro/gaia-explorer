@@ -581,3 +581,49 @@ the shell are no longer part of it.
   `requestAnimationFrame` (live filtering, time playback) could not be driven
   here: the embedded browser keeps the page hidden, and Chrome suspends animation
   frames in a hidden page.
+
+## PC01-FINAL — Linux ARM64 staging and memory budget (measured)
+
+Run on the deployment host itself (aarch64, one vCPU, Python 3.14.7 from the
+same interpreter the service uses) in a staging copy: `/opt/gaia-explorer` was
+not written to, the unit was not restarted, and the two builds were served one
+after the other on `127.0.0.1:8030`. Both used the same catalogue (372 226
+sources, `72b12fff…f23f4f18`) and a virtual environment installed from
+`requirements-lock.txt` (fastapi 0.165.0, uvicorn 0.55.0, numpy 2.5.5,
+pandas 3.1.1).
+
+| Check | Result |
+| --- | --- |
+| Test suite on ARM64 | 739 passed (the Windows-only skip does not apply) |
+| Five stream digests, before vs after | identical (positions `5a051b09…`, colors `a3a32c8d…`, magnitudes `ddd7668f…`, kinematics `6ca23b4b…`, scientific `71927844…`) |
+| Catalogue generation | `f4ff0e065040220b3b2c66b4d6801134`, the same value as on Windows for the same bytes |
+| Stream route | `200`, `content-encoding: gzip`, `cache-control: private, max-age=604800, immutable`; a stale generation answers `404` |
+
+Memory, measured from `/proc/<pid>/status` on the running process:
+
+| Build | At readiness | After 300 binary requests |
+| --- | ---: | ---: |
+| Before PC01 | 484 596 kB | 484 652 kB |
+| After PC01 | 539 180 kB | 539 236 kB |
+
+The compressed buffers therefore cost **54.6 MB** (+11.3 %): 15.1 MB of gzip
+output kept alongside the raw bytes, and about 39 MB of allocator retention left
+by compressing the five streams in parallel threads. Peak equals steady state in
+both builds (`VmHWM` = `VmRSS`), so preparation adds no separate transient peak,
+and the footprint does not grow with traffic: +56 kB over 300 requests, and
++20 kB over 90 further requests spread on six concurrent connections.
+
+Against the unit's `MemoryHigh=768M` / `MemoryMax=1G`: the deployment currently
+holds 614 MiB of cgroup memory (658 MiB RSS, 589 MiB anonymous) with the old
+code, so the projected footprint with PC01 is about **669 MiB**, i.e. 99 MiB
+below `MemoryHigh` and 355 MiB below `MemoryMax`. It fits, with a margin worth
+watching rather than a comfortable one.
+
+That comparison needs one caveat. A freshly started process of the very same
+deployed code uses 484 MB here, while the running service holds 658 MB, although
+the deployed `src/api/server.py` and `web/explorer.js` are byte-identical to
+`4141460` and both logs report the same 57.15 MiB catalogue in RAM. The gap is
+retained heap accumulated during real traffic (the staging load tests do not
+reproduce it); PC01 does not change it, but it is what makes the margin above
+thin. No unit limit was modified. A DR4-scale catalogue (about 2 billion
+sources, 586 GB) would not fit this unit at all.
