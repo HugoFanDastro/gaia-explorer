@@ -333,9 +333,11 @@ it from a root-owned directory that ordinary accounts cannot write to, with the
 unit's SHA-256 pinned: the installation procedure refuses a file whose hash
 differs from the reviewed one, installs it as `root:root 0644`, and rejects a
 pre-existing unit that does not match, so a writable source tree cannot become
-the service definition. The unit is prepared and syntax-checked, and its
-`ExecStart` line was exercised by hand against the real catalogue; it has
-**not** yet been installed and measured as a system service.
+the service definition. The unit has since been installed on a Linux host: enabled, active under the
+service account, with the full catalogue served and the interface rendered on
+desktop and mobile clients. What remains outstanding is the end-to-end run of
+the validation procedure below, which restarts the service, exercises every
+route and re-checks the other services on that host.
 
 Logs are kept twice on purpose: the journal carries stdout/stderr under
 `SyslogIdentifier=gaia-explorer` (`journalctl -u gaia-explorer -f`), and the
@@ -360,6 +362,25 @@ is not an option here — the application serves `/api/*`, `/vendor/three/*` and
 The final validation fails when that route is missing or points at another
 target, so the service is never reported ready while remote access is broken.
 It also fails if a check cannot be performed at all.
+
+On a host whose own name is not resolvable locally, the checks pass
+`--resolve <name>:8443:<node address>` to curl: the URL keeps the certificate's
+hostname, so TLS verification stays on and only name resolution is bypassed.
+The script tries the normal name first and reports which path answered, so a
+regression in local resolution is visible rather than silently masked.
+
+### Updating a deployment
+
+Code updates travel as a signed-off archive built from the development
+checkout, never as a `git pull` on the host: the host's tree is root-owned and
+the service account cannot write to it. `or03-update.sh <archive.tar.gz>
+<sha256>` checks the archive hash, refuses a tree without `src/`, `config/`,
+`web/` and `main.py`, saves the current code (without `.venv` or
+`web/node_modules`), stops the service, synchronises the new tree with
+`rsync --delete` while preserving both, restarts and replays the validation.
+If validation fails it restores the saved tree, restarts and reports the
+failure; the archive and the backup stay on disk either way. Data, secrets and
+the environment are untouched by the swap.
 
 The rollback removes only the unit and the route whose identity it verified —
 any other unit or route is refused rather than deleted — and it keeps the
