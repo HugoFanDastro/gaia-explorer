@@ -379,8 +379,8 @@ the service account cannot write to it. `or03-update.sh <archive.tar.gz>
 `web/node_modules`), stops the service, synchronises the new tree with
 `rsync --delete` while preserving both, restarts and replays the validation.
 If validation fails it restores the saved tree, restarts and reports the
-failure; the archive and the backup stay on disk either way. Data, secrets and
-the environment are untouched by the swap.
+failure; the archive and the backup stay on disk either way. Data and the
+runtime environment are untouched by the swap.
 
 The rollback removes only the unit and the route whose identity it verified —
 any other unit or route is refused rather than deleted — and it keeps the
