@@ -135,16 +135,51 @@ Checks on those files: 29 columns in the declared order, `source_id` as
 `radial_velocity` / `bp_rp` missing where Gaia has no measurement. DR3 was
 untouched by the run: 307 files and 61 199 945 bytes before and after.
 
-Density against DR3 in the same regions: 1 488 → 1 670, 1 662 → 2 783,
-1 646 → 1 950 sources, a factor of 1.1 to 1.7. Applied to the DR3 catalogue
-this gives an estimated **≈ 490 000 sources** within 100 pc, and at 160 bytes
-per source about **75–80 MB** of Parquet.
+A wider sample run (21 regions, stopped at 18) produced 119 818 sources in
+38 files and 15 MB of cache before reaching the dense Galactic plane, where
+regions subdivide down to level 5. At 160 bytes per source, a complete DR4
+catalogue is therefore expected in the **hundreds of megabytes**, not the
+tens: the size cannot be fixed until the blockage below is resolved.
 
-Timing: about 12.6 s per level-2 region, so a full-sky run is expected to take
-**≈ 2.7 hours** (768 regions plus subdivisions); the estimate is linear in the
-number of regions and was not extrapolated from a full run.
+Timing: about 12–20 s for a quiet level-2 region, but plane regions subdivide
+and cost 80–300 s each. A full-sky run is therefore measured in **many hours**
+and must not be started on the strength of the quiet-region figure.
+
+## Blockage before a full download
+
+The criteria above are the DR3 criteria, applied unchanged. They are **not
+valid as-is on DR4**: the release contains a population of faint spurious
+astrometric solutions that pass `parallax ≥ 10` and `parallax_over_error ≥ 10`
+because their formal errors are small. Measured in one 0.5° cone:
+
+| Field | DR3 | DR4 |
+| --- | ---: | ---: |
+| Anticentre, b ≈ 0 | 9 | 10 |
+| High latitude (60°, 60°) | 5 | 13 |
+| Galactic centre direction (281.3°, −7.2°) | 22 | **836** |
+
+In the crowded region (level-4 pixel 1888, 25 deg², 7 649 rows): median
+`phot_g_mean_mag` 20.8, median `parallax` 18.7 mas, 10 % of rows claiming a
+distance under 10 pc, **median `ruwe` 3.3** (90th percentile 14.4), median
+`astrometric_excess_noise` 12 mas. Only 7 % of those rows have `ruwe < 1.4`.
+In a quiet field the same query gives a median `ruwe` of 1.03 and a median
+magnitude of 15.2, so the criteria behave correctly away from the plane.
+
+Consequence: a whole-sky DR4 acquisition with the DR3 criteria would ingest
+hundreds of thousands of spurious nearby stars, concentrated exactly where the
+catalogue is most useful. The full download is therefore **on hold**. It needs
+a quality decision first, expressed as a predicate such as
+`AND ruwe < 1.4 AND astrometric_excess_noise < 2` (which keeps 306 of the
+7 649 rows in that field, against 565 with `ruwe` alone). The threshold belongs
+to a scientific decision, so it was not silently applied here: the engine still
+runs the DR3 criteria, and the DR4 columns needed to support such a cut are
+already downloaded with every row.
 
 ## Commands
+
+**Do not launch the full-sky command before the quality predicate above is
+decided**: it would ingest the spurious solutions described above. The commands
+below are the ones the engine accepts today.
 
 Pilot (21 regions, 2.7 % of the sky, writes
 `C:\GAIA_Data\DR4\raw\gaia_dr4_sample_100pc.parquet`):
