@@ -12,8 +12,9 @@ GAIA Explorer has been developed and tested on **Windows** with:
 | npm | 11.20.0 |
 | three.js | 0.187.0 |
 
-No other platform has been validated. See [Portability](#portability) below
-before trying Linux or macOS.
+Linux **aarch64** was validated on 7 December 2026 with the same versions: see
+[Linux (aarch64)](#linux-aarch64). macOS remains unvalidated. See
+[Portability](#portability) below.
 
 Python packages are pinned in `requirements.txt` (direct dependencies) and
 `requirements-lock.txt` (full resolved environment). JavaScript dependencies
@@ -38,6 +39,83 @@ a new Python 3.14.7 virtual environment installed from `requirements-lock.txt`
 runs the full Python suite, and `npm ci` in a copy of `web/` reinstalls
 `three@0.187.0` and passes the JavaScript suite. No dependency had to be
 changed or upgraded for the test.
+
+## Linux (aarch64)
+
+Both suites were run on Linux on 7 December 2026, on an Ubuntu 22.04 LTS
+aarch64 machine (1 vCPU, 6 GiB RAM), with the versions above unchanged:
+
+| Check | Result |
+|---|---|
+| Python suite | 719 passed, 0 failed, 0 skipped (7 s) |
+| JavaScript suite | 331 passed, 0 failed |
+| Syntax check (`web/check_syntax.mjs`) | 42 files, 0 error |
+| Peak resident memory of the Python suite | 202 MiB |
+| Acquisition lock, two independent processes | second process refused; lock released by the kernel after `SIGKILL` of the holder |
+
+The Windows run has one skip — `test_posix_branch_uses_fcntl_without_msvcrt`,
+guarded to POSIX — so the two totals differ by exactly that test.
+
+```bash
+python3.14 -m venv .venv
+. .venv/bin/activate
+pip install --only-binary :all: -r requirements-lock.txt
+cd web && npm ci && cd ..
+python -m pytest -q
+cd web && npm test
+```
+
+`--only-binary :all:` makes the install refuse to build from a source
+distribution. Every pin publishes a CPython 3.14 `manylinux` `aarch64` wheel, so
+nothing is compiled; if a future pin loses that property, the command fails
+instead of starting a long build on a small machine. `uv` installs the same
+lock the same way (`uv pip install --only-binary :all: -r requirements-lock.txt`
+--python <venv>/bin/python) and is faster on a slow host.
+
+### Platform differences in the locked environment
+
+- `requirements-lock.txt` was generated on Windows and lists
+  `pywin32-ctypes==0.2.3`, the Windows backend of `keyring`. It is a pure-Python
+  wheel, so it installs on Linux and is never imported there: `keyring` selects
+  `secretstorage` on Linux, which pulls `jeepney`, `cryptography`, `cffi` and
+  `pycparser`. Those five distributions are **not** in the lock file, so the
+  lock is not a complete closure across platforms. They were resolved at
+  install time rather than edited into the lock, because changing pins is out of
+  scope for a platform validation; a regenerated lock with environment markers
+  would close the gap.
+- `tools/backup_snapshot.py` writes manifest entries with `\` separators, so a
+  snapshot produced on Linux keeps Windows-shaped relative paths; the reader
+  normalises both forms before comparing. Snapshots stay comparable, not
+  byte-identical, across platforms.
+- The default storage root is `$HOME/GAIA_Data` on POSIX instead of
+  `C:\GAIA_Data`; `GAIA_DATA_DIR` overrides both, and `~` is expanded.
+- `tests/test_acquisition_lock.py` takes `fcntl.flock` on POSIX instead of
+  `msvcrt.locking`, with the same lock file and the same refusal message.
+
+### Paths and permissions
+
+A deployment keeps code, tools, data and configuration separate:
+
+| Path | Owner | Mode | Contents |
+|---|---|---|---|
+| `/opt/gaia-explorer/tools` | root | 0755 | interpreters (`python/current`, `node/current`, `uv`, versioned directories behind symbolic links) |
+| `/opt/gaia-explorer/app` (created at deployment) | root | 0755 | checked-out code, read-only for the service account |
+| `/var/lib/gaia-explorer` | service account | 0750 | catalogues, caches, `acquisition.lock`, logs |
+| `/etc/gaia-explorer` | root, group = service account | 0750 | configuration |
+
+The service account never owns code or tools, so a compromised process cannot
+rewrite what it executes; it owns only its data root, which is where the lock
+file is created. Every directory on the path to an interpreter must be
+traversable by the service account.
+
+### Remaining limitations on Linux
+
+- No real acquisition has been run there: the suites are offline, and the Gaia
+  catalogue was never downloaded on the Linux host, so the TAP download path,
+  the HEALPix splitting and the disk budget were exercised only on Windows.
+- The interface was not driven in a browser on Linux.
+- The workflow in `.github/workflows/ci.yml` still runs on `windows-latest`
+  only.
 
 ## Storage configuration
 
@@ -265,10 +343,10 @@ the other was never a blocker on a recent Python:
 | `src/storage/cache.py` | `Path.is_junction()` | none on Python 3.12+: the method exists on every platform and returns `False` outside Windows. Python 3.10 and earlier would raise `AttributeError` |
 
 The storage root is configurable, so no code path contains a machine
-directory. **Linux is nevertheless unvalidated**: both suites have only been run
-on Windows, and the POSIX branch of the acquisition lock has not been executed
-anywhere. Running both suites on the deployment host is the validation step
-that remains before any cross-platform claim.
+directory. Both suites now also run on **Linux aarch64** (7 December 2026), the
+POSIX branch of the acquisition lock included, so the portability claim covers
+Windows and Linux aarch64. macOS remains untested and the CI still runs on
+`windows-latest` only.
 
 ## Troubleshooting
 

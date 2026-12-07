@@ -289,9 +289,11 @@ python -m pytest -q          # Python
 Push-Location web; npm test; Pop-Location   # JavaScript
 ```
 
-At the current commit: **695 Python tests** and **331 JavaScript tests**, all
-passing. One more test — the POSIX branch of the acquisition lock — is skipped
-on Windows and runs on Linux. The suites are offline — network access and filesystem writes are
+At the current commit: **719 Python tests** and **331 JavaScript tests**. All
+pass. On Windows one of them — the POSIX branch of the acquisition lock — is
+skipped and reported as such (718 passed, 1 skipped); on Linux aarch64 all 719
+run, and the JavaScript suite and the 42-file syntax check pass unchanged
+(7 December 2026, `docs/installation.md`). The suites are offline — network access and filesystem writes are
 mocked, and the offline test fails the run if either is attempted.
 
 `tests/test_interface_structure.py` parses `web/index.html`, `web/atlas.css`, the
@@ -394,11 +396,12 @@ These are properties of the current implementation, not future work items:
 - **Illustrative stellar colours**, not a calibrated rendering.
 - **Untrusted individual quality.** Gaia quality indicators such as `ruwe` are
   not yet used.
-- **Windows validated only.** Windows is the development platform; Linux is the
-  intended deployment target but no suite has been run there. The acquisition
-  lock uses `msvcrt` on Windows and `fcntl.flock` on POSIX, and
-  `Path.is_junction()` exists on every platform from Python 3.12; the POSIX
-  branch itself is untested.
+- **Windows and Linux aarch64 validated only.** Windows is the development
+  platform and the CI target; both suites also ran on Linux aarch64 on
+  7 December 2026 (see [Linux (aarch64)](docs/installation.md#linux-aarch64)).
+  The acquisition lock uses `msvcrt` on Windows and `fcntl.flock` on POSIX, and
+  `Path.is_junction()` exists on every platform from Python 3.12. macOS is
+  untested, and no real acquisition has been performed on Linux.
 - **Single-machine, single-user server.** All data is held in RAM; the design
   targets a 100 pc catalogue, not the full release.
 - **Interface validation is partial.** The layout was first checked on
@@ -426,7 +429,7 @@ These are properties of the current implementation, not future work items:
    has run green on `main` since 1 December 2026.
 7. Scientific and technical corrections (uncertainty propagation, quality
    indicators, portability). The acquisition lock is portable in code since
-   TF03-B; Linux execution remains to be validated.
+   TF03-B, and its POSIX branch runs on Linux since the Linux validation.
 8. Hardware measurement (TF02) — closed for the owner's laptop: 60 FPS in the
    six scenarios, within the limits stated in
    [docs/benchmarks.md](docs/benchmarks.md).
@@ -435,8 +438,8 @@ These are properties of the current implementation, not future work items:
 10. Adaptation to Gaia DR4.
 11. Autonomous operation and restoration (TF03) — closed for the validated
     Windows perimeter: audit, documentation corrections, portable acquisition
-    lock, verified snapshot and a tested restore. The Linux validation and the
-    deployment procedure there remain open.
+    lock, verified snapshot and a tested restore. The Linux validation is done;
+    the deployment procedure there remains open.
 12. Final validation and publication.
 
 **Gaia DR4** is announced by ESA for **2 December 2026, 12:00 CET**. It is not
