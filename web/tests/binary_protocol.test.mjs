@@ -1,12 +1,49 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { createHash } from "node:crypto";
+
 import {
     BINARY_PROTOCOL_VERSION,
+    CATALOGUE_GENERATION_HEADER,
+    CatalogueGenerationError,
     validateBinaryMetadata,
     validateBinaryContent,
-    decodeFloat32LE
+    decodeFloat32LE,
+    fetchCatalogueStream,
+    verifyStreamContent
 } from "../binary_protocol.js";
+
+
+const GENERATION = "0123456789abcdef0123456789abcdef";
+
+
+function makeStreams(count) {
+
+    const sizes = {
+        positions: count * 12,
+        colors: count * 3,
+        magnitudes: count * 4,
+        kinematics: count * 16,
+        scientific: count * 20
+    };
+
+    return Object.fromEntries(
+        Object.entries(sizes).map(([name, size]) => [
+            name,
+            {
+                url: `/api/catalogue/${GENERATION}/${name}`,
+                bytes: size,
+                compressed_bytes: size === 0
+                    ? 0
+                    : Math.ceil(size / 2),
+                content_sha256: "a".repeat(64),
+                etag: "b".repeat(32)
+            }
+        ])
+    );
+
+}
 
 
 function makeMetadata(count = 3) {
@@ -14,6 +51,8 @@ function makeMetadata(count = 3) {
     return {
 
         binary_protocol_version: 1,
+
+        catalogue_generation: GENERATION,
 
 release: "DR3",
 
@@ -72,7 +111,9 @@ source_count: count,
 
         motion_partial_count: 0,
 
-        motion_unavailable_count: 0
+        motion_unavailable_count: 0,
+
+        streams: makeStreams(count)
 
     };
 
@@ -1063,3 +1104,243 @@ for (const [index, release] of invalidReleases.entries()) {
     });
 
 }
+
+// ============================================================
+// FLUX DU CATALOGUE : TABLE, PROGRESSION, REPRISE, INTEGRITE
+// ============================================================
+
+function sha256Hex(bytes) {
+
+    return createHash("sha256")
+        .update(Buffer.from(bytes))
+        .digest("hex");
+
+}
+
+test("flux : table absente refusee", () => {
+
+    const metadata = makeMetadata();
+
+    delete metadata.streams;
+
+    assert.throws(
+        () => validateBinaryMetadata(metadata),
+        /Flux du catalogue absents/
+    );
+
+});
+
+test("flux : flux manquant refuse", () => {
+
+    const metadata = makeMetadata();
+
+    delete metadata.streams.kinematics;
+
+    assert.throws(
+        () => validateBinaryMetadata(metadata),
+        /Flux du catalogue incomplets/
+    );
+
+});
+
+test("flux : adresse d'une autre generation refusee", () => {
+
+    const metadata = makeMetadata();
+
+    metadata.streams.positions.url =
+        "/api/catalogue/" + "f".repeat(32) + "/positions";
+
+    assert.throws(
+        () => validateBinaryMetadata(metadata),
+        /Adresse du flux positions invalide/
+    );
+
+});
+
+test("flux : taille incoherente refusee", () => {
+
+    const metadata = makeMetadata();
+
+    metadata.streams.colors.bytes += 1;
+
+    assert.throws(
+        () => validateBinaryMetadata(metadata),
+        /Taille du flux colors invalide/
+    );
+
+});
+
+test("flux : empreinte invalide refusee", () => {
+
+    const metadata = makeMetadata();
+
+    metadata.streams.scientific.content_sha256 = "xyz";
+
+    assert.throws(
+        () => validateBinaryMetadata(metadata),
+        /Empreinte du flux scientific invalide/
+    );
+
+});
+
+test("flux : progression reelle jusqu'a la taille annoncee", async t => {
+
+    const payload = new Uint8Array([1, 2, 3, 4, 5, 6]);
+
+    const progress = [];
+
+    t.mock.method(globalThis, "fetch", async () => new Response(
+        payload,
+        {
+            status: 200,
+            headers: { [CATALOGUE_GENERATION_HEADER]: GENERATION }
+        }
+    ));
+
+    const buffer = await fetchCatalogueStream(
+        `/api/catalogue/${GENERATION}/positions`,
+        {
+            generation: GENERATION,
+            onProgress: (delta, cumulative) => progress.push(cumulative)
+        }
+    );
+
+    assert.equal(buffer.byteLength, payload.byteLength);
+
+    assert.equal(progress[progress.length - 1], payload.byteLength);
+
+    assert.deepEqual(
+        progress.slice().sort((a, b) => a - b),
+        progress
+    );
+
+});
+
+test("flux : une requete interrompue est retentee", async t => {
+
+    const payload = new Uint8Array([7, 7, 7]);
+
+    let calls = 0;
+
+    t.mock.method(globalThis, "fetch", async () => {
+
+        calls += 1;
+
+        if (calls === 1) {
+            throw new TypeError("reseau interrompu");
+        }
+
+        return new Response(
+            payload,
+            {
+                status: 200,
+                headers: { [CATALOGUE_GENERATION_HEADER]: GENERATION }
+            }
+        );
+
+    });
+
+    const buffer = await fetchCatalogueStream(
+        `/api/catalogue/${GENERATION}/colors`,
+        { generation: GENERATION }
+    );
+
+    assert.equal(calls, 2);
+
+    assert.equal(buffer.byteLength, 3);
+
+});
+
+test("flux : un changement de generation n'est pas retente", async t => {
+
+    let calls = 0;
+
+    t.mock.method(globalThis, "fetch", async () => {
+
+        calls += 1;
+
+        return new Response("", { status: 404 });
+
+    });
+
+    await assert.rejects(
+        fetchCatalogueStream(
+            `/api/catalogue/${GENERATION}/positions`,
+            { generation: GENERATION }
+        ),
+        error => error instanceof CatalogueGenerationError &&
+            error.fatal === true
+    );
+
+    assert.equal(calls, 1);
+
+});
+
+test("flux : generation absente du corps refusee", async t => {
+
+    t.mock.method(globalThis, "fetch", async () => new Response(
+        new Uint8Array([1]),
+        {
+            status: 200,
+            headers: {
+                [CATALOGUE_GENERATION_HEADER]: "f".repeat(32)
+            }
+        }
+    ));
+
+    await assert.rejects(
+        fetchCatalogueStream(
+            `/api/catalogue/${GENERATION}/positions`,
+            { generation: GENERATION }
+        ),
+        CatalogueGenerationError
+    );
+
+});
+
+test("empreinte de flux conforme", async () => {
+
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+
+    assert.equal(
+        await verifyStreamContent(
+            bytes.buffer,
+            sha256Hex(bytes)
+        ),
+        true
+    );
+
+});
+
+test("empreinte de flux differente refusee", async () => {
+
+    await assert.rejects(
+        verifyStreamContent(
+            new Uint8Array([9]).buffer,
+            "0".repeat(64)
+        ),
+        /corrompu/
+    );
+
+});
+
+test("empreinte de flux mal formee refusee", async () => {
+
+    await assert.rejects(
+        verifyStreamContent(new Uint8Array([1]).buffer, "abc"),
+        /Empreinte de flux invalide/
+    );
+
+});
+
+test("flux : adresse hors catalogue refusee", async () => {
+
+    await assert.rejects(
+        fetchCatalogueStream(
+            "/api/positions",
+            { generation: GENERATION }
+        ),
+        /Adresse de flux invalide/
+    );
+
+});

@@ -94,11 +94,11 @@ main.py
 lifespan()
   -> configure_uvicorn_file_logging()  <root>/logs/uvicorn.log
   -> load_cache(catalogue)          Parquet + schema and duplicate checks
-  -> compute_coordinates()          x, y, z in pc
-  -> compute_photometry()           absolute G magnitude
-  -> compute_stellar_colors()       RGB table
-  -> compute_kinematics()           velocity vectors + motion status
-  -> buffers in app.state           float32 / uint8 byte strings
+  -> build_catalogue()              coordinates, photometry, kinematics,
+                                    then the five contiguous buffers
+  -> prepare_streams()              gzip + SHA-256, once per stream, parallel
+  -> compute_generation()           id derived from the five content digests
+  -> streams in app.state           raw and compressed bytes, per generation
   -> SourceSearch, NameCache, SimbadResolver
 ```
 
@@ -106,9 +106,13 @@ lifespan()
 
 ```
 index.html
-  -> explorer.js                    scene, renderer, animation loop
-  -> fetch /api/metadata            generation id, counts, buffer sizes
-  -> fetch /api/positions etc.      binary buffers decoded into typed arrays
+  -> explorer.js                    scene, renderer
+  -> fetch /api/metadata            generation, counts, stream table
+  -> fetch core streams             positions, colours, magnitudes,
+                                    with byte progress and SHA-256 check
+  -> geometry, material, render     first image, before any science tool
+                                    exists: the camera is already live
+  -> fetch deferred streams         kinematics, scientific attributes
   -> modules                        navigation, selection, HR diagram,
                                     distance tool, filters, time control,
                                     trajectories, rankings, search
@@ -173,6 +177,39 @@ announced in `/api/metadata` (`binary_protocol_version: 1`).
 
 `motion_status` is encoded as a float in the kinematic buffer and carries the
 integer values 0 (unavailable), 1 (partial) and 2 (complete).
+
+### Catalogue delivery: compression, generation and cache
+
+On the 372 226-source catalogue the five buffers weigh 20.47 MB together
+(19.52 MiB). They are prepared once per process, at startup, and never again:
+
+- **Compression.** Each buffer is gzip-encoded once with `zlib` level 6
+  (15.10 MB for the whole catalogue in 0.42 s; level 9 reaches 14.94 MB and
+  costs 0.90 s, which is not worth half a second of startup). The compressed and
+  raw forms are both kept, so a client that does not accept gzip still gets the
+  bytes. Compression is lossless: the decompressed payload is byte-identical to
+  the buffer, which the per-stream SHA-256 proves.
+- **Generation.** `catalogue_generation` is no longer a random id: it is a
+  SHA-256 of the five content digests, salted with the protocol version, a
+  derivation version, the release and the radius. It is stable across restarts
+  for an identical catalogue (so a browser cache survives a server restart) and
+  different as soon as one served byte changes (new catalogue, new science
+  derivation, new protocol).
+- **Cache.** The five streams are served from
+  `/api/catalogue/{generation}/{stream}` with
+  `Cache-Control: private, max-age=604800, immutable`. A warm reload therefore
+  transfers the metadata (2.3 KB) and nothing else. A rebuilt catalogue changes
+  the generation, hence the URL, and is never mixed with cached bytes from the
+  previous one: the client also refuses a response whose generation header does
+  not match the metadata it read.
+- **Priority.** The first image needs positions, colours and magnitudes only
+  (5.97 MB compressed, 5.69 MiB). Kinematics and scientific attributes (9.13 MB)
+  are requested after that image is drawn, so the star field no longer waits for
+  the science products; the tools that read them are built when they arrive.
+
+A byte-plane shuffle (4-byte transpose) before gzip was measured and rejected:
+13.98 MB instead of 15.10 MB (7.4 % better) for an extra decoding pass on the
+client, which did not justify a new transport layout.
 
 Every API response carries `X-GAIA-Catalogue-Generation`. A client that sends
 an outdated generation in the request header receives HTTP 409 so it can
@@ -333,6 +370,7 @@ three.js from `web/node_modules/three`.
 | `SELECT TOP n` without `ORDER BY` | Cheap, but a truncated result is an arbitrary subset; the code therefore treats reaching the limit as a failure signal and subdivides |
 | float32 buffers for the browser | Halves memory and transfer cost, at the price of precision in interactive measurements |
 | Whole catalogue in RAM | Very fast per-request responses for ~372k sources, but the approach will not scale to the full Gaia catalogue |
+| Content-addressed streams, cached for a week | A warm reload costs one 2.3 KB metadata request, but a changed catalogue changes the URL and the client re-downloads the payload |
 
 ## Astronomical identity (DA05/DA09)
 

@@ -498,3 +498,86 @@ These runs used a 12 s window and the `HUD FPS` readout, and they predate the
 measurement rules above: no mean rate from the samples, no filter-state capture,
 and no invalidation on visibility change. They are kept as a record of the
 earlier procedure, not as a reference for the corrected one.
+
+## PC01 — initial catalogue load (measured)
+
+Measured on 7 December 2026 on the development machine, on loopback, with the
+372 226-source catalogue (sha256 `72b12fff…`, 26 661 426 bytes). The "before"
+server is commit `4141460` checked out in a separate worktree and serving the
+same catalogue on port 8020; the "after" server is the working tree on port
+8021. Both were already initialised: process start, catalogue load and stream
+preparation are excluded from the figures below.
+
+### Payload, measured on the wire
+
+| Stream | Before | After (gzip 6) | After, from cache |
+|---|---:|---:|---:|
+| positions | 4 466 712 B | 4 046 522 B | 0 B |
+| colours | 1 116 678 B | 635 474 B | 0 B |
+| magnitudes | 1 488 904 B | 1 286 924 B | 0 B |
+| **first image** | **7 072 294 B** | **5 968 920 B** | **0 B** |
+| kinematics | 5 955 616 B | 4 701 697 B | 0 B |
+| scientific | 7 444 520 B | 4 432 527 B | 0 B |
+| metadata | 977 B | 2 345 B | 2 345 B |
+| **complete load** | **20 473 407 B** | **15 105 489 B** | **2 645 B** |
+
+The resource-timing entries of the "after" page agree with curl to the byte, and
+report `transferSize: 0` for the five streams on the warm reload.
+
+### Preparation, once at startup
+
+| Level | Compressed total | Compression time |
+|---|---:|---:|
+| 6 | 15 103 144 B | 0.42 s |
+| 9 | 14 940 255 B | 0.90 s |
+
+The service log reports 0.86 s for derivation plus preparation at level 6
+(`catalogue_prepare_s`, derivation included). A 4-byte-plane shuffle before gzip
+measured 13 981 808 B (7.4 % smaller) and was rejected: it would add a decoding
+pass on the client for less than a megabyte.
+
+### Distant access, read-only
+
+`curl --resolve` to the production host on port 8443, which still runs the
+"before" code; nothing was modified there.
+
+| Item | Value |
+|---|---:|
+| Metadata round trip (established connection) | 0.33 s |
+| Positions buffer (4 466 712 B) | 4.65 s and 8.86 s, two runs |
+| Measured throughput | 0.50–0.96 MB/s |
+
+At that throughput the measured payloads correspond to about 1.4 s less before
+the first image (7.07 MB → 5.97 MB), about 27 s → 20 s for a complete cold load
+(20.47 MB → 15.10 MB), and no catalogue transfer at all on a warm reload. Those
+three figures are arithmetic on measured bytes and measured throughput; the new
+client was **not** run end to end over that link.
+
+### Wall clock on the development machine: not claimed
+
+Samples of the time from bootstrap to the first image on the same build ranged
+from 0.65 s to 5.17 s, and one further sample reached 13.9 s once four tabs of
+the same WebGL scene were open at once; this machine renders in software and was
+under load. The medians of three samples per version (3.36 s before, 2.95 s
+after) are therefore **not** a result: an eightfold spread on a single build does
+not distinguish the two versions. What the samples do show is that the work
+between receiving the core streams and drawing the first image is bounded (about
+0.45 s in the least perturbed sample), and that the HR diagram, the filters and
+the shell are no longer part of it.
+
+### Checks run for this series
+
+- `pytest`: 738 passed, 1 skipped.
+- `npm test` in `web/`: 344 passed, syntax check included.
+- Cold, warm and revalidation (`304`) responses verified with curl; a stale
+  generation answers `404` with `no-store`.
+- SHA-256 of every decompressed stream compared with the metadata digest, in
+  Python and in the browser.
+- Warm reload: five of five streams from cache, metadata alone on the wire.
+- Interrupted transfer: the loader retries once; a generation mismatch is never
+  retried (unit tests).
+- The HR diagram drew 281 600 non-transparent pixels and computed its normal
+  statistics from the deferred scientific stream. Interactive checks that need
+  `requestAnimationFrame` (live filtering, time playback) could not be driven
+  here: the embedded browser keeps the page hidden, and Chrome suspends animation
+  frames in a hidden page.

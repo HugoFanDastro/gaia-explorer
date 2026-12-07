@@ -15,8 +15,12 @@ startup; if the catalogue cannot be loaded, the process fails to start.
 
 If a request carries a generation that differs from the loaded one, the server
 answers **409** with a JSON body `{"detail": "Generation du catalogue obsolete."}`
-and the current generation header. API responses are always
-`Cache-Control: no-store`.
+and the current generation header.
+
+The cache policy is scoped. The generation-addressed stream routes are the only
+cacheable API responses (`private, max-age=604800, immutable`, see
+[Generation-addressed streams](#generation-addressed-streams)); every other API
+response is `Cache-Control: no-store`.
 
 Every response also carries the security headers described in
 [architecture.md](architecture.md#security-model).
@@ -43,7 +47,7 @@ server is still loading, the connection is refused. There is no separate
 | Field | Meaning |
 |---|---|
 | `binary_protocol_version` | `1` |
-| `catalogue_generation` | Opaque id, changes at each load |
+| `catalogue_generation` | Cache address of the served payload: derived from the SHA-256 of every stream, the protocol version and the derivation version. Stable across restarts for an identical catalogue, different as soon as one served byte changes |
 | `release`, `radius_pc`, `source_count` | Catalogue identity |
 | `reference_epoch`, `max_simulation_years` | `2016.0`, `100000` |
 | `motion_complete_count`, `motion_partial_count`, `motion_unavailable_count` | Kinematic state counts |
@@ -52,7 +56,9 @@ server is still loading, the connection is refused. There is no separate
 | `scientific_*` | Scientific buffer description (5 components) |
 | `color_*` | Colour buffer description |
 | `magnitude_*` | Absolute magnitude buffer description |
-| `catalogue_memory_bytes`, `loading_time_s` | Server-side statistics |
+| `streams` | One entry per stream: `url`, `bytes`, `compressed_bytes`, `content_sha256`, `etag` |
+| `stream_encoding`, `stream_cache_control` | Transport of the streams: `gzip`, and the directive they carry (`private, max-age=604800, immutable`) |
+| `catalogue_memory_bytes`, `catalogue_prepare_s`, `loading_time_s` | Server-side statistics |
 
 ### Binary buffers
 
@@ -65,6 +71,44 @@ All are `application/octet-stream`, little-endian, in catalogue row order.
 | `GET /api/magnitudes` | absolute G magnitude — float32 |
 | `GET /api/kinematics` | vx, vy, vz (pc/yr) and `motion_status` — float32 |
 | `GET /api/scientific` | distance_pc, bp_rp, parallax_snr, proper_motion_available, radial_velocity_available — float32 |
+
+These five routes are kept for clients that predate generation addressing.
+They answer the same bytes, gzip-encoded when the client accepts it, and stay
+`Cache-Control: no-store`.
+
+#### Generation-addressed streams
+
+```
+GET /api/catalogue/{generation}/positions
+GET /api/catalogue/{generation}/colors
+GET /api/catalogue/{generation}/magnitudes
+GET /api/catalogue/{generation}/kinematics
+GET /api/catalogue/{generation}/scientific
+```
+
+One stream of one catalogue generation. The URL is the cache address: the bytes
+it names never change, so the response is `Cache-Control: private, max-age=604800,
+immutable`. The client takes the URL from the `streams` table of `/api/metadata`
+rather than building it, and sends the generation header as usual.
+
+The payload is the same little-endian buffer as the legacy route, gzip-encoded
+when the request accepts it (`Content-Encoding: gzip`, `Vary: Accept-Encoding`) and
+sent raw otherwise. Compression is lossless; no precision is reduced.
+
+| Header | Meaning |
+|---|---|
+| `ETag` | `"<sha256 of the decompressed bytes, first 32 hex>"` |
+| `X-GAIA-Stream-Sha256` | Full SHA-256 of the decompressed bytes |
+| `Content-Encoding: gzip` | Present when the client accepts gzip |
+
+An `If-None-Match` carrying the current tag answers **304** with the same ETag
+and cache directive. A generation other than the loaded one, an unknown stream
+name, or a stream that is not prepared answers **404** with
+`Cache-Control: no-store`; a client that receives it is told to reload.
+
+The first image needs three of the five streams (positions, colours,
+magnitudes). Kinematics and scientific attributes are requested only after that
+image is drawn, so the science tools appear slightly later than the stars.
 
 ### `GET /api/source/{index}`
 

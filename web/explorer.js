@@ -17,12 +17,17 @@ import { setupHRDiagram } from "./hr_diagram.js";
 import { setupDistanceTool } from "./distance_tool.js";
 import { decodeKinematicData } from "./kinematic_data.js";
 import {
+    DEFERRED_STREAMS,
+    FIRST_FRAME_STREAMS,
     validateBinaryMetadata,
     decodeFloat32LE,
-    validateBinaryContent,
+    validateCoreContent,
+    validateDataContent,
     validateCatalogueGeneration,
     validateResponseGeneration,
-    setCatalogueGeneration
+    setCatalogueGeneration,
+    fetchCatalogueStream,
+    verifyStreamContent
 } from "./binary_protocol.js";
 import { setupTimeController } from "./time_controller.js";
 import { setupTrajectories } from "./trajectories.js";
@@ -146,6 +151,11 @@ async function main() {
 
     const start = performance.now();
 
+    // Depart du bootstrap module : la meme origine que l'etiquette « temps de
+    // chargement » du panneau de rendu, donc les deux chiffres sont
+    // comparables d'une version a l'autre.
+    performance.mark("gaia:bootstrap");
+
     const scene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(
@@ -200,6 +210,15 @@ async function main() {
 
     const statusElement =
         document.getElementById("status");
+
+    // Progression reelle : les octets recus, jamais un pourcentage invente.
+    const setStatus = text => {
+
+        if (!contextLost) {
+            statusElement.textContent = text;
+        }
+
+    };
 
     const fpsLabel =
         document.getElementById("fps-label");
@@ -268,42 +287,24 @@ async function main() {
     controls.minDistance = 0.1;
     controls.maxDistance = 600;
 
-    // Acquisition locale des donnees
+    // Catalogue : metadonnees, puis les trois flux de la premiere image.
+    //
+    // Le client ne construit aucune adresse : la table `streams` des
+    // metadonnees nomme chaque flux pour la generation lue. Un flux perdu est
+    // retente une fois ; un changement de generation demande un rechargement.
 
-    const [
-        metadataResponse,
-        positionsResponse,
-        colorsResponse,
-        magnitudesResponse,
-        scientificResponse,
-        kinematicResponse
-    ] = await Promise.all([
+    setStatus("Catalogue : metadonnees…");
 
-        fetch("/api/metadata"),
+    const metadataResponse = await fetch(
+        "/api/metadata",
+        { cache: "no-store" }
+    );
 
-        fetch("/api/positions"),
-
-        fetch("/api/colors"),
-
-        fetch("/api/magnitudes"),
-
-        fetch("/api/scientific"),
-
-        fetch("/api/kinematics")
-
-    ]);
-
-    if (
-        !metadataResponse.ok ||
-        !positionsResponse.ok ||
-        !colorsResponse.ok ||
-        !magnitudesResponse.ok ||
-        !scientificResponse.ok ||
-        !kinematicResponse.ok
-    ) {
+    if (!metadataResponse.ok) {
 
         throw new Error(
-            "Erreur de chargement API"
+            "Metadonnees du catalogue indisponibles " +
+            "(HTTP " + metadataResponse.status + ")."
         );
 
     }
@@ -316,126 +317,90 @@ async function main() {
 
     validateCatalogueGeneration(generation);
 
-    for (const response of [
-        metadataResponse,
-        positionsResponse,
-        colorsResponse,
-        magnitudesResponse,
-        scientificResponse,
-        kinematicResponse
-    ]) {
+    validateResponseGeneration(metadataResponse, generation);
 
-        validateResponseGeneration(
-            response,
-            generation
-        );
+    // Toute requete ulterieure porte la generation lue ici : deux catalogues
+    // ne peuvent pas se melanger dans une meme page.
+    setCatalogueGeneration(generation);
 
-    }
+    const coreReceived = new Map();
 
-    const kinematicBuffer =
-        await kinematicResponse.arrayBuffer();
-
-    if (
-        kinematicBuffer.byteLength !==
-        metadata.kinematic_bytes
-    ) {
-
-        throw new Error(
-            "Metadonnees cinematiques incoherentes."
-        );
-
-    }
-
-    const kinematicData = decodeKinematicData(
-        kinematicBuffer,
-        metadata.source_count
+    const coreBytes = FIRST_FRAME_STREAMS.reduce(
+        (total, name) => total + metadata.streams[name].bytes,
+        0
     );
 
-    if (
-        kinematicData.counts.complete !==
-        metadata.motion_complete_count ||
+    const coreProgress = (name, bytes) => {
 
-        kinematicData.counts.partial !==
-        metadata.motion_partial_count ||
+        coreReceived.set(name, bytes);
 
-        kinematicData.counts.unavailable !==
-        metadata.motion_unavailable_count
-    ) {
+        let received = 0;
 
-        throw new Error(
-            "Effectifs cinematiques incoherents."
+        for (const value of coreReceived.values()) {
+            received += value;
+        }
+
+        setStatus(
+            "Etoiles : " +
+            Math.min(
+                100,
+                Math.round(100 * received / coreBytes)
+            ) +
+            " %"
         );
 
-    }
+    };
 
-    const buffer = await positionsResponse.arrayBuffer();
-    const colorBuffer = await colorsResponse.arrayBuffer();
+    const coreBuffers = await Promise.all(
+        FIRST_FRAME_STREAMS.map(async name => {
 
-    const magnitudeBuffer =
-        await magnitudesResponse.arrayBuffer();
+            const entry = metadata.streams[name];
 
-    const scientificBuffer =
-        await scientificResponse.arrayBuffer();
+            const buffer = await fetchCatalogueStream(
+                entry.url,
+                {
+                    generation,
+                    onProgress: (delta, cumulative) =>
+                        coreProgress(name, cumulative)
+                }
+            );
 
-    if (
-        scientificBuffer.byteLength !==
-        metadata.scientific_bytes ||
+            if (buffer.byteLength !== entry.bytes) {
 
-        scientificBuffer.byteLength !==
-        metadata.source_count * 5 * 4
-    ) {
+                throw new Error(
+                    "Taille du flux " + name + " incorrecte."
+                );
 
-        throw new Error(
-            "Taille des donnees scientifiques incorrecte."
-        );
+            }
 
-    }
+            // Preuve que le corps decompresse est exactement celui derive
+            // par le serveur pour cette generation.
+            await verifyStreamContent(
+                buffer,
+                entry.content_sha256
+            );
 
-    const scientificData =
-        decodeFloat32LE(scientificBuffer);
+            return buffer;
 
-    if (
-        magnitudeBuffer.byteLength !==
-        metadata.magnitude_bytes ||
+        })
+    );
 
-        magnitudeBuffer.byteLength !==
-        metadata.source_count * 4
-    ) {
+    const [
+        positionBuffer,
+        colorBuffer,
+        magnitudeBuffer
+    ] = coreBuffers;
 
-        throw new Error(
-            "Taille des magnitudes incorrecte"
-        );
-
-    }
-
-    const magnitudes =
-        decodeFloat32LE(magnitudeBuffer);
-
-    if (buffer.byteLength !== metadata.position_bytes) {
-        throw new Error("Taille des positions incorrecte");
-    }
-
-    if (
-        colorBuffer.byteLength !== metadata.color_bytes ||
-        colorBuffer.byteLength !== metadata.source_count * 3
-    ) {
-        throw new Error("Taille des couleurs incorrecte");
-    }
-
-    const positions = decodeFloat32LE(buffer);
+    const positions = decodeFloat32LE(positionBuffer);
     const colors = new Uint8Array(colorBuffer);
-
-    if (positions.length !== metadata.source_count * 3) {
-        throw new Error("Nombre de coordonnees incorrect");
-    }
+    const magnitudes = decodeFloat32LE(magnitudeBuffer);
 
     const validationStart = performance.now();
 
-    validateBinaryContent(
+    validateCoreContent(
         positions,
         colors,
         magnitudes,
-        scientificData,
         metadata.source_count
     );
 
@@ -444,6 +409,8 @@ async function main() {
         (performance.now() - validationStart).toFixed(2) +
         " ms"
     );
+
+    performance.mark("gaia:core-ready");
 
     const magnitudeValid =
         new Float32Array(metadata.source_count);
@@ -464,7 +431,6 @@ async function main() {
     }
 
     configureTimeScience(metadata);
-    setCatalogueGeneration(generation);
 
     const catalogueRelease = metadata.release;
 
@@ -524,10 +490,21 @@ async function main() {
         new THREE.BufferAttribute(magnitudeValid, 1)
     );
 
+    // Attributs scientifiques neutres pour la premiere image : aucune source
+    // n'est masquee, et a l'epoque de reference aucune position n'est
+    // propagee. Les deux flux differes remplacent ces tableaux juste apres.
+    geometry.setAttribute(
+        "scientificVisible",
+        new THREE.BufferAttribute(
+            new Float32Array(metadata.source_count).fill(1),
+            1
+        )
+    );
+
     geometry.setAttribute(
         "stellarVelocity",
         new THREE.BufferAttribute(
-            kinematicData.velocities,
+            new Float32Array(metadata.source_count * 3),
             3
         )
     );
@@ -535,37 +512,16 @@ async function main() {
     geometry.setAttribute(
         "motionStatus",
         new THREE.BufferAttribute(
-            kinematicData.statuses,
+            new Float32Array(metadata.source_count),
             1
         )
     );
 
     geometry.computeBoundingSphere();
 
-    const scientificFilters = setupScientificFilters(
-        geometry,
-        scientificData
-    );
-
-    const hrDiagram = setupHRDiagram(
-        geometry,
-        scientificData,
-        scientificFilters
-    );
-
     const material = createStellarMaterial(renderer);
 
     setupPhotometricControls(material);
-
-    const timeController = setupTimeController(
-        geometry,
-        material,
-        metadata
-    );
-
-    scientificFilters.setTimeController(
-        timeController
-    );
 
     const stars = new THREE.Points(
         geometry,
@@ -672,7 +628,239 @@ async function main() {
 
     navigation.attachAutopilot(autopilot);
 
-    const distanceTool = setupDistanceTool(
+    // Outils scientifiques : ils lisent les flux differes, donc ils sont
+    // construits apres la premiere image. La boucle ci-dessous les tolere
+    // absents jusque-la, sans figer la camera ni l'affichage.
+
+    let scientificFilters = null;
+    let hrDiagram = null;
+    let timeController = null;
+    let distanceTool = null;
+    let trajectories = null;
+    let selection = null;
+    let annotation = null;
+    let shell = null;
+
+    let frames = 0;
+    let lastTime = performance.now();
+
+    renderer.setAnimationLoop(() => {
+
+        if (contextLost) {
+
+            frames = 0;
+            lastTime = performance.now();
+
+            return;
+
+        }
+
+        if (clockResetPending) {
+
+            timeController?.resetClock();
+
+            clockResetPending = false;
+
+        }
+
+        timeController?.update();
+
+        scientificFilters?.updateTime();
+
+        autopilot.update();
+
+        if (navigation.shouldUpdateOrbit()) {
+            controls.update();
+        }
+
+        navigation.update();
+
+        selection?.update();
+
+        distanceTool?.update();
+
+        trajectories?.update();
+
+        updateSun();
+
+        annotation?.update();
+
+        shell?.update();
+
+        renderer.render(scene, camera);
+
+        frames++;
+
+        const now = performance.now();
+        const elapsed = now - lastTime;
+
+        if (elapsed >= 1000) {
+
+            const fps = frames * 1000 / elapsed;
+
+            if (fpsLabel) {
+                fpsLabel.textContent =
+                    "FPS : " + fps.toFixed(1);
+            }
+
+            if (fpsValue) {
+                fpsValue.textContent = fps.toFixed(1);
+            }
+
+            frames = 0;
+            lastTime = now;
+
+        }
+
+    });
+
+    // Premiere image : positions, couleurs et magnitudes suffisent a dessiner
+    // le champ exact a l'epoque de reference. Rien ici n'attend les deux flux
+    // scientifiques, qui pesent les deux tiers du catalogue.
+
+    if (!contextLost) {
+        renderer.render(scene, camera);
+    }
+
+    performance.mark("gaia:first-frame");
+
+    setStatus("Etoiles affichees · donnees scientifiques…");
+
+    // Flux differes : seuls les outils scientifiques les lisent.
+
+    const dataReceived = new Map();
+
+    const dataBytes = DEFERRED_STREAMS.reduce(
+        (total, name) => total + metadata.streams[name].bytes,
+        0
+    );
+
+    const dataProgress = (name, bytes) => {
+
+        dataReceived.set(name, bytes);
+
+        let received = 0;
+
+        for (const value of dataReceived.values()) {
+            received += value;
+        }
+
+        setStatus(
+            "Donnees scientifiques : " +
+            Math.min(
+                100,
+                Math.round(100 * received / dataBytes)
+            ) +
+            " %"
+        );
+
+    };
+
+    const deferredBuffers = await Promise.all(
+        DEFERRED_STREAMS.map(async name => {
+
+            const entry = metadata.streams[name];
+
+            const buffer = await fetchCatalogueStream(
+                entry.url,
+                {
+                    generation,
+                    onProgress: (delta, cumulative) =>
+                        dataProgress(name, cumulative)
+                }
+            );
+
+            if (buffer.byteLength !== entry.bytes) {
+
+                throw new Error(
+                    "Taille du flux " + name + " incorrecte."
+                );
+
+            }
+
+            await verifyStreamContent(
+                buffer,
+                entry.content_sha256
+            );
+
+            return buffer;
+
+        })
+    );
+
+    const [
+        kinematicBuffer,
+        scientificBuffer
+    ] = deferredBuffers;
+
+    const kinematicData = decodeKinematicData(
+        kinematicBuffer,
+        metadata.source_count
+    );
+
+    if (
+        kinematicData.counts.complete !==
+        metadata.motion_complete_count ||
+
+        kinematicData.counts.partial !==
+        metadata.motion_partial_count ||
+
+        kinematicData.counts.unavailable !==
+        metadata.motion_unavailable_count
+    ) {
+
+        throw new Error(
+            "Effectifs cinematiques incoherents."
+        );
+
+    }
+
+    const scientificData =
+        decodeFloat32LE(scientificBuffer);
+
+    validateDataContent(
+        positions,
+        scientificData,
+        metadata.source_count
+    );
+
+    performance.mark("gaia:data-ready");
+
+    // Les tableaux neutres de la premiere image recoivent leurs valeurs.
+    geometry.attributes.stellarVelocity.array.set(
+        kinematicData.velocities
+    );
+
+    geometry.attributes.stellarVelocity.needsUpdate = true;
+
+    geometry.attributes.motionStatus.array.set(
+        kinematicData.statuses
+    );
+
+    geometry.attributes.motionStatus.needsUpdate = true;
+
+    scientificFilters = setupScientificFilters(
+        geometry,
+        scientificData
+    );
+
+    hrDiagram = setupHRDiagram(
+        geometry,
+        scientificData,
+        scientificFilters
+    );
+
+    timeController = setupTimeController(
+        geometry,
+        material,
+        metadata
+    );
+
+    scientificFilters.setTimeController(
+        timeController
+    );
+
+    distanceTool = setupDistanceTool(
         scene,
         camera,
         controls,
@@ -682,13 +870,13 @@ async function main() {
         catalogueRelease
     );
 
-    const trajectories = setupTrajectories(
+    trajectories = setupTrajectories(
         stars,
         camera,
         timeController
     );
 
-    const selection = setupSelection(
+    selection = setupSelection(
         scene,
         camera,
         renderer,
@@ -714,7 +902,7 @@ async function main() {
 
     const designations = setupDesignations();
 
-    const annotation = setupStarAnnotation(
+    annotation = setupStarAnnotation(
         camera,
         selection,
         {
@@ -729,7 +917,7 @@ async function main() {
         () => annotation.invalidate()
     );
 
-    const shell = setupAtlasShell({
+    shell = setupAtlasShell({
 
         navigation,
 
@@ -762,7 +950,7 @@ async function main() {
     catalogueReady = true;
 
     if (!contextLost) {
-        statusElement.textContent = "Catalogue chargé";
+        setStatus("Catalogue chargé");
     }
 
     // Adaptation de la fenetre
@@ -781,9 +969,12 @@ async function main() {
 
     });
 
+    // Image complete : les outils scientifiques sont branches.
     if (!contextLost) {
         renderer.render(scene, camera);
     }
+
+    performance.mark("gaia:science-ready");
 
     const loadingLabel = document.getElementById("loading");
 
@@ -792,79 +983,6 @@ async function main() {
             ((performance.now() - start) / 1000)
                 .toFixed(2) + " s";
     }
-
-    let frames = 0;
-    let lastTime = performance.now();
-
-    renderer.setAnimationLoop(() => {
-
-        if (contextLost) {
-
-            frames = 0;
-            lastTime = performance.now();
-
-            return;
-
-        }
-
-        if (clockResetPending) {
-
-            timeController.resetClock();
-
-            clockResetPending = false;
-
-        }
-
-        timeController.update();
-
-        scientificFilters.updateTime();
-
-        autopilot.update();
-
-        if (navigation.shouldUpdateOrbit()) {
-            controls.update();
-        }
-
-        navigation.update();
-
-        selection.update();
-
-        distanceTool.update();
-
-        trajectories.update();
-
-        updateSun();
-
-        annotation.update();
-
-        shell.update();
-
-        renderer.render(scene, camera);
-
-        frames++;
-
-        const now = performance.now();
-        const elapsed = now - lastTime;
-
-        if (elapsed >= 1000) {
-
-            const fps = frames * 1000 / elapsed;
-
-            if (fpsLabel) {
-                fpsLabel.textContent =
-                    "FPS : " + fps.toFixed(1);
-            }
-
-            if (fpsValue) {
-                fpsValue.textContent = fps.toFixed(1);
-            }
-
-            frames = 0;
-            lastTime = now;
-
-        }
-
-    });
 
 }
 

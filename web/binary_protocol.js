@@ -2,6 +2,34 @@ export const BINARY_PROTOCOL_VERSION = 1;
 export const CATALOGUE_GENERATION_HEADER =
     "X-GAIA-Catalogue-Generation";
 
+//: Flux necessaires a la premiere image : geometrie et brillance des points.
+//: Ils sont demandes en premier, avant tout le reste.
+export const FIRST_FRAME_STREAMS = Object.freeze([
+    "positions",
+    "colors",
+    "magnitudes"
+]);
+
+//: Flux que seuls les outils scientifiques lisent. Ils arrivent apres la
+//: premiere image et sont verifies avant d'etre branches.
+export const DEFERRED_STREAMS = Object.freeze([
+    "kinematics",
+    "scientific"
+]);
+
+export const STREAM_NAMES = Object.freeze([
+    ...FIRST_FRAME_STREAMS,
+    ...DEFERRED_STREAMS
+]);
+
+const STREAM_BYTES_FIELD = Object.freeze({
+    positions: "position_bytes",
+    colors: "color_bytes",
+    magnitudes: "magnitude_bytes",
+    kinematics: "kinematic_bytes",
+    scientific: "scientific_bytes"
+});
+
 export function validateCatalogueGeneration(generation) {
 
     if (
@@ -126,6 +154,96 @@ function requireComponents(actual, expected, field) {
 }
 
 
+function validateStreamTable(metadata) {
+
+    const table = metadata.streams;
+
+    if (
+        table === null ||
+        typeof table !== "object" ||
+        Array.isArray(table)
+    ) {
+
+        throw new Error("Flux du catalogue absents.");
+
+    }
+
+    validateCatalogueGeneration(metadata.catalogue_generation);
+
+    if (
+        Object.keys(table).length !== STREAM_NAMES.length ||
+        STREAM_NAMES.some(name => !(name in table))
+    ) {
+
+        throw new Error("Flux du catalogue incomplets.");
+
+    }
+
+    for (const name of STREAM_NAMES) {
+
+        const entry = table[name];
+
+        if (
+            entry === null ||
+            typeof entry !== "object" ||
+            Array.isArray(entry)
+        ) {
+
+            throw new Error(`Flux ${name} invalide.`);
+
+        }
+
+        // L'adresse est construite a partir de la generation annoncee : le
+        // serveur ne peut pas renvoyer un client vers un autre catalogue.
+        if (
+            entry.url !==
+            "/api/catalogue/" +
+            metadata.catalogue_generation +
+            "/" +
+            name
+        ) {
+
+            throw new Error(`Adresse du flux ${name} invalide.`);
+
+        }
+
+        if (
+            !Number.isSafeInteger(entry.bytes) ||
+            entry.bytes < 0 ||
+            entry.bytes !== metadata[STREAM_BYTES_FIELD[name]]
+        ) {
+
+            throw new Error(`Taille du flux ${name} invalide.`);
+
+        }
+
+        if (
+            !Number.isSafeInteger(entry.compressed_bytes) ||
+            entry.compressed_bytes < 0 ||
+            entry.compressed_bytes > entry.bytes ||
+            (entry.bytes > 0 && entry.compressed_bytes === 0)
+        ) {
+
+            throw new Error(
+                `Taille compressee du flux ${name} invalide.`
+            );
+
+        }
+
+        if (
+            typeof entry.content_sha256 !== "string" ||
+            !/^[0-9a-f]{64}$/.test(entry.content_sha256)
+        ) {
+
+            throw new Error(`Empreinte du flux ${name} invalide.`);
+
+        }
+
+    }
+
+}
+
+
 export function validateBinaryMetadata(metadata) {
 
     if (
@@ -230,6 +348,8 @@ export function validateBinaryMetadata(metadata) {
 
     }
 
+    validateStreamTable(metadata);
+
     const counts = [
 
         metadata.motion_complete_count,
@@ -309,13 +429,7 @@ export function decodeFloat32LE(
 
 }
 
-export function validateBinaryContent(
-    positions,
-    colors,
-    magnitudes,
-    scientificData,
-    sourceCount
-) {
+function requireSourceCount(sourceCount) {
 
     if (
         !Number.isSafeInteger(sourceCount) ||
@@ -329,11 +443,28 @@ export function validateBinaryContent(
 
     }
 
+}
+
+
+/**
+ * Controles des flux de la premiere image : positions, couleurs, magnitudes.
+ *
+ * Ils s'executent avant le premier rendu, sur les seules donnees necessaires
+ * pour le produire.
+ */
+export function validateCoreContent(
+    positions,
+    colors,
+    magnitudes,
+    sourceCount
+) {
+
+    requireSourceCount(sourceCount);
+
     if (
         !(positions instanceof Float32Array) ||
         !(colors instanceof Uint8Array) ||
-        !(magnitudes instanceof Float32Array) ||
-        !(scientificData instanceof Float32Array)
+        !(magnitudes instanceof Float32Array)
     ) {
 
         throw new Error(
@@ -345,8 +476,7 @@ export function validateBinaryContent(
     if (
         positions.length !== sourceCount * 3 ||
         colors.length !== sourceCount * 3 ||
-        magnitudes.length !== sourceCount ||
-        scientificData.length !== sourceCount * 5
+        magnitudes.length !== sourceCount
     ) {
 
         throw new Error(
@@ -355,13 +485,9 @@ export function validateBinaryContent(
 
     }
 
-    // Tolerance scientifique Python et arrondi Float32.
-    const MIN_PARALLAX_SNR = Math.fround(10 - 1e-5);
-
     for (let i = 0; i < sourceCount; i++) {
 
         const p = i * 3;
-        const s = i * 5;
 
         const x = positions[p];
         const y = positions[p + 1];
@@ -391,6 +517,49 @@ export function validateBinaryContent(
             );
 
         }
+
+    }
+
+}
+
+
+/**
+ * Controles des proprietes scientifiques, executes a l'arrivee du flux
+ * differe et avant de brancher les outils qui le lisent.
+ */
+export function validateDataContent(
+    positions,
+    scientificData,
+    sourceCount
+) {
+
+    requireSourceCount(sourceCount);
+
+    if (
+        !(positions instanceof Float32Array) ||
+        !(scientificData instanceof Float32Array)
+    ) {
+
+        throw new Error(
+            "Types des tableaux binaires invalides."
+        );
+
+    }
+
+    if (scientificData.length !== sourceCount * 5) {
+
+        throw new Error(
+            "Dimensions des tableaux binaires invalides."
+        );
+
+    }
+
+    // Tolerance scientifique Python et arrondi Float32.
+    const MIN_PARALLAX_SNR = Math.fround(10 - 1e-5);
+
+    for (let i = 0; i < sourceCount; i++) {
+
+        const s = i * 5;
 
         const distance = scientificData[s];
         const bpRp = scientificData[s + 1];
@@ -455,6 +624,31 @@ export function validateBinaryContent(
         }
 
     }
+
+}
+
+
+/** Controle complet, conserve pour les appelants qui ont tout en main. */
+export function validateBinaryContent(
+    positions,
+    colors,
+    magnitudes,
+    scientificData,
+    sourceCount
+) {
+
+    validateCoreContent(
+        positions,
+        colors,
+        magnitudes,
+        sourceCount
+    );
+
+    validateDataContent(
+        positions,
+        scientificData,
+        sourceCount
+    );
 
 }
 
@@ -595,5 +789,258 @@ export function formatApiError(error) {
     return error instanceof Error
         ? error.message
         : "Erreur inattendue.";
+
+}
+
+
+// ============================================================
+// FLUX DU CATALOGUE : PROGRESSION, REPRISE, INTEGRITE
+// ============================================================
+
+/**
+ * Erreur qui ne doit pas etre retentee : la generation demandee n'existe plus.
+ * Reessayer ne peut pas reussir, il faut recharger la page.
+ */
+export class CatalogueGenerationError extends Error {
+
+    constructor(message) {
+
+        super(message);
+
+        this.name = "CatalogueGenerationError";
+
+        this.fatal = true;
+
+    }
+
+}
+
+
+function delay(milliseconds) {
+
+    return new Promise(resolve => setTimeout(resolve, milliseconds));
+
+}
+
+
+async function readBodyWithProgress(response, onProgress) {
+
+    if (
+        typeof onProgress !== "function" ||
+        !response.body ||
+        typeof response.body.getReader !== "function"
+    ) {
+
+        const buffer = await response.arrayBuffer();
+
+        if (typeof onProgress === "function") {
+            onProgress(buffer.byteLength, buffer.byteLength);
+        }
+
+        return buffer;
+
+    }
+
+    const reader = response.body.getReader();
+
+    const chunks = [];
+
+    let total = 0;
+
+    for (;;) {
+
+        const { done, value } = await reader.read();
+
+        if (done) {
+            break;
+        }
+
+        chunks.push(value);
+
+        total += value.byteLength;
+
+        // Le corps est deja decompresse par le navigateur : les octets
+        // comptes sont ceux du catalogue, pas ceux du reseau.
+        onProgress(value.byteLength, total);
+
+    }
+
+    const joined = new Uint8Array(total);
+
+    let offset = 0;
+
+    for (const chunk of chunks) {
+
+        joined.set(chunk, offset);
+
+        offset += chunk.byteLength;
+
+    }
+
+    return joined.buffer;
+
+}
+
+
+/**
+ * Telecharge un flux adresse par generation.
+ *
+ * Le cache navigateur est utilise (`cache: "default"`) : l'URL contient la
+ * generation, donc une reponse deja obtenue est encore valable. Une requete
+ * interrompue est retentee une fois ; un changement de generation ne l'est
+ * jamais, il demande un rechargement.
+ */
+export async function fetchCatalogueStream(url, options = {}) {
+
+    if (
+        typeof url !== "string" ||
+        !url.startsWith("/api/catalogue/")
+    ) {
+
+        throw new TypeError("Adresse de flux invalide.");
+
+    }
+
+    const generation = options.generation ?? activeCatalogueGeneration;
+
+    validateCatalogueGeneration(generation);
+
+    const attempts = (
+        Number.isInteger(options.attempts) &&
+        options.attempts > 0
+    )
+        ? options.attempts
+        : 2;
+
+    let lastError = null;
+
+    for (let attempt = 0; attempt < attempts; attempt++) {
+
+        try {
+
+            const headers = new Headers(options.headers);
+
+            headers.set(
+                CATALOGUE_GENERATION_HEADER,
+                generation
+            );
+
+            const response = await fetch(url, {
+                headers,
+                cache: options.cache ?? "default"
+            });
+
+            if (
+                response.status === 404 ||
+                response.status === 409
+            ) {
+
+                throw new CatalogueGenerationError(
+                    "Le catalogue a ete actualise. " +
+                    "Rechargez la page."
+                );
+
+            }
+
+            try {
+
+                validateResponseGeneration(
+                    response,
+                    generation
+                );
+
+            } catch (error) {
+
+                throw new CatalogueGenerationError(
+                    error.message
+                );
+
+            }
+
+            if (!response.ok) {
+
+                throw new Error(
+                    "Flux du catalogue indisponible " +
+                    "(HTTP " + response.status + ")."
+                );
+
+            }
+
+            return await readBodyWithProgress(
+                response,
+                options.onProgress
+            );
+
+        } catch (error) {
+
+            lastError = error;
+
+            if (error && error.fatal === true) {
+                throw error;
+            }
+
+            if (attempt + 1 < attempts) {
+
+                await delay(200 * (attempt + 1));
+
+            }
+
+        }
+
+    }
+
+    throw lastError ?? new Error(
+        "Flux du catalogue indisponible."
+    );
+
+}
+
+
+/**
+ * Verifie l'empreinte du corps decompresse.
+ *
+ * Retourne `false` quand `crypto.subtle` n'est pas disponible (contexte non
+ * securise) : la verification est alors impossible, pas echouee. Une empreinte
+ * differente leve, sans possibilite de reprise.
+ */
+export async function verifyStreamContent(
+    buffer,
+    expectedSha256
+) {
+
+    if (
+        typeof expectedSha256 !== "string" ||
+        !/^[0-9a-f]{64}$/.test(expectedSha256)
+    ) {
+
+        throw new Error("Empreinte de flux invalide.");
+
+    }
+
+    const subtle = globalThis.crypto?.subtle;
+
+    if (!subtle || typeof subtle.digest !== "function") {
+        return false;
+    }
+
+    const digest = new Uint8Array(
+        await subtle.digest("SHA-256", buffer)
+    );
+
+    let hexadecimal = "";
+
+    for (const byte of digest) {
+        hexadecimal += byte.toString(16).padStart(2, "0");
+    }
+
+    if (hexadecimal !== expectedSha256) {
+
+        throw new Error(
+            "Flux du catalogue corrompu : empreinte differente."
+        );
+
+    }
+
+    return true;
 
 }

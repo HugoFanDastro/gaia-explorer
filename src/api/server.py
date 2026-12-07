@@ -2,7 +2,6 @@
 from contextlib import asynccontextmanager
 from time import perf_counter
 from pathlib import Path
-from uuid import uuid4
 import numpy as np
 
 from fastapi import (
@@ -23,15 +22,16 @@ from config.settings import (
 from config.logging_config import (
     configure_uvicorn_file_logging
 )
+from src.api.catalogue_streams import (
+    BINARY_PROTOCOL_VERSION,
+    IMMUTABLE_CACHE_CONTROL,
+    STREAM_NAMES,
+    build_catalogue,
+    compute_generation,
+    prepare_streams
+)
 from src.catalogs.gaia import COLUMNS
 from src.storage.cache import load_cache
-
-from src.science.coordinates import compute_coordinates
-
-from src.science.photometry import (
-    compute_photometry,
-    compute_stellar_colors
-)
 
 from src.science.source_details import (
     build_source_details
@@ -61,7 +61,6 @@ from src.science.name_suggestions import (
 )
 
 from src.science.kinematics import (
-    compute_kinematics,
     REFERENCE_EPOCH,
     MAX_SIMULATION_YEARS
 )
@@ -99,101 +98,36 @@ async def lifespan(app: FastAPI):
 
     source_count = len(stars)
 
-    stars = compute_coordinates(stars)
+    prepare_start = perf_counter()
 
-    if len(stars) != source_count:
-        raise RuntimeError(
-            "Certaines sources ont des coordonnees invalides."
-        )
+    stars, buffers = build_catalogue(stars)
 
-    stars = compute_photometry(stars)
+    streams = prepare_streams(buffers)
 
-    stars = stars.reset_index(drop=True)
+    del buffers
 
-    positions = np.ascontiguousarray(
-        stars[["x", "y", "z"]].to_numpy(),
-        dtype="<f4"
-    )
-
-    if not np.isfinite(positions).all():
-        raise RuntimeError(
-            "Positions non finies."
-        )
-
-    colors = compute_stellar_colors(
-        stars["bp_rp"].to_numpy()
-    )
-
-    magnitudes = np.ascontiguousarray(
-        stars["absolute_g_mag"].to_numpy(),
-        dtype="<f4"
-    )
-
-    app.state.magnitudes = magnitudes.tobytes()
-
-    stars = compute_kinematics(stars)
-
-    motion_status = stars[
-        "motion_status"
-    ].to_numpy(dtype=np.uint8)
-
-    velocities = stars[
-        [
-            "vx_pc_year",
-            "vy_pc_year",
-            "vz_pc_year"
-        ]
-    ].to_numpy(dtype=np.float64, copy=True)
-
-    # Les sources indisponibles restent fixes.
-    velocities[motion_status == 0] = 0.0
-
-    if not np.isfinite(velocities).all():
-        raise RuntimeError(
-            "Vitesses cinematiques non finies."
-        )
-
-    kinematic_data = np.ascontiguousarray(
-        np.column_stack([
-            velocities,
-            motion_status
-        ]),
-        dtype="<f4"
-    )
-
-    app.state.kinematics = kinematic_data.tobytes()
-
-    scientific_data = np.ascontiguousarray(
-        np.column_stack([
-
-            stars["distance_pc"].to_numpy(),
-
-            stars["bp_rp"].to_numpy(),
-
-            (
-                    stars["parallax"] /
-                    stars["parallax_error"]
-            ).to_numpy(),
-
-            (
-                    np.isfinite(stars["pmra"]) &
-                    np.isfinite(stars["pmdec"])
-            ).to_numpy(),
-
-            np.isfinite(
-                stars["radial_velocity"]
-            ).to_numpy()
-
-        ]),
-        dtype="<f4"
-    )
-
-    app.state.scientific_data = scientific_data.tobytes()
-
-    app.state.positions = positions.tobytes()
-    app.state.colors = colors.tobytes()
-
+    app.state.streams = streams
     app.state.catalogue = stars
+
+    prepare_s = perf_counter() - prepare_start
+
+    motion_status = stars["motion_status"].to_numpy(
+        dtype=np.int8
+    )
+
+    motion_counts = np.bincount(
+        motion_status.astype(np.int64),
+        minlength=3
+    )
+
+    # La generation est l'adresse de cache du contenu servi : elle change avec
+    # un octet servi, avec le catalogue, et avec la version du protocole.
+    generation = compute_generation(
+        streams,
+        release=GAIA_RELEASE,
+        radius_pc=100,
+        source_count=source_count
+    )
 
     # Initialisation du moteur de recherche
 
@@ -231,16 +165,16 @@ async def lifespan(app: FastAPI):
         ).sum()
     )
 
-    app.state.catalogue_generation = uuid4().hex
+    app.state.catalogue_generation = generation
 
     app.state.metadata = {
-        "binary_protocol_version": 1,
+        "binary_protocol_version": BINARY_PROTOCOL_VERSION,
         "catalogue_generation": app.state.catalogue_generation,
         "release": GAIA_RELEASE,
         "radius_pc": 100,
         "source_count": len(stars),
 
-        "kinematic_bytes": len(app.state.kinematics),
+        "kinematic_bytes": len(streams["kinematics"].raw),
         "kinematic_dtype": "float32",
         "kinematic_components": [
             "vx_pc_year",
@@ -250,15 +184,9 @@ async def lifespan(app: FastAPI):
         ],
         "reference_epoch": REFERENCE_EPOCH,
         "max_simulation_years": MAX_SIMULATION_YEARS,
-        "motion_complete_count": int(
-            (motion_status == 2).sum()
-        ),
-        "motion_partial_count": int(
-            (motion_status == 1).sum()
-        ),
-        "motion_unavailable_count": int(
-            (motion_status == 0).sum()
-        ),
+        "motion_complete_count": int(motion_counts[2]),
+        "motion_partial_count": int(motion_counts[1]),
+        "motion_unavailable_count": int(motion_counts[0]),
 
         "coordinate_unit": "pc",
         "coordinate_frame": "ICRS",
@@ -267,9 +195,9 @@ async def lifespan(app: FastAPI):
 
         "dtype": "float32",
         "byte_order": "little",
-        "position_bytes": positions.nbytes,
+        "position_bytes": len(streams["positions"].raw),
 
-        "scientific_bytes": scientific_data.nbytes,
+        "scientific_bytes": len(streams["scientific"].raw),
 
         "scientific_dtype": "float32",
 
@@ -281,14 +209,32 @@ async def lifespan(app: FastAPI):
             "radial_velocity_available"
         ],
 
-        "color_bytes": colors.nbytes,
+        "color_bytes": len(streams["colors"].raw),
         "color_dtype": "uint8",
         "color_components": ["r", "g", "b"],
         "color_space": "sRGB",
 
         "catalogue_memory_bytes": catalogue_bytes,
 
-        "magnitude_bytes": magnitudes.nbytes,
+        "catalogue_prepare_s": round(prepare_s, 3),
+
+        "stream_encoding": "gzip",
+        "stream_cache_control": IMMUTABLE_CACHE_CONTROL,
+
+        # Flux immuables adresses par generation : c'est cette table que le
+        # client suit, et non des URL construites de son cote.
+        "streams": {
+            name: {
+                "url": f"/api/catalogue/{generation}/{name}",
+                "bytes": len(streams[name].raw),
+                "compressed_bytes": len(streams[name].compressed),
+                "content_sha256": streams[name].content_sha256,
+                "etag": streams[name].etag
+            }
+            for name in STREAM_NAMES
+        },
+
+        "magnitude_bytes": len(streams["magnitudes"].raw),
         "magnitude_dtype": "float32",
         "magnitude_type": "absolute_g_mag",
 
@@ -301,19 +247,19 @@ async def lifespan(app: FastAPI):
     print(f"Sources : {len(stars)}")
 
     print(
-        f"Positions : "
-        f"{positions.nbytes / 1024**2:.2f} Mio"
-    )
-
-    print(
-        f"Couleurs : "
-        f"{colors.nbytes / 1024**2:.2f} Mio"
+        f"Flux binaires : "
+        f"{sum(len(stream.raw) for stream in streams.values()) / 1024**2:.2f}"
+        f" Mio, compresses "
+        f"{sum(len(stream.compressed) for stream in streams.values()) / 1024**2:.2f}"
+        f" Mio en {prepare_s:.2f} s"
     )
 
     print(
         f"Catalogue en RAM : "
         f"{catalogue_bytes / 1024**2:.2f} Mio"
     )
+
+    print(f"Generation : {generation}")
 
     print(
         f"Identifiants indexes : "
@@ -322,19 +268,13 @@ async def lifespan(app: FastAPI):
 
     print("Serveur GAIA Explorer pret.")
 
-    del positions, colors, magnitudes, scientific_data, stars
-
-    del velocities, motion_status, kinematic_data
+    del stars
 
     try:
         yield
 
     finally:
-        app.state.positions = None
-        app.state.colors = None
-        app.state.magnitudes = None
-        app.state.kinematics = None
-        app.state.scientific_data = None
+        app.state.streams = None
         app.state.catalogue = None
         app.state.metadata = None
         app.state.catalogue_generation = None
@@ -395,9 +335,13 @@ async def catalogue_generation_middleware(
         "X-GAIA-Catalogue-Generation"
     ] = generation
 
-    response.headers[
-        "Cache-Control"
-    ] = "no-store"
+    # Les flux adresses par generation fixent leur propre politique ; le reste
+    # de l'API reste non cachable.
+    if "cache-control" not in response.headers:
+
+        response.headers[
+            "Cache-Control"
+        ] = "no-store"
 
     return response
 
@@ -490,45 +434,137 @@ def metadata(request: Request):
     return request.app.state.metadata
 
 
+def stream_response(
+    request: Request,
+    stream,
+    cache_control: str
+) -> Response:
+    """One prepared byte string, gzip when the client accepts it.
+
+    The ETag identifies the decompressed content, so it is the same for both
+    encodings; ``Vary`` tells a shared cache that they are two representations.
+    """
+
+    accepts_gzip = "gzip" in request.headers.get(
+        "accept-encoding",
+        ""
+    ).lower()
+
+    headers = {
+        "Cache-Control": cache_control,
+        "ETag": f'"{stream.etag}"',
+        "X-GAIA-Stream-Sha256": stream.content_sha256,
+        "Vary": "Accept-Encoding"
+    }
+
+    if accepts_gzip:
+
+        body = stream.compressed
+        headers["Content-Encoding"] = "gzip"
+
+    else:
+
+        body = stream.raw
+
+    if request.headers.get("if-none-match") == headers["ETag"]:
+
+        return Response(
+            status_code=304,
+            headers=headers
+        )
+
+    return Response(
+        content=body,
+        media_type="application/octet-stream",
+        headers=headers
+    )
+
+
+@app.get("/api/catalogue/{generation}/{stream_name}")
+def catalogue_stream(
+    generation: str,
+    stream_name: str,
+    request: Request
+):
+    """Immutable payload of one stream of one catalogue generation.
+
+    The URL is the cache address: the bytes it names never change. A request
+    for any other generation is refused rather than answered with data from a
+    different catalogue.
+    """
+
+    if generation != request.app.state.catalogue_generation:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Generation du catalogue inconnue."
+        )
+
+    streams = request.app.state.streams
+
+    stream = None if streams is None else streams.get(stream_name)
+
+    if stream is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Flux introuvable."
+        )
+
+    return stream_response(
+        request,
+        stream,
+        IMMUTABLE_CACHE_CONTROL
+    )
+
+
 @app.get("/api/positions")
 def positions(request: Request):
 
-    return Response(
-        content=request.app.state.positions,
-        media_type="application/octet-stream"
+    return stream_response(
+        request,
+        request.app.state.streams["positions"],
+        "no-store"
     )
 
 
 @app.get("/api/colors")
 def colors(request: Request):
 
-    return Response(
-        content=request.app.state.colors,
-        media_type="application/octet-stream"
+    return stream_response(
+        request,
+        request.app.state.streams["colors"],
+        "no-store"
     )
+
 
 @app.get("/api/magnitudes")
 def magnitudes(request: Request):
 
-    return Response(
-        content=request.app.state.magnitudes,
-        media_type="application/octet-stream"
+    return stream_response(
+        request,
+        request.app.state.streams["magnitudes"],
+        "no-store"
     )
+
 
 @app.get("/api/kinematics")
-def get_kinematics():
+def get_kinematics(request: Request):
 
-    return Response(
-        content=app.state.kinematics,
-        media_type="application/octet-stream"
+    return stream_response(
+        request,
+        request.app.state.streams["kinematics"],
+        "no-store"
     )
+
 
 @app.get("/api/scientific")
 def scientific_properties(request: Request):
 
-    return Response(
-        content=request.app.state.scientific_data,
-        media_type="application/octet-stream"
+    return stream_response(
+        request,
+        request.app.state.streams["scientific"],
+        "no-store"
     )
 
 @app.get("/api/source/{index}")
