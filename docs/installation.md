@@ -298,6 +298,68 @@ The interface was measured at 1366×768, 1440×900 and 1920×1080. Below about
 leaves a small plot; see [interface.md](interface.md) for the layout rules and
 the measured geometry.
 
+### Running as a permanent service
+
+`deploy/gaia-explorer.service` runs the same command as a systemd unit under
+the dedicated service account, bound to loopback and to a fixed budget:
+
+| Setting | Value | Reason |
+|---|---|---|
+| `User` / `Group` | `gaia` / `gaia` | the account owns only its data root, never the code |
+| `ExecStart` | `uvicorn src.api.server:app --host 127.0.0.1 --port 8010 --no-server-header` | loopback only, banner off |
+| `CPUQuota` | `50%` | leaves half of a single vCPU to the other services |
+| `MemoryHigh` / `MemoryMax` | `768M` / `1G` | the process peaks around 550 MiB with the full catalogue |
+| `Restart` / `RestartSec` | `on-failure` / `5s` | recovers from a crash, not from a deliberate stop |
+| `StartLimitIntervalSec` / `StartLimitBurst` | `300` / `5` | five failures in five minutes stop the loop instead of restarting forever |
+| `TimeoutStopSec` | `30s` | `SIGTERM` first, then the cgroup is killed |
+| `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`, empty `CapabilityBoundingSet`, `SystemCallFilter=@system-service` | — | read-only code, writes only in the data root, no privilege escalation |
+| `IPAddressDeny=any` + `IPAddressAllow=localhost` | — | the process may not open a socket outside loopback |
+
+```bash
+systemd-analyze verify deploy/gaia-explorer.service
+install -m 0644 deploy/gaia-explorer.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now gaia-explorer.service
+systemctl show gaia-explorer.service -p MainPID -p CPUQuotaPerSecUSec -p MemoryMax
+curl -fsS http://127.0.0.1:8010/api/metadata
+```
+
+`systemd-analyze verify` reports nothing for this unit on systemd 249. The
+`IPAddressDeny`/`IPAddressAllow` pair needs a kernel with cgroup BPF: where it
+is unavailable the unit fails at start and those two lines must be removed —
+the loopback binding itself does not depend on them. The unit is prepared and
+syntax-checked, and its `ExecStart` line was exercised by hand against the real
+catalogue; it has **not** yet been installed and measured as a system service.
+
+Logs are kept twice on purpose: the journal carries stdout/stderr under
+`SyslogIdentifier=gaia-explorer` (`journalctl -u gaia-explorer -f`), and the
+application keeps its own rotating file in
+`/var/lib/gaia-explorer/logs/uvicorn.log`. `/api/metadata` is the readiness
+probe; the unit is only useful once that route answers.
+
+### Private HTTPS access
+
+The service never listens outside loopback. Remote access goes through a
+private mesh-VPN front end running on the same host: it terminates TLS with the
+node's own certificate and proxies to `127.0.0.1:8010` over a **dedicated
+HTTPS port**, so any route already served on 443 keeps working untouched.
+
+The resulting address is `https://<host>.<private-domain>:8443/`, with the
+explorer at `/explorer/`. Only devices belonging to that private network can
+reach it: the front end has no public listener and its public-tunnel feature is
+never enabled, so nothing is published to the internet. A path-mounted prefix
+is not an option here — the application serves `/api/*`, `/vendor/three/*` and
+`/explorer/` from the origin root, so a prefix would break those URLs.
+
+Removing the service and the dedicated HTTPS route keeps the catalogue:
+
+```bash
+systemctl disable --now gaia-explorer.service
+rm /etc/systemd/system/gaia-explorer.service
+systemctl daemon-reload
+# then remove the dedicated 8443 route from the front end
+```
+
 ### Stopping it safely
 
 The server belongs to the process that started it. Stop it with `Ctrl+C` in
