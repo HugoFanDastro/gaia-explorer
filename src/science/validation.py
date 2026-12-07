@@ -1,25 +1,26 @@
 import numpy as np
 import pandas as pd
 
+from config.releases import CORE_COLUMNS
+
 
 class ScientificValidationError(RuntimeError):
     pass
 
 
-def validate_region(stars, pixel, level, radius_pc):
+def validate_region(
+    stars,
+    pixel,
+    level,
+    radius_pc,
+    columns=None
+):
 
-    required = [
-        "source_id",
-        "ra",
-        "dec",
-        "parallax",
-        "parallax_error",
-        "pmra",
-        "pmdec",
-        "radial_velocity",
-        "phot_g_mean_mag",
-        "bp_rp"
-    ]
+    required = (
+        list(columns)
+        if columns is not None
+        else list(CORE_COLUMNS)
+    )
 
     if not stars.columns.is_unique:
         raise ScientificValidationError(

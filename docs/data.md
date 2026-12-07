@@ -149,9 +149,12 @@ The column count could not be read from `TAP_SCHEMA.columns` on ESA (the count
 query answered zero, so the schema view is not exposed there); columns are
 confirmed per query instead.
 
-This project still reads DR3 only, and `config/settings.py` refuses any release
-other than `DR3`; nothing here has been downloaded, converted or re-derived from
-DR4. Before a migration, the source identifier encoding, the column names and
+The acquisition engine can now fetch DR4 into its own tree
+(`C:\GAIA_Data\DR4`), with its own table, columns and per-row reference epoch:
+DR4 rows carry `ref_epoch = 2017.5`, where DR3 uses 2016.0. The verified schema,
+the selection criteria and the acquisition commands are in [dr4.md](dr4.md).
+DR3 remains the production catalogue, keeps its historical paths, and is never
+mixed with DR4: identifiers, epochs and cached regions are kept per release. Before a migration, the source identifier encoding, the column names and
 units of the astrometric and photometric products, the availability of the
 fields the selection depends on, and the effect of the consolidation on
 `bp_rp`, parallax signal-to-noise and proper-motion flags must all be re-verified

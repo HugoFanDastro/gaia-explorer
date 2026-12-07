@@ -163,7 +163,7 @@ def test_online_acquisition_order(monkeypatch, tmp_path):
     })
 
     @contextmanager
-    def fake_lock():
+    def fake_lock(lock_path=None):
         nonlocal locked
 
         locked = True
@@ -175,8 +175,9 @@ def test_online_acquisition_order(monkeypatch, tmp_path):
             locked = False
             events.append("unlock")
 
-    def cleanup():
+    def cleanup(**kwargs):
         assert locked
+        assert str(kwargs.get("raw_dir")) == str(tmp_path)
         events.append("cleanup")
         return 2
 
@@ -231,7 +232,7 @@ def test_online_acquisition_order(monkeypatch, tmp_path):
 def test_online_refused_before_cleanup(monkeypatch):
 
     @contextmanager
-    def refused_lock():
+    def refused_lock(lock_path=None):
 
         raise AcquisitionAlreadyRunningError(
             "Acquisition deja en cours"

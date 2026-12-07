@@ -1,7 +1,9 @@
-
 import argparse
+from pathlib import Path
+from types import SimpleNamespace
 
-from config.settings import DATA_DIR, RAW_DIR
+from config.releases import get_release
+from config.settings import DATA_DIR, RAW_DIR, GAIA_CATALOGUE_PREFIX
 from src.catalogs.gaia import fetch_nearby_stars, COLUMNS
 from src.science.coordinates import compute_coordinates
 from src.visualization.map3d import show_map
@@ -11,11 +13,41 @@ from src.storage.cache import (
     cleanup_acquisition_temporary_files
 )
 from src.storage.cache_keys import radius_key
-from config.settings import GAIA_CATALOGUE_PREFIX
 from src.storage.acquisition_lock import (
     acquisition_lock,
     AcquisitionAlreadyRunningError
 )
+
+def resolve_release(name):
+    """Release demandee, avec ses propres repertoires.
+
+    DR3 conserve les constantes historiques du module : la production et les
+    appelants existants ne changent pas de chemin, et l'espace DR4 reste
+    entierement separe (``DATA_DIR / "DR4"``).
+    """
+
+    release = get_release(name)
+
+    if release.name != "DR3":
+
+        release.ensure_directories()
+
+        return release
+
+    data_dir = Path(DATA_DIR)
+
+    return SimpleNamespace(
+        name=release.name,
+        source_table=release.source_table,
+        catalogue_prefix=GAIA_CATALOGUE_PREFIX,
+        columns=release.columns,
+        data_dir=data_dir,
+        raw_dir=Path(RAW_DIR),
+        cache_dir=data_dir / "cache",
+        lock_path=data_dir / "acquisition.lock",
+        ensure_directories=lambda: None
+    )
+
 
 def main():
     parser = argparse.ArgumentParser(description="GAIA Explorer")
@@ -31,6 +63,13 @@ def main():
         type=float,
         default=100,
         help="Rayon de selection en parsecs"
+    )
+
+    parser.add_argument(
+        "--release",
+        default="DR3",
+        choices=["DR3", "DR4"],
+        help="Release Gaia a acquerir (DR3 par defaut)"
     )
 
     parser.add_argument(
@@ -50,15 +89,18 @@ def main():
     if not 0 < args.radius < float("inf"):
         parser.error("Le rayon doit etre fini et positif.")
 
+    release = resolve_release(args.release)
+
     mode = "full_sky" if args.full_sky else "sample"
 
-    output = RAW_DIR / (
-    f"{GAIA_CATALOGUE_PREFIX}_{mode}_"
-    f"{radius_key(args.radius)}pc.parquet"
-)
+    output = release.raw_dir / (
+        f"{release.catalogue_prefix}_{mode}_"
+        f"{radius_key(args.radius)}pc.parquet"
+    )
 
     print("=== GAIA EXPLORER ===")
-    print(f"Stockage local : {DATA_DIR}")
+    print(f"Release : {release.name} ({release.source_table})")
+    print(f"Stockage local : {release.data_dir}")
     print(f"Mode : {mode}")
     print(f"Rayon : {args.radius:g} pc")
     print(f"Hors ligne : {args.offline}")
@@ -67,7 +109,7 @@ def main():
         print("\nChargement du catalogue local...")
         print(f"Fichier : {output}")
 
-        stars = load_cache(output, COLUMNS)
+        stars = load_cache(output, release.columns)
 
         if stars is None:
             parser.exit(
@@ -84,9 +126,13 @@ def main():
 
         try:
 
-            with acquisition_lock():
+            with acquisition_lock(release.lock_path):
 
-                removed = cleanup_acquisition_temporary_files()
+                removed = cleanup_acquisition_temporary_files(
+                    raw_dir=release.raw_dir,
+                    cache_dir=release.cache_dir,
+                    prefix=release.catalogue_prefix
+                )
 
                 if removed:
                     print(
@@ -100,7 +146,9 @@ def main():
 
                     radius_pc=args.radius,
 
-                    full_sky=args.full_sky
+                    full_sky=args.full_sky,
+
+                    release=release
 
                 )
 

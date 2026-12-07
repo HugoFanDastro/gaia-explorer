@@ -79,6 +79,36 @@ COLUMNS = [
 
 CIRCUIT = CircuitBreaker()
 
+# Release active pendant une acquisition. Le contexte evite de faire circuler
+# un objet de configuration dans chaque appel recursif : les sous-regions d'une
+# acquisition DR4 restent toujours en DR4.
+ACTIVE_RELEASE = ContextVar(
+    "active_release",
+    default=None
+)
+
+
+def current_release():
+
+    release = ACTIVE_RELEASE.get()
+
+    if release is not None:
+        return release
+
+    # DR3 reste decrit par les constantes historiques du module : un appelant
+    # existant, ou un test qui les remplace, garde exactement le meme
+    # comportement qu'avant l'arrivee des releases multiples.
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        name=GAIA_RELEASE,
+        cache_dir=CACHE_DIR,
+        catalogue_prefix=GAIA_CATALOGUE_PREFIX,
+        source_table=GAIA_SOURCE_TABLE,
+        columns=COLUMNS
+    )
+
+
 ACTIVE_REQUEST_BUDGET = ContextVar(
     "active_request_budget",
     default=None
@@ -232,15 +262,15 @@ def recover_cached_subtree(
 ):
 
     cache = (
-        CACHE_DIR
-        / GAIA_CATALOGUE_PREFIX
+        current_release().cache_dir
+        / current_release().catalogue_prefix
         / f"level_{level}"
         / f"radius_{radius_key(radius_pc)}_snr10_limit_{limit}"
     )
 
     path = cache / f"pixel_{pixel:05d}.parquet"
 
-    stars = load_cache(path, COLUMNS)
+    stars = load_cache(path, current_release().columns)
 
     if stars is not None and len(stars) < limit:
 
@@ -250,7 +280,8 @@ def recover_cached_subtree(
                 stars,
                 pixel,
                 level,
-                radius_pc
+                radius_pc,
+                columns=current_release().columns
             )
 
             return stars, 1
@@ -267,8 +298,8 @@ def recover_cached_subtree(
     # dont aucun descendant direct n'est connu.
 
     child_directory = (
-        CACHE_DIR
-        / GAIA_CATALOGUE_PREFIX
+        current_release().cache_dir
+        / current_release().catalogue_prefix
         / f"level_{level + 1}"
         / f"radius_{radius_key(radius_pc)}_snr10_limit_{limit}"
     )
@@ -309,7 +340,8 @@ def recover_cached_subtree(
             stars,
             pixel,
             level,
-            radius_pc
+            radius_pc,
+            columns=current_release().columns
         )
 
     except ScientificValidationError:
@@ -362,15 +394,15 @@ def fetch_region(
         raise ValueError("Profondeur de timeout invalide")
 
     cache = (
-        CACHE_DIR
-        / GAIA_CATALOGUE_PREFIX
+        current_release().cache_dir
+        / current_release().catalogue_prefix
         / f"level_{level}"
         / f"radius_{radius_key(radius_pc)}_snr10_limit_{limit}"
     )
 
     path = cache / f"pixel_{pixel:05d}.parquet"
 
-    stars = load_cache(path, COLUMNS)
+    stars = load_cache(path, current_release().columns)
 
     if stars is not None and len(stars) < limit:
 
@@ -380,7 +412,8 @@ def fetch_region(
                 stars,
                 pixel,
                 level,
-                radius_pc
+                radius_pc,
+                columns=current_release().columns
             )
 
             return stars, 0, 1
@@ -431,8 +464,8 @@ def fetch_region(
 
         query = f"""
             SELECT TOP {int(limit)}
-                {", ".join(COLUMNS)}
-            FROM {GAIA_SOURCE_TABLE}
+                {", ".join(current_release().columns)}
+            FROM {current_release().source_table}
             WHERE source_id >= {lower_id}
                 AND source_id < {upper_id}
                 AND parallax >= {min_parallax}
@@ -526,7 +559,8 @@ def fetch_region(
             combined,
             pixel,
             level,
-            radius_pc
+            radius_pc,
+            columns=current_release().columns
         )
 
         return combined, downloaded, cached
@@ -535,7 +569,8 @@ def fetch_region(
         stars,
         pixel,
         level,
-        radius_pc
+        radius_pc,
+        columns=current_release().columns
     )
 
     save_cache(stars, path)
@@ -576,7 +611,7 @@ def _fetch_nearby_stars(
 
     start = perf_counter()
 
-    print(f"\n=== ACQUISITION GAIA {GAIA_RELEASE} ===")
+    print(f"\n=== ACQUISITION GAIA {current_release().name} ===")
     print(f"Rayon de selection : {radius_pc} pc")
     print(f"Niveau HEALPix initial : {level}")
     print(f"Regions a traiter : {len(pixels)}")
@@ -718,7 +753,8 @@ def _fetch_nearby_stars(
 def fetch_nearby_stars(
     limit=10000,
     radius_pc=100,
-    full_sky=False
+    full_sky=False,
+    release=None
 ):
 
     global CIRCUIT
@@ -731,6 +767,10 @@ def fetch_nearby_stars(
 
     token = ACTIVE_REQUEST_BUDGET.set(budget)
 
+    release_token = ACTIVE_RELEASE.set(
+        release if release is not None else current_release()
+    )
+
     try:
 
         return _fetch_nearby_stars(
@@ -742,6 +782,7 @@ def fetch_nearby_stars(
     finally:
 
         ACTIVE_REQUEST_BUDGET.reset(token)
+        ACTIVE_RELEASE.reset(release_token)
 
         print(
             f"Tentatives HTTP : "

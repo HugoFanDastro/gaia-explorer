@@ -143,7 +143,8 @@ def mark_subdivided(path):
 
 def cleanup_acquisition_temporary_files(
     raw_dir=None,
-    cache_dir=None
+    cache_dir=None,
+    prefix=None
 ):
     """
     Nettoie les fichiers temporaires d'acquisition.
@@ -158,12 +159,15 @@ def cleanup_acquisition_temporary_files(
         cache_dir = CACHE_DIR
 
     raw_dir = Path(raw_dir)
-    region_dir = Path(cache_dir) / GAIA_CATALOGUE_PREFIX
 
-    prefix = re.escape(GAIA_CATALOGUE_PREFIX)
+    catalogue_prefix = prefix or GAIA_CATALOGUE_PREFIX
+
+    region_dir = Path(cache_dir) / catalogue_prefix
+
+    escaped_prefix = re.escape(catalogue_prefix)
 
     raw_pattern = re.compile(
-        rf"{prefix}_(?:full_sky|sample)_"
+        rf"{escaped_prefix}_(?:full_sky|sample)_"
         r"[0-9.eE+-]+pc\.parquet\."
         r"[0-9a-f]{32}\.tmp"
     )
