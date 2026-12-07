@@ -78,11 +78,25 @@ lock the same way (`uv pip install --only-binary :all: -r requirements-lock.txt`
   `pywin32-ctypes==0.2.3`, the Windows backend of `keyring`. It is a pure-Python
   wheel, so it installs on Linux and is never imported there: `keyring` selects
   `secretstorage` on Linux, which pulls `jeepney`, `cryptography`, `cffi` and
-  `pycparser`. Those five distributions are **not** in the lock file, so the
-  lock is not a complete closure across platforms. They were resolved at
-  install time rather than edited into the lock, because changing pins is out of
-  scope for a platform validation; a regenerated lock with environment markers
-  would close the gap.
+  `pycparser`. Those five distributions are **not** in the lock file and were
+  resolved at install time, at these versions:
+
+  | Distribution | Version resolved on Linux aarch64 |
+  |---|---|
+  | `secretstorage` | 3.5.0 |
+  | `jeepney` | 0.9.0 |
+  | `cryptography` | 51.0.1 |
+  | `cffi` | 2.1.1 |
+  | `pycparser` | 3.12 |
+
+  `requirements-lock.txt` is therefore **not a complete closure across
+  platforms**: the same file describes a Windows environment completely and a
+  Linux one partially. The five distributions were not edited into the lock —
+  changing pins is out of scope for a platform validation, and the versions
+  above are the ones `uv` resolved from the pinned constraints of `keyring` and
+  `cryptography`, not a choice made here. Regenerating the lock with
+  environment markers is a **release requirement**: it must be closed before
+  the V1.0 publication, without changing the pinned versions arbitrarily.
 - `tools/backup_snapshot.py` writes manifest entries with `\` separators, so a
   snapshot produced on Linux keeps Windows-shaped relative paths; the reader
   normalises both forms before comparing. Snapshots stay comparable, not

@@ -440,7 +440,9 @@ These are properties of the current implementation, not future work items:
     Windows perimeter: audit, documentation corrections, portable acquisition
     lock, verified snapshot and a tested restore. The Linux validation is done;
     the deployment procedure there remains open.
-12. Final validation and publication.
+12. Final validation and publication — blocked until `requirements-lock.txt`
+    closes the cross-platform gap left by the five Linux-only distributions of
+    `keyring` (see [Linux (aarch64)](docs/installation.md#linux-aarch64)).
 
 **Gaia DR4** is announced by ESA for **2 December 2026, 12:00 CET**. It is not
 used by this project: `config/settings.py` refuses any release other than
