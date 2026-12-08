@@ -159,7 +159,9 @@ def _redaction_pairs() -> list:
 
 _ABSOLUTE_PATH = re.compile(r"[A-Za-z]:\\[^\s\"',;)]*")
 
-_MASKED_PATH = re.compile(r"<(?:home|data|user)>[^\s\"',;)]*")
+# Seuls les prefixes prives sont masques en entier : ``<data>`` designe la
+# racine des donnees, dont le nom n'identifie personne.
+_MASKED_PATH = re.compile(r"<(?:home|user)>[^\s\"',;)]*")
 
 
 def redact(value):
@@ -320,20 +322,61 @@ def region_scope(region_id):
         _REGION.reset(token)
 
 
-def open_journal(release, meta=None, enabled=True):
-    """Ouvre le journal d'une session pour une release.
+def journaling_enabled() -> bool:
+    """Journalisation active par defaut, desactivable par ``GAIA_JOURNAL=0``.
+
+    Le drapeau existe pour isoler les tests et les outils : une acquisition
+    reelle journalise sans qu'aucune option ne soit passee.
+    """
+
+    value = os.environ.get("GAIA_JOURNAL", "1").strip().lower()
+
+    return value not in ("0", "false", "off", "no")
+
+
+def _default_release():
+    """Release implicite : celle de la configuration (DR3)."""
+
+    try:
+
+        from config.releases import get_release
+        from config.settings import GAIA_RELEASE
+
+        return get_release(GAIA_RELEASE)
+
+    except Exception:
+
+        from types import SimpleNamespace
+
+        from config.settings import GAIA_SOURCE_TABLE
+
+        return SimpleNamespace(
+            name="DR3",
+            data_dir=DATA_DIR,
+            source_table=GAIA_SOURCE_TABLE,
+            tap_url=None,
+            schema_tag=None,
+            columns=()
+        )
+
+
+def open_journal(release=None, meta=None, enabled=None):
+    """Ouvre le journal d'une session, y compris pour la release implicite.
 
     Un echec d'ouverture (disque plein, droits) rend un journal inactif :
     l'acquisition continue, la tracabilite est signalee comme absente.
     """
 
+    if enabled is None:
+        enabled = journaling_enabled()
+
     if not enabled:
         return NULL_JOURNAL
 
-    data_dir = getattr(release, "data_dir", None)
+    if release is None:
+        release = _default_release()
 
-    if data_dir is None:
-        return NULL_JOURNAL
+    data_dir = getattr(release, "data_dir", None) or DATA_DIR
 
     name = getattr(release, "name", "unknown")
     session_id = uuid4().hex[:12]
@@ -365,3 +408,4 @@ def open_journal(release, meta=None, enabled=True):
         )
 
         return NULL_JOURNAL
+

@@ -18,6 +18,13 @@ from src.observability import journal as journal_module
 from src.storage import cache as cache_module
 
 
+@pytest.fixture(autouse=True)
+def enable_journal(monkeypatch):
+    """Ces tests ont besoin de la journalisation, coupee ailleurs."""
+
+    monkeypatch.setenv("GAIA_JOURNAL", "1")
+
+
 def make_release(tmp_path, name="DRT"):
 
     data_dir = tmp_path / "data"
@@ -337,15 +344,38 @@ def test_journal_never_contains_personal_paths(monkeypatch, tmp_path):
     assert "cache/gaia_test" in text
 
 
-def test_no_journal_without_explicit_release(monkeypatch, tmp_path):
+def test_implicit_release_is_journalised_by_default(monkeypatch, tmp_path):
 
     release = prepare(monkeypatch, tmp_path)
 
     monkeypatch.setattr(gaia, "CACHE_DIR", release.cache_dir)
+    monkeypatch.setattr(
+        journal_module, "_default_release", lambda: release
+    )
 
     tables = [make_stars(pixel, 2) for pixel in (0, 48, 96, 144)]
 
     with patch.object(gaia, "execute_query", side_effect=tables):
         gaia.fetch_nearby_stars(limit=10000, radius_pc=100, full_sky=False)
+
+    events = read_events(release)
+
+    assert events[0]["event"] == "session_start"
+    assert events[0]["release"] == release.name
+    assert events[-1]["event"] == "session_end"
+
+
+def test_environment_disables_journal_even_with_release(monkeypatch, tmp_path):
+
+    monkeypatch.setenv("GAIA_JOURNAL", "0")
+
+    release = prepare(monkeypatch, tmp_path)
+
+    tables = [make_stars(pixel, 2) for pixel in (0, 48, 96, 144)]
+
+    with patch.object(gaia, "execute_query", side_effect=tables):
+        gaia.fetch_nearby_stars(
+            limit=10000, radius_pc=100, full_sky=False, release=release
+        )
 
     assert journal_files(release) == []

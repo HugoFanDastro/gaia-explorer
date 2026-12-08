@@ -1152,10 +1152,11 @@ def fetch_nearby_stars(
 
     release_token = ACTIVE_RELEASE.set(active_release)
 
-    # Une release explicite signifie une acquisition reelle : elle est tracee.
-    # Un appel direct sans release (tests, outils) n'ecrit aucun journal.
+    # Journalisation active par defaut, y compris quand la release est
+    # implicite : une acquisition reelle doit laisser une trace. L'isolation
+    # des tests passe par GAIA_JOURNAL=0, pas par l'absence de release.
     journal = open_journal(
-        active_release,
+        release,
         meta={
             "parameters": {
                 "radius_pc": radius_pc,
@@ -1165,8 +1166,7 @@ def fetch_nearby_stars(
                 "parallax_over_error_min": 10
             },
             "command": " ".join(sys.argv)
-        },
-        enabled=release is not None
+        }
     )
 
     journal_token = ACTIVE_JOURNAL.set(journal)
