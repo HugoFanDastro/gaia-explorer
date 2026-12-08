@@ -564,3 +564,41 @@ Not verified this way: the immersive mode, the timeline animation, and the
 behaviour on the owner's Intel Arc GPU. The marker's visibility in a still image
 is limited when it coincides with the selected star's reticle; its presence,
 size and opacity were confirmed numerically in the scene graph.
+
+## Release and quality profiles (DR4-03)
+
+The release panel sits in the header column, above the search field, and it is
+the only control that changes the catalogue. It contains two native selects, a
+status line with `role="status"`, and a five-row report:
+
+| Row | Shown for |
+|---|---|
+| Sources totales | the catalogue, whatever the profile |
+| Sources retenues | sources the profile keeps and that are drawn |
+| Sources exclues | total − kept |
+| dont mauvaise qualité | published indicator below a threshold |
+| dont donnée manquante | criterion undecidable, indicator not published |
+
+The panel follows the same type scale and colours as the other panels: one
+`label.lab` per control, no new accent. A profile that a release cannot evaluate
+is disabled and named with its reason ("indisponible pour cette release"),
+never hidden. The header line repeats the active pair
+(`Gaia DR4 · 1 864 797 sources · J2017.5`) so the state stays visible when the
+panel is scrolled away.
+
+A change is applied by reloading the page after the server confirmed the new
+state: the selector writes `release` and `profile` into the query string, so a
+refresh reproduces the same catalogue. In-flight requests are dropped by the
+navigation, and no number on screen survives from the previous release.
+
+The inspector adds four blocks to the existing sheet, in the same row style:
+`quality` (RUWE, excess noise, visibility periods, covariance), `photometry`
+(G, BP, RP, BP−RP), `uncertainties` (parallax, proper motions, radial velocity)
+and the reference epoch of the source. A value the release does not publish is
+written as unavailable, never as zero. On DR3 the blocks show only what DR3
+publishes.
+
+The overdensity measurements live in a collapsed disclosure, under the
+inspector: a ten-row table plus two caveats (origin not established;
+parallax-derived distance). Nothing is drawn on the map and nothing opens by
+default.

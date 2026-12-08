@@ -10,7 +10,7 @@ All missions of the OBS01 brief are present here and none is implemented:
 | Mission | Scope | Status |
 | --- | --- | --- |
 | DR4-02 | scientific validation of the acquired DR4 catalogue | done, see [validation_dr4.md](validation_dr4.md) |
-| DR4-03 | scientific and graphic integration of DR4 | documented, not started |
+| DR4-03 | scientific and graphic integration of DR4 | done, see [multirelease.md](multirelease.md) |
 | PERF02 | real DR4 performance benchmarks | documented, not started |
 | MR01 | multirelease catalogue selector | documented, not started |
 | ACQ02 | predictive acquisition strategies | documented, not started |
@@ -49,8 +49,7 @@ the raw catalogue.
 
 Status: delivered. The measurements, the limits and the reproduction commands
 are in [validation_dr4.md](validation_dr4.md); the results stay under
-`<DATA_DIR>/validations/dr4_02` because they are too large for Git. DR4-03 is
-not started.
+`<DATA_DIR>/validations/dr4_02` because they are too large for Git.
 
 ## DR4-03 — Scientific and graphic integration
 
@@ -59,6 +58,11 @@ not started.
 - binary protocol adaptation to the DR4 column set and source count;
 - preserve the current art direction;
 - no silent replacement of DR3: the release is a visible choice.
+
+Status: delivered. The selector, the quality profiles, the isolation model, the
+enriched inspector, the measured costs and the closed DR4-02 reserves are in
+[multirelease.md](multirelease.md). DR4 stays an explicit choice; DR3 remains
+the initial catalogue.
 
 ## PERF02 — Performance
 
@@ -72,6 +76,11 @@ benchmark store with its protocol (`tools/obs_benchmark`).
 A catalogue selector for DR1, DR2, EDR3, DR3, DR4 and future releases,
 with strictly separated schemas, conventions, epochs, caches and data. A value
 absent from a release stays absent; it is never filled to look uniform.
+
+DR4-03 already delivers the skeleton MR01 will extend: `ReleaseManager`,
+`ReleaseState`, the `/api/releases` and `/api/release` routes, the selector and
+the generation guard. MR01 adds the historical releases and the release-aware
+scientific comparisons, not a second engine.
 
 ## ACQ02 — Predictive acquisition
 

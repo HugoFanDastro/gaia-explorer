@@ -578,3 +578,32 @@ single red ramp, which the interface labels as a visual mode.
 
 **Sizes.** `tailleMin`–`tailleMax` (1–32 px) bound the illustrative diameter. No
 relation with a stellar radius is claimed: the catalogue does not carry one.
+
+## 16. Gaia DR4 conventions (DR4-03)
+
+The catalogue served by default is still DR3. DR4 is a visible, explicit choice
+in the release selector, and the two are never mixed: one release and one
+quality profile are active at a time, identified by a generation hash that every
+catalogue request carries.
+
+**Epoch.** DR4 publishes `ref_epoch` per source. The application reads it row by
+row and propagates from it; this extraction happens to carry a single value,
+2017.5, but no code assumes that. DR3 keeps its J2016.0 constant.
+
+**Missing values.** RUWE and the astrometric excess noise are absent for 57.73 %
+of the DR4 sources, the radial velocity for 89.86 %, the BP/RP magnitudes for
+74.01 %; `ipd_frac_multi_peak`, `visibility_periods_used` and `ref_epoch` are
+complete, and the covariance is incomplete for 22 sources. An absent value stays
+`null` and is named as unavailable; it is never replaced by zero and never
+counted as a bad measurement.
+
+**Quality profiles.** Four profiles select sources without altering the
+catalogue: raw (everything), standard, strict, custom (configurable thresholds).
+Their definitions, thresholds and measured counts are in
+[multirelease.md](multirelease.md); the split between "excluded for quality" and
+"excluded for a missing indicator" is part of every report, because the two mean
+different things.
+
+**Overdensities.** The ten regions measured in DR4-02 remain measurements, not
+explanations: the caveat, the parallax-derived distance and the non-commutation
+of galactic medians are shown with the table.
