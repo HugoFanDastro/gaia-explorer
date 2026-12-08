@@ -3,6 +3,14 @@
 A short, repeatable measurement of the explorer on real hardware. Everything
 here runs in the browser, on the real catalogue, with no remote acquisition.
 
+**Storage of the measurements.** Every result of this procedure belongs in the
+benchmark store added by OBS01 (`<DATA_DIR>/benchmarks/<kind>.jsonl`, written by
+`python -m tools.obs_benchmark`), which records the protocol, the machine, the
+software versions and the Git commit next to the numbers. The store refuses a
+measurement that declares neither a unit nor a method, and its vocabulary keeps
+`fps_raf` (callbacks), `fps_presented` (images shown) and `gpu_time` (timer
+query) distinct. See [observability.md](observability.md).
+
 Two experimental configurations are recorded, and they are never compared with
 each other:
 

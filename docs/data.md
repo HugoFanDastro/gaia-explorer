@@ -26,8 +26,20 @@ the configurable root (`GAIA_DATA_DIR`, default `C:\GAIA_Data`):
 <root>/audits/                               integrity reports (internal)
 <root>/logs/uvicorn.log                      server log (follows this root)
 <root>/logs/uvicorn_logging.json             optional generated log config
+<root>/logs/acquisition/<release>/*.jsonl    structured acquisition journals
+<root>/manifests/<release>/                  verified inventories (SHA-256)
+<root>/stats/<release>/                      statistics and HEALPix maps
+<root>/validations/                          scientific validation reports
+<root>/derived/                              reproducible derived products
+<root>/benchmarks/                           measurements with their protocol
 <root>/acquisition.lock                      acquisition lock file
+<root>/DR4/                                  DR4: raw/, processed/, cache/, lock
 ```
+
+The observability spaces were added by OBS01. They are reported by
+`python -m tools.obs_storage` and documented in
+[observability.md](observability.md): what is measured, how, what remains
+unavailable, and which figures can be trusted.
 
 Cache directories encode the three parameters that define a selection:
 HEALPix level, radius and row limit. Changing any of them produces a different

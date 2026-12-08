@@ -374,7 +374,10 @@ A summary of what the code actually computes:
 Formulas, units, constants, hypotheses and biases are documented in
 [docs/science.md](docs/science.md). The HTTP interface is described in
 [docs/api.md](docs/api.md), data provenance and licensing in
-[docs/data.md](docs/data.md).
+[docs/data.md](docs/data.md). Acquisition journals, verified manifests,
+statistics, benchmarks and the storage layout are described in
+[docs/observability.md](docs/observability.md); the planned missions are listed
+in [docs/roadmap.md](docs/roadmap.md).
 
 ## Limitations
 
