@@ -1,3 +1,5 @@
+import sys
+from pathlib import Path
 from time import perf_counter, sleep
 from config.settings import MAX_HEALPIX_LEVEL
 from math import isfinite
@@ -63,6 +65,14 @@ from src.storage.cache import (
     get_storage_size
 )
 
+from config.settings import DATA_DIR
+
+from src.observability.journal import (
+    NULL_JOURNAL,
+    open_journal
+)
+from src.observability.manifest import sha256_file
+
 
 COLUMNS = [
     "source_id",
@@ -114,6 +124,78 @@ ACTIVE_REQUEST_BUDGET = ContextVar(
     default=None
 )
 
+# Journal de la session en cours. Absent (None) pour un appel direct sans
+# release explicite : les tests et les outils restent alors sans effet de bord.
+ACTIVE_JOURNAL = ContextVar(
+    "active_journal",
+    default=None
+)
+
+
+def current_journal():
+    """Journal actif, ou journal inactif de substitution."""
+
+    journal = ACTIVE_JOURNAL.get()
+
+    return journal if journal is not None else NULL_JOURNAL
+
+
+def relative_path(path):
+    """Chemin relatif a la racine de la release, jamais absolu."""
+
+    release = ACTIVE_RELEASE.get()
+    candidates = []
+
+    if release is not None and getattr(release, "data_dir", None):
+        candidates.append(Path(release.data_dir))
+
+    candidates.append(Path(DATA_DIR))
+
+    for root in candidates:
+
+        try:
+            return (
+                Path(path).resolve()
+                .relative_to(Path(root).resolve())
+                .as_posix()
+            )
+
+        except Exception:
+            continue
+
+    return Path(path).name
+
+
+def region_identifier(level, pixel):
+    return f"L{level}P{pixel}"
+
+
+def _request_failure(
+    recorder,
+    request_id,
+    attempt_id,
+    attempt,
+    started,
+    outcome,
+    error,
+    http_status=None
+):
+    """Enregistre une tentative infructueuse, sans jamais lever."""
+
+    recorder.record(
+        "request_end",
+        request_id=request_id,
+        attempt_id=attempt_id,
+        attempt=attempt,
+        outcome=outcome,
+        http_status=http_status,
+        duration_s=round(perf_counter() - started, 6),
+        error={
+            "type": type(error).__name__,
+            "message": str(error)[:500]
+        }
+    )
+
 class RegionTimeoutError(RuntimeError):
     pass
 
@@ -139,6 +221,10 @@ def region_directory(release, level, radius_pc, limit):
     return builder(level, radius_key(radius_pc), limit)
 
 def execute_query(query, split_on_timeout=False):
+
+    recorder = current_journal()
+    request_id = recorder.new_id()
+
     for attempt in range(1, MAX_RETRIES + 1):
 
         budget = ACTIVE_REQUEST_BUDGET.get()
@@ -150,6 +236,20 @@ def execute_query(query, split_on_timeout=False):
 
         if budget is not None:
             budget.consume()
+
+        attempt_id = recorder.new_id()
+        http_status = None
+
+        recorder.record(
+            "request_start",
+            request_id=request_id,
+            attempt_id=attempt_id,
+            attempt=attempt,
+            url=GAIA_TAP_URL.rstrip("/") + "/sync",
+            query=query
+        )
+
+        started = perf_counter()
 
         try:
 
@@ -165,9 +265,13 @@ def execute_query(query, split_on_timeout=False):
                 stream=True
             )
 
+            http_status = getattr(response, "status_code", None)
+
             try:
 
                 response.raise_for_status()
+
+                headers_at = perf_counter()
 
                 try:
 
@@ -196,41 +300,93 @@ def execute_query(query, split_on_timeout=False):
 
                 response.close()
 
+            transferred_at = perf_counter()
+
             stars = parse_tap_response(content)
+
+            decoded_at = perf_counter()
+
+            if recorder.active:
+
+                recorder.record(
+                    "request_end",
+                    request_id=request_id,
+                    attempt_id=attempt_id,
+                    attempt=attempt,
+                    http_status=http_status,
+                    outcome="ok",
+                    tap_status="OK",
+                    bytes_transferred=len(content),
+                    rows=len(stars),
+                    network_s=round(headers_at - started, 6),
+                    transfer_s=round(transferred_at - headers_at, 6),
+                    decode_s=round(decoded_at - transferred_at, 6),
+                    duration_s=round(decoded_at - started, 6)
+                )
 
             CIRCUIT.record_success()
 
             return stars
 
-        except RegionOverflowError:
+        except RegionOverflowError as error:
 
             CIRCUIT.record_success()
 
-            raise
-
-        except ServerUnavailableError:
-
-            raise
-
-        except ResponseTooLargeError:
+            _request_failure(
+                recorder, request_id, attempt_id, attempt, started,
+                "overflow", error, http_status
+            )
 
             raise
 
-        except TAPQueryError:
+        except ServerUnavailableError as error:
+
+            _request_failure(
+                recorder, request_id, attempt_id, attempt, started,
+                "server_unavailable", error, http_status
+            )
+
+            raise
+
+        except ResponseTooLargeError as error:
+
+            _request_failure(
+                recorder, request_id, attempt_id, attempt, started,
+                "response_too_large", error, http_status
+            )
+
+            raise
+
+        except TAPQueryError as error:
 
             CIRCUIT.record_success()
 
+            _request_failure(
+                recorder, request_id, attempt_id, attempt, started,
+                "tap_error", error, http_status
+            )
+
             raise
 
-        except TAPProtocolError:
+        except TAPProtocolError as error:
 
             CIRCUIT.record_failure()
+
+            _request_failure(
+                recorder, request_id, attempt_id, attempt, started,
+                "protocol_error", error, http_status
+            )
 
             raise
 
         except requests.exceptions.ReadTimeout as error:
 
             CIRCUIT.record_failure()
+
+            _request_failure(
+                recorder, request_id, attempt_id, attempt, started,
+                "timeout", error, http_status
+            )
 
             print(
                 f"Delai reseau depasse : "
@@ -248,11 +404,25 @@ def execute_query(query, split_on_timeout=False):
 
                 raise
 
+            recorder.record(
+                "retry",
+                request_id=request_id,
+                attempt_id=attempt_id,
+                attempt=attempt,
+                delay_s=RETRY_DELAY * attempt,
+                reason="timeout"
+            )
+
             sleep(RETRY_DELAY * attempt)
 
         except requests.exceptions.RequestException as error:
 
             CIRCUIT.record_failure()
+
+            _request_failure(
+                recorder, request_id, attempt_id, attempt, started,
+                "network_error", error, http_status
+            )
 
             print(
                 f"Erreur reseau "
@@ -264,9 +434,23 @@ def execute_query(query, split_on_timeout=False):
 
                 raise
 
+            recorder.record(
+                "retry",
+                request_id=request_id,
+                attempt_id=attempt_id,
+                attempt=attempt,
+                delay_s=RETRY_DELAY * attempt,
+                reason="network_error"
+            )
+
             sleep(RETRY_DELAY * attempt)
 
         except Exception as error:
+
+            _request_failure(
+                recorder, request_id, attempt_id, attempt, started,
+                "error", error, http_status
+            )
 
             print(
                 f"Erreur TAP : {error}",
@@ -414,6 +598,21 @@ def fetch_region(
     ):
         raise ValueError("Profondeur de timeout invalide")
 
+    region_id = region_identifier(level, pixel)
+    recorder = current_journal()
+    region_started = perf_counter()
+    initial_region = pixel >> (2 * (level - HEALPIX_LEVEL))
+
+    recorder.record(
+        "region_start",
+        region=region_id,
+        level=level,
+        pixel=pixel,
+        parent_pixel=pixel // 4 if level > HEALPIX_LEVEL else None,
+        initial_region=initial_region,
+        timeout_depth=timeout_depth
+    )
+
     cache = region_directory(
         current_release(),
         level,
@@ -425,7 +624,17 @@ def fetch_region(
 
     stars = load_cache(path, current_release().columns)
 
+    recorder.record(
+        "cache_lookup",
+        region=region_id,
+        path=relative_path(path),
+        hit=stars is not None,
+        rows=len(stars) if stars is not None else 0
+    )
+
     if stars is not None and len(stars) < limit:
+
+        validation_started = perf_counter()
 
         try:
 
@@ -437,9 +646,39 @@ def fetch_region(
                 columns=current_release().columns
             )
 
+            recorder.record(
+                "validation",
+                region=region_id,
+                ok=True,
+                rows=len(stars),
+                duration_s=round(perf_counter() - validation_started, 6),
+                source="cache"
+            )
+
+            recorder.record(
+                "region_end",
+                region=region_id,
+                level=level,
+                pixel=pixel,
+                status="cache",
+                rows=len(stars),
+                cache_used=True,
+                duration_s=round(perf_counter() - region_started, 6)
+            )
+
             return stars, 0, 1
 
         except ScientificValidationError as error:
+
+            recorder.record(
+                "validation",
+                region=region_id,
+                ok=False,
+                rows=len(stars),
+                duration_s=round(perf_counter() - validation_started, 6),
+                source="cache",
+                error={"type": type(error).__name__, "message": str(error)[:300]}
+            )
 
             print(
                 f"Cache scientifiquement invalide : {error}",
@@ -463,6 +702,27 @@ def fetch_region(
                 f"niveau {level}, pixel {pixel} | "
                 f"{recovered_count} caches",
                 flush=True
+            )
+
+            recorder.record(
+                "cache_recovery",
+                region=region_id,
+                level=level,
+                pixel=pixel,
+                cached_regions=recovered_count,
+                rows=len(recovered_stars)
+            )
+
+            recorder.record(
+                "region_end",
+                region=region_id,
+                level=level,
+                pixel=pixel,
+                status="recovered",
+                rows=len(recovered_stars),
+                cache_used=True,
+                cached_regions=recovered_count,
+                duration_s=round(perf_counter() - region_started, 6)
             )
 
             return recovered_stars, 0, recovered_count
@@ -524,12 +784,29 @@ def fetch_region(
         )
 
         if level >= MAX_HEALPIX_LEVEL:
+
+            recorder.record(
+                "region_end",
+                region=region_id,
+                level=level,
+                pixel=pixel,
+                status="failed",
+                rows=0,
+                error={
+                    "type": type(error).__name__,
+                    "message": "subdivision maximale atteinte"
+                },
+                duration_s=round(perf_counter() - region_started, 6)
+            )
+
             raise RuntimeError(
                 f"Subdivision maximale atteinte : "
                 f"niveau {level}, pixel {pixel}"
             )
 
-        if is_subdivided(path):
+        marker_before = is_subdivided(path)
+
+        if marker_before:
 
             print(
                 f"SUBDIVISION EN CACHE : "
@@ -547,6 +824,21 @@ def fetch_region(
                 f"pixel {pixel} -> 4 sous-regions",
                 flush=True
             )
+
+        recorder.record(
+            "subdivision",
+            region=region_id,
+            level=level,
+            pixel=pixel,
+            reason=(
+                "timeout"
+                if timeout_split
+                else ("marker" if marker_before else "overflow")
+            ),
+            marker_present=is_subdivided(path),
+            error_type=type(error).__name__,
+            limit=limit
+        )
 
         children = []
         downloaded = 0
@@ -584,7 +876,22 @@ def fetch_region(
             columns=current_release().columns
         )
 
+        recorder.record(
+            "region_end",
+            region=region_id,
+            level=level,
+            pixel=pixel,
+            status="subdivided",
+            rows=len(combined),
+            cache_used=cached > 0,
+            downloaded_regions=downloaded,
+            cached_regions=cached,
+            duration_s=round(perf_counter() - region_started, 6)
+        )
+
         return combined, downloaded, cached
+
+    validation_started = perf_counter()
 
     validate_region(
         stars,
@@ -594,7 +901,50 @@ def fetch_region(
         columns=current_release().columns
     )
 
+    recorder.record(
+        "validation",
+        region=region_id,
+        ok=True,
+        rows=len(stars),
+        duration_s=round(perf_counter() - validation_started, 6),
+        source="network"
+    )
+
+    write_started = perf_counter()
+
     save_cache(stars, path)
+
+    write_s = perf_counter() - write_started
+
+    stored_bytes = None
+    digest = None
+
+    if Path(path).is_file():
+
+        stored_bytes = Path(path).stat().st_size
+        digest = sha256_file(path)
+
+    recorder.record(
+        "write",
+        region=region_id,
+        path=relative_path(path),
+        bytes=stored_bytes,
+        rows=len(stars),
+        sha256=digest,
+        duration_s=round(write_s, 6)
+    )
+
+    recorder.record(
+        "region_end",
+        region=region_id,
+        level=level,
+        pixel=pixel,
+        status="downloaded",
+        rows=len(stars),
+        cache_used=False,
+        stored_bytes=stored_bytes,
+        duration_s=round(perf_counter() - region_started, 6)
+    )
 
     return stars, 1, 0
 
@@ -637,6 +987,16 @@ def _fetch_nearby_stars(
     print(f"Niveau HEALPix initial : {level}")
     print(f"Regions a traiter : {len(pixels)}")
     print(f"Ciel entier : {full_sky}\n")
+
+    current_journal().record(
+        "session_plan",
+        regions=len(pixels),
+        radius_pc=radius_pc,
+        limit=limit,
+        full_sky=full_sky,
+        healpix_level=level,
+        initial_pixels=pixels
+    )
 
     for i, pixel in enumerate(pixels):
 
@@ -788,20 +1148,76 @@ def fetch_nearby_stars(
 
     token = ACTIVE_REQUEST_BUDGET.set(budget)
 
-    release_token = ACTIVE_RELEASE.set(
-        release if release is not None else current_release()
+    active_release = release if release is not None else current_release()
+
+    release_token = ACTIVE_RELEASE.set(active_release)
+
+    # Une release explicite signifie une acquisition reelle : elle est tracee.
+    # Un appel direct sans release (tests, outils) n'ecrit aucun journal.
+    journal = open_journal(
+        active_release,
+        meta={
+            "parameters": {
+                "radius_pc": radius_pc,
+                "limit": limit,
+                "full_sky": full_sky,
+                "parallax_min_mas": 1000 / radius_pc,
+                "parallax_over_error_min": 10
+            },
+            "command": " ".join(sys.argv)
+        },
+        enabled=release is not None
     )
+
+    journal_token = ACTIVE_JOURNAL.set(journal)
+
+    session_started = perf_counter()
+    result = None
+    failure = None
 
     try:
 
-        return _fetch_nearby_stars(
+        result = _fetch_nearby_stars(
             limit=limit,
             radius_pc=radius_pc,
             full_sky=full_sky
         )
 
+        return result
+
+    except BaseException as error:
+
+        failure = error
+        raise
+
     finally:
 
+        try:
+
+            journal.close(
+                duration_s=round(perf_counter() - session_started, 6),
+                sources=len(result) if result is not None else None,
+                http_attempts=budget.used,
+                max_requests=budget.maximum,
+                final_status="ok" if failure is None else "failed",
+                **(
+                    {}
+                    if failure is None
+                    else {
+                        "error": {
+                            "type": type(failure).__name__,
+                            "message": str(failure)[:500]
+                        }
+                    }
+                )
+            )
+
+        except Exception:
+
+            # Une panne du journal ne doit jamais masquer le resultat.
+            pass
+
+        ACTIVE_JOURNAL.reset(journal_token)
         ACTIVE_REQUEST_BUDGET.reset(token)
         ACTIVE_RELEASE.reset(release_token)
 
