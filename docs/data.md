@@ -30,7 +30,7 @@ the configurable root (`GAIA_DATA_DIR`, default `C:\GAIA_Data`):
 <root>/manifests/<release>/                  verified inventories (SHA-256)
 <root>/stats/<release>/                      statistics and HEALPix maps
 <root>/validations/                          scientific validation reports
-<root>/derived/                              reproducible derived products
+<root>/derived/                              regenerable derived products
 <root>/benchmarks/                           measurements with their protocol
 <root>/acquisition.lock                      acquisition lock file
 <root>/DR4/                                  DR4: raw/, processed/, cache/, lock

@@ -30,6 +30,8 @@ this page, on the local storage root (default `C:\GAIA_Data`).
 | DR3 catalogue, unchanged | 26 661 426 B, `72b12fff920ff7a2…` | SHA-256, matches the value already recorded in `benchmarks.md` |
 | DR3 secondary extraction, unchanged | 2 994 852 B, `0b42ae9cf65a30…` | SHA-256 |
 | Manifest run over 646 MB of Parquet | 19.6 s and 22.2 s (two runs) | monotonic clock |
+| Manifest run with `--deep`, all 37 columns compared | 20 s | monotonic clock |
+| Cache/catalogue scientific values | **0 differing column, 0 dtype difference** over 1 864 797 rows and 37 columns | `--deep` |
 | Journal event cost, JSON Lines + `fsync` | **1.375 ms**, 223 B per event | 300 events, monotonic clock |
 
 The `_sample_` extraction predates the full-sky run and is a *different*
@@ -54,8 +56,9 @@ measurement and by code order, not by a hypothesis:
    411.25 MiB.
 4. The gap between the two printed figures, 707 505 684 − 431 226 880 =
    **276 278 804 B**, and the catalogue is 276 280 569 B: they agree to 1 765 B
-   (0.0006 %), which two-decimal rounding of MiB values (≈ 10 B) and the log
-   file growing between the two runs both cover.
+   (0.0006 %). The figures are printed to 0.01 MiB, and **0.01 MiB = 10 486 B**:
+   a residual of 1 765 B is smaller than the resolution of a single printed
+   value, so no further explanation is needed — and none is claimed.
 
 Conclusion: the 411.25 MiB figure is the same tree **before** the concatenated
 catalogue was written; no cache file, no deletion and no migration is involved.
@@ -82,6 +85,13 @@ The HEALPix tree is rebuilt from the paths: `<level, pixel>` nodes, parent
 (`.split` marker), the initial region each node belongs to, and the depth
 reached per initial region.
 
+`--deep` adds a value-by-value comparison between the active cache and the
+concatenated catalogue, on all 37 columns: both sides are sorted by
+`source_id`, then compared column by column. A missing value is never read as
+zero — two NULLs are equal, a NULL and a value are not — and a dtype difference
+is reported even when the values happen to agree. On the DR4 tree the result is
+`0 differing column, 0 dtype difference` over 1 864 797 rows.
+
 Structural checks, with their verdict in the file:
 
 | Check | What it proves |
@@ -94,16 +104,28 @@ Structural checks, with their verdict in the file:
 | `identifiers_identical_to_catalogue` | the two identifier sets are equal, not merely the same size |
 | `initial_regions_complete` | all 192 initial regions are covered |
 | `parents_declared` | informational: a node without a declared parent |
-| `subdivision_markers_consistency` | markers vs internal nodes; a timeout split leaves no marker |
+| `subdivision_markers_consistency` | markers vs internal nodes; informational only, see below |
 | `reference_epoch_reported` | the epochs actually present (`2017.5` for DR4) |
 
-All eight substantive checks pass on the DR4 tree as acquired.
+All nine substantive checks pass on the DR4 tree as acquired, the last one being
+the deep comparison of the 37 columns.
+
+Two limits on what the markers say. A subdivision by **timeout** never writes a
+marker, and a marker is written for an **overflow** only after the decision; the
+marker set therefore proves which subdivisions happened, not that no others
+were attempted. The count in this manifest is `116 markers for 116 internal
+nodes`, which is consistent with the final tree and says nothing about the
+number of timeouts met earlier: a re-downloaded region, a resumed session or a
+retried attempt leaves no trace of that kind. Only a session journal can
+establish the absence or the count of timeouts.
 
 ## Acquisition journal (`<DATA_DIR>/logs/acquisition/<release>/*.jsonl`)
 
 Format: JSON Lines, one event per line, UTF-8, append-only, written and flushed
 after every event. File schema version `v: 1`, `schema:
-"gaia-explorer/acquisition-journal"`.
+"gaia-explorer/acquisition-journal"`. Journaling is on by default, including for
+the implicit DR3 release; `GAIA_JOURNAL=0` turns it off, which is how the test
+suite stays free of side effects.
 
 Why JSON Lines: an interrupted write can only truncate the last line, so the
 file stays readable line by line; no index, no rewrite, no lock; readable by
@@ -215,14 +237,36 @@ and the observability spaces are added at the root:
 (20 GiB), the free-space floor (10 GiB), and the backup estimate. It creates
 only missing directories; it never migrates, moves or deletes.
 
-Reproducible vs irreplaceable: a cache can be re-queried, a raw catalogue
-cannot be reproduced to the byte (`SELECT TOP n` without `ORDER BY`). The
-backup priority is `raw/` plus `manifests/`, which is why the manifest records
-the SHA-256 of every catalogue.
+Regenerable vs irreplaceable: a cache can be re-queried, but nothing here
+proves it is reproducible to the byte — `SELECT TOP n` without `ORDER BY` may
+return a different subset, and no acquisition has been replayed and compared
+byte for byte. A raw catalogue is not reproducible either. So the backup
+priority is `raw/` plus `manifests/`, which is why the manifest records the
+SHA-256 of every catalogue. `tools.obs_storage --backup-plan` reports both the
+full volume and what a verifiable incremental backup would require: a SHA-256
+manifest of a previous backup, which does not exist on this machine yet.
 
-Measured at the end of this mission: 603.86 GiB free on the disk, 20 GiB project
-cap, 676.18 MiB total, of which **311.18 MiB irreplaceable** (raw catalogues and
-manifests) and 364.52 MiB reproducible (caches).
+Measured at the end of OBS01-FINAL: **603.86 GiB free** on the disk, 20 GiB
+project cap, **677.62 MiB of data** (1 037 files), of which **312.62 MiB
+irreplaceable** (raw catalogues and manifests), 364.52 MiB regenerable at
+network cost (caches) and 490 KiB of small files (logs, benchmarks, audits).
+
+A full backup of the project and the data:
+
+| Component | Volume |
+| --- | ---: |
+| Project, files tracked by Git (175 files) | 1.60 MiB |
+| Git history (`.git`, 268 files) | 1.92 MiB |
+| Data (DR3 + DR4, caches, manifests, logs) | 677.62 MiB |
+| **Full backup** | **681.15 MiB, 1 915 files** |
+| Virtual environment, excluded (recreatable from `requirements-lock.txt`) | 547.17 MiB |
+
+A **verifiable incremental** backup has no reference on this machine yet: its
+volume is the sum of the files whose SHA-256 differs from the reference
+manifest, so it cannot be stated without a previous backup. What is measurable
+now is the verification cost — re-reading and re-hashing all 681.15 MiB — and
+the size of the digest manifest that would make it verifiable, about 150 KiB.
+No backup was run, and VeraCrypt was not touched.
 
 ## Historical reconstruction: what could be recovered
 
@@ -264,6 +308,32 @@ only be completed from them if they are supplied.
   line is skipped by the reader, never repaired.
 - **Capacity alarm**: `tools.obs_storage` exits 1 when the project cap or the
   free-space floor is reached.
+
+## Archiving the textual journals of past sessions
+
+The sessions that ran before the journal existed only left terminal output.
+`python -m tools.obs_archive --release DR4 session1.txt session2.txt` copies
+each file byte for byte into `<release>/logs/archive/<UTC>/originals/`, records
+its exact size and SHA-256, and writes the extracted facts into `extracted/`.
+The originals are never modified, moved or renamed.
+
+What the extraction can state: the header (release, table, mode, radius, HEALPix
+level, planned regions), one entry per progress line with index, status,
+sources added, cumulative total, region duration, remaining-time estimate and
+reported rate, the region announced by each `Telechargement niveau L, region
+P...` line, the subdivision lines, the final balance, and the lines carrying
+`Delai reseau depasse`, `Erreur reseau`, `Erreur TAP` or a storage error.
+
+What it cannot: bytes transferred, retry counts that printed nothing, TAP
+statuses, per-request durations. A `CACHE` progress line is not preceded by a
+region announcement, so its pixel is recorded as **unknown** rather than
+guessed. And a log with no timeout line does not prove there was no timeout —
+only a structured journal can.
+
+`--compare` confronts the extracted totals with the verified manifest: total
+sources and final region count must agree, and the number of subdivisions seen
+in the text is reported without being treated as a contradiction when it is
+lower, because a text log only prints what it prints.
 
 ## Limits
 

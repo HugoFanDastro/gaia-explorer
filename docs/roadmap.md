@@ -5,6 +5,23 @@ implemented yet except where OBS01 is named: the point of writing it down is
 that a later mission does not have to reinvent its scope, its constraints or
 its acceptance criteria.
 
+All missions of the OBS01 brief are present here and none is implemented:
+
+| Mission | Scope | Status |
+| --- | --- | --- |
+| DR4-02 | scientific validation of the acquired DR4 catalogue | documented, not started |
+| DR4-03 | scientific and graphic integration of DR4 | documented, not started |
+| PERF02 | real DR4 performance benchmarks | documented, not started |
+| MR01 | multirelease catalogue selector | documented, not started |
+| ACQ02 | predictive acquisition strategies | documented, not started |
+| MR02 | DR3 enrichment beyond ten columns | documented, not started |
+| MR03 | DR1, DR2 and EDR3 acquisition | documented, not started |
+| MR04 | interrelease comparison | documented, not started |
+| OS01 | stellar observatory | documented, not started |
+| OR04 | multirelease deployment on Oracle | documented, not started |
+| EXT01 | exploration radius extension | documented, not started |
+| Future modes | deep sky and Solar System | documented, not started |
+
 Standing constraints, valid for every mission: never delete, move or overwrite
 an existing catalogue; never delete a DR3 or DR4 cache; never relaunch a massive
 acquisition without a decision; never modify a scientific selection criterion
@@ -96,8 +113,17 @@ backup and rollback.
 
 ## EXT01 — Future extension
 
-Progressive extension of the exploration radius, plus the deep-sky and Solar
-System modes. **Not engaged during OBS01.**
+Progressive extension of the exploration radius. **Not engaged during OBS01.**
+
+### Future modes (kept as explicit projects)
+
+- **Deep sky**: beyond the stellar neighbourhood, with its own selections,
+  object types and rendering, and its own data volume problem.
+- **Solar System**: solar-system bodies, ephemerides and non-stellar
+  kinematics, which the stellar catalogue and its propagation cannot serve.
+
+Neither mode is designed, scheduled or started; they are recorded so that the
+multirelease architecture (MR01) does not make them impossible later.
 
 ## Order and dependencies
 
