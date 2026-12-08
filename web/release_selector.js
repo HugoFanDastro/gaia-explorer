@@ -1,0 +1,413 @@
+/**
+ * Release and quality-profile selector.
+ *
+ * The application serves one release/profile pair at a time. A change asks the
+ * server to build the new pair completely, then reloads the page: the reload is
+ * what makes the switch atomic on the client side. Every buffer, every tool and
+ * every index is rebuilt from the new metadata, in-flight requests are dropped
+ * by the navigation itself, and no stale array from the previous release can
+ * survive in a closure.
+ *
+ * Nothing is invented when a profile cannot be evaluated: the option reports
+ * why, and the counts come from the server, never from a local guess.
+ */
+
+const PROFILE_LABELS = {
+    raw: "Brut",
+    standard: "Standard",
+    strict: "Strict",
+    custom: "Personnalisé"
+};
+
+function element(tag, className, text) {
+
+    const node = document.createElement(tag);
+
+    if (className) {
+        node.className = className;
+    }
+
+    if (text !== undefined) {
+        node.textContent = text;
+    }
+
+    return node;
+
+}
+
+async function readJson(response, label) {
+
+    if (!response.ok) {
+
+        let detail = "";
+
+        try {
+            const payload = await response.json();
+            detail = payload.detail ? " : " + payload.detail : "";
+        } catch {
+            detail = "";
+        }
+
+        throw new Error(label + " (HTTP " + response.status + ")" + detail);
+
+    }
+
+    return response.json();
+
+}
+
+function formatInteger(value) {
+
+    return Number(value).toLocaleString("fr-FR");
+
+}
+
+export function setupReleaseSelector() {
+
+    const container = document.getElementById("release-panel");
+
+    if (!container) {
+        return null;
+    }
+
+    const releaseSelect = element("select");
+    releaseSelect.id = "release-select";
+    releaseSelect.setAttribute("aria-label", "Release Gaia");
+
+    const profileSelect = element("select");
+    profileSelect.id = "profile-select";
+    profileSelect.setAttribute("aria-label", "Profil de qualité");
+
+    const status = element("p", "note release-status", "");
+    status.id = "release-status";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+
+    const report = element("div", "release-report");
+    report.id = "release-report";
+
+    const releaseLabel = element("label", "lab");
+    releaseLabel.append(element("span", "", "Release"));
+    releaseLabel.append(releaseSelect);
+
+    const profileLabel = element("label", "lab");
+    profileLabel.append(element("span", "", "Profil de qualité"));
+    profileLabel.append(profileSelect);
+
+    container.append(releaseLabel, profileLabel, status, report);
+
+    let releases = [];
+    let profiles = [];
+    let switching = false;
+
+    function currentRelease() {
+
+        const entry = releases.find(item => item.name === releaseSelect.value);
+
+        return entry ?? null;
+
+    }
+
+    function renderProfiles() {
+
+        const release = currentRelease();
+
+        profileSelect.replaceChildren();
+
+        for (const profile of profiles) {
+
+            const available = release
+                ? release.profiles.includes(profile.name)
+                : true;
+
+            const option = element(
+                "option",
+                "",
+                PROFILE_LABELS[profile.name] ?? profile.label
+            );
+
+            option.value = profile.name;
+
+            if (!available) {
+
+                option.disabled = true;
+                option.textContent += " (indisponible pour cette release)";
+
+            }
+
+            if (profile.active) {
+                option.selected = true;
+            }
+
+            profileSelect.append(option);
+
+        }
+
+        profileSelect.disabled = switching;
+
+    }
+
+    function renderReport() {
+
+        report.replaceChildren();
+
+        const active = profiles.find(profile => profile.active);
+
+        if (!active) {
+            return;
+        }
+
+        const counts = active.counts;
+
+        if (!counts || !Number.isFinite(counts.kept)) {
+
+            status.textContent =
+                "Profil " + (PROFILE_LABELS[active.name] ?? active.name) +
+                " : indisponible pour cette release.";
+
+            return;
+
+        }
+
+        const lines = [
+            ["Sources totales", formatInteger(counts.total)],
+            ["Sources retenues", formatInteger(counts.kept)],
+            ["Sources exclues", formatInteger(counts.excluded)],
+            ["dont mauvaise qualité", formatInteger(counts.excluded_quality ?? 0)],
+            ["dont donnée manquante", formatInteger(counts.excluded_missing ?? 0)]
+        ];
+
+        for (const [label, value] of lines) {
+
+            const row = element("div", "source-row");
+
+            row.append(
+                element("span", "source-label", label),
+                element("span", "source-value", value)
+            );
+
+            report.append(row);
+
+        }
+
+        status.textContent = "Profil " +
+            (PROFILE_LABELS[active.name] ?? active.name) + " actif.";
+
+    }
+
+    async function load() {
+
+        status.textContent = "Chargement des releases…";
+
+        const [releasePayload, profilePayload] = await Promise.all([
+            fetch("/api/releases", { cache: "no-store" })
+                .then(response => readJson(response, "Releases indisponibles")),
+            fetch("/api/profiles", { cache: "no-store" })
+                .then(response => readJson(response, "Profils indisponibles"))
+        ]);
+
+        releases = releasePayload.releases;
+        profiles = profilePayload.profiles;
+
+        releaseSelect.replaceChildren();
+
+        for (const release of releases) {
+
+            const option = element("option", "", release.label);
+
+            option.value = release.name;
+
+            if (release.name === releasePayload.active?.release) {
+                option.selected = true;
+            }
+
+            if (!release.available) {
+
+                option.disabled = true;
+                option.textContent += " (catalogue absent)";
+
+            }
+
+            releaseSelect.append(option);
+
+        }
+
+        releaseSelect.disabled = switching;
+
+        renderProfiles();
+        renderReport();
+
+    }
+
+    async function switchState() {
+
+        if (switching) {
+            return;
+        }
+
+        switching = true;
+
+        releaseSelect.disabled = true;
+        profileSelect.disabled = true;
+
+        status.textContent =
+            "Préparation de " + releaseSelect.value + " (" +
+            (PROFILE_LABELS[profileSelect.value] ?? profileSelect.value) +
+            ") — environ 15 s pour DR4…";
+
+        try {
+
+            const payload = await readJson(
+                await fetch("/api/release", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        release: releaseSelect.value,
+                        profile: profileSelect.value
+                    })
+                }),
+                "Changement de release refusé"
+            );
+
+            status.textContent = "Chargé : " + payload.release + " / " +
+                (PROFILE_LABELS[payload.profile] ?? payload.profile) +
+                " · " + formatInteger(payload.source_count) + " sources.";
+
+            const url = new URL(window.location.href);
+            url.searchParams.set("release", payload.release);
+            url.searchParams.set("profile", payload.profile);
+            window.location.replace(url.toString());
+
+        } catch (error) {
+
+            switching = false;
+
+            status.textContent = "ERREUR : " + error.message;
+
+            releaseSelect.disabled = false;
+
+            await load().catch(() => undefined);
+
+        }
+
+    }
+
+    // Choisir une release suffit : le profil courant (brut par defaut) est
+    // applique tout de suite. Sans cela le selecteur changerait d'apparence
+    // sans jamais changer le catalogue charge.
+    releaseSelect.addEventListener("change", () => {
+
+        renderProfiles();
+
+        if (!profileSelect.value || profileSelect.selectedOptions[0]?.disabled) {
+            profileSelect.value = "raw";
+        }
+
+        switchState();
+
+    });
+
+    profileSelect.addEventListener("change", switchState);
+
+    load().catch(error => {
+
+        status.textContent = "ERREUR : " + error.message;
+
+    });
+
+    return { reload: load };
+
+}
+
+/**
+ * Measured density excesses, shown only for DR4 and only on request.
+ *
+ * Nothing here asserts an origin: the text repeats the DR4-02 caveat and the
+ * table shows measured medians. A missing evidence file yields an explicit
+ * "indisponible" instead of an empty table.
+ */
+
+export async function loadOverdensityNote(release) {
+
+    const body = document.getElementById("overdensity-body");
+
+    if (!body) {
+        return;
+    }
+
+    if (release !== "DR4") {
+
+        body.textContent =
+            "Les mesures de surdensité ont été faites sur Gaia DR4.";
+
+        return;
+
+    }
+
+    body.replaceChildren();
+
+    body.append(element("p", "note", "Chargement des mesures…"));
+
+    try {
+
+        const payload = await readJson(
+            await fetch("/api/overdensities", { cache: "no-store" }),
+            "Mesures de surdensité indisponibles"
+        );
+
+        body.replaceChildren();
+
+        if (!payload.available) {
+
+            body.append(element(
+                "p",
+                "note",
+                "Mesures indisponibles : " + (payload.reason ?? "")
+            ));
+
+            return;
+
+        }
+
+        const table = element("table", "overdensity-table");
+
+        const head = element("tr");
+
+        for (const label of ["Région", "Sources", "l", "b", "Cellule max"]) {
+
+            head.append(element("th", "", label));
+
+        }
+
+        table.append(head);
+
+        for (const region of payload.regions) {
+
+            const row = element("tr");
+
+            row.append(
+                element("td", "", String(region.region)),
+                element("td", "", formatInteger(region.source_count)),
+                element("td", "", String(region.l_deg)),
+                element("td", "", String(region.b_deg)),
+                element("td", "", region.densest_cell === null
+                    ? "—"
+                    : formatInteger(region.densest_cell))
+            );
+
+            table.append(row);
+
+        }
+
+        body.append(table);
+        body.append(element("p", "note", payload.caveat));
+        body.append(element("p", "note", payload.distance_caveat));
+
+    } catch (error) {
+
+        body.replaceChildren();
+        body.append(element("p", "note", "ERREUR : " + error.message));
+
+    }
+
+}

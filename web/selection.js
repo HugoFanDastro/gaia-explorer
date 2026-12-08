@@ -257,6 +257,56 @@ if (timeController && selectedPosition) {
             format(data.bp_rp, 3)
         );
 
+        // Indicateurs DR4 : affiches avec leur indisponibilite explicite,
+        // jamais remplaces par zero ni masques comme s'ils valaient zero.
+        if (data.quality) {
+
+            const quality = data.quality.values ?? {};
+            const unavailable = new Set(data.quality.unavailable ?? []);
+            const missingLabel = "Non publié";
+
+            if (data.release === "DR4") {
+
+                addRow(
+                    "RUWE",
+                    unavailable.has("ruwe")
+                        ? missingLabel
+                        : format(quality.ruwe, 3)
+                );
+
+                addRow(
+                    "Excès de bruit astrométrique",
+                    unavailable.has("astrometric_excess_noise")
+                        ? missingLabel
+                        : format(quality.astrometric_excess_noise, 3, "mas")
+                );
+
+                addRow(
+                    "Périodes de visibilité",
+                    unavailable.has("visibility_periods_used")
+                        ? missingLabel
+                        : format(quality.visibility_periods_used, 0)
+                );
+
+                addRow(
+                    "Covariance 5×5",
+                    data.quality.covariance_known
+                        ? "10 corrélations publiées"
+                        : "Inconnue"
+                );
+
+            }
+
+            addRow(
+                "Époque de référence",
+                data.reference_epoch_year === null ||
+                data.reference_epoch_year === undefined
+                    ? "Non disponible"
+                    : "J" + format(data.reference_epoch_year, 3)
+            );
+
+        }
+
         addRow(
             "Mouvement propre RA*",
             format(data.pmra_mas_yr, 3, "mas/an")

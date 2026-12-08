@@ -182,6 +182,13 @@ export function setupAtlasShell(options) {
             parts.push(formatInteger(catalogue.sourceCount) + " sources");
         }
 
+        // Le profil de qualite fait partie de l'etat scientifique : il est
+        // affiche des qu'il n'est pas le profil brut, pour qu'aucun chiffre
+        // ne puisse etre attribue au catalogue complet par erreur.
+        if (catalogue.profile && catalogue.profileKey !== "raw") {
+            parts.push("profil " + catalogue.profile.toLowerCase());
+        }
+
         if (catalogue.epoch) {
             parts.push(catalogue.epoch);
         }

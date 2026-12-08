@@ -37,6 +37,10 @@ import { setupDistanceRings } from "./distance_rings.js";
 import { setupStarAnnotation } from "./star_annotation.js";
 import { setupDesignations } from "./designations.js";
 import { setupAtlasShell } from "./atlas_shell.js";
+import {
+    setupReleaseSelector,
+    loadOverdensityNote
+} from "./release_selector.js";
 
 import {
     SUN_CORE_RADIUS_PC,
@@ -313,6 +317,10 @@ async function main() {
 
     validateBinaryMetadata(metadata);
 
+    // Le selecteur de release et de profil est disponible des la premiere
+    // seconde : il ne depend que des metadonnees et de deux routes legeres.
+    setupReleaseSelector();
+
     const generation = metadata.catalogue_generation;
 
     validateCatalogueGeneration(generation);
@@ -433,6 +441,8 @@ async function main() {
     configureTimeScience(metadata);
 
     const catalogueRelease = metadata.release;
+
+    loadOverdensityNote(catalogueRelease);
 
     document.getElementById("search-input")
         .setAttribute(
@@ -941,6 +951,8 @@ async function main() {
 
         catalogue: {
             release: catalogueRelease,
+            profile: metadata.profile_label ?? null,
+            profileKey: metadata.profile ?? null,
             epoch: referenceEpochLabel(),
             sourceCount: metadata.source_count
         }

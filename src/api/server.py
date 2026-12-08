@@ -1,8 +1,7 @@
-
 from contextlib import asynccontextmanager
 from time import perf_counter
 from pathlib import Path
-import numpy as np
+import json
 
 from fastapi import (
     FastAPI,
@@ -13,64 +12,69 @@ from fastapi import (
 
 from fastapi.responses import FileResponse
 
-from config.settings import (
-    RAW_DIR,
-    GAIA_RELEASE,
-    GAIA_CATALOGUE_PREFIX
-)
-
 from config.logging_config import (
     configure_uvicorn_file_logging
 )
+from config.profiles import PROFILES, get_profile
+from config.releases import get_release
+
 from src.api.catalogue_streams import (
     BINARY_PROTOCOL_VERSION,
     IMMUTABLE_CACHE_CONTROL,
-    STREAM_NAMES,
-    build_catalogue,
-    compute_generation,
-    prepare_streams
+    STREAM_NAMES
 )
-from src.catalogs.gaia import COLUMNS
-from src.storage.cache import load_cache
+
+from src.api.overdensities import load_overdensities
+
+from src.api.release_runtime import (
+    ReleaseManager,
+    ReleaseSwitchInProgress
+)
 
 from src.science.source_details import (
     build_source_details
 )
 
-from src.science.search import SourceSearch
-
 from src.catalogs.simbad import (
-    SimbadResolver,
     SimbadUnavailableError
 )
 
-from src.storage.name_cache import NameCache
-
-from src.storage.designation_cache import DesignationCache
-
-from src.science.designations import (
-    AstronomicalDesignations
-)
-
-from src.science.name_search import (
-    AstronomicalNameSearch
-)
-
-from src.science.name_suggestions import (
-    NameSuggestions
-)
-
 from src.science.kinematics import (
-    REFERENCE_EPOCH,
     MAX_SIMULATION_YEARS
 )
 
+from src.storage.cache import load_cache
+
 from src.api.rankings import router as rankings_router
 
-CATALOGUE_PATH = (
-    RAW_DIR /
-    f"{GAIA_CATALOGUE_PREFIX}_full_sky_100pc.parquet"
-)
+
+def create_manager():
+    """Build the release manager.
+
+    The loader is passed explicitly so a test can replace one symbol instead of
+    patching an import inside the manager module.
+    """
+
+    return ReleaseManager(loader=load_cache)
+
+
+def apply_state(app, state):
+    """Publish one state, in one place, after a load or a switch.
+
+    The bundle is the source of truth for catalogue, buffers and indexes; the
+    individual attributes are kept for the tools that were written against
+    ``app.state.name_search`` and friends.
+    """
+
+    app.state.state = state
+    app.state.catalogue = state.catalogue
+    app.state.streams = state.streams
+    app.state.metadata = state.metadata
+    app.state.catalogue_generation = state.generation
+    app.state.search = state.search
+    app.state.name_search = state.name_search
+    app.state.name_suggestions = state.name_suggestions
+    app.state.designations = state.designations
 
 
 @asynccontextmanager
@@ -86,207 +90,51 @@ async def lifespan(app: FastAPI):
 
     print("Chargement du catalogue Gaia...")
 
-    stars = load_cache(
-        CATALOGUE_PATH,
-        COLUMNS
-    )
+    manager = create_manager()
 
-    if stars is None:
-        raise RuntimeError(
-            "Catalogue absent ou invalide."
-        )
+    # DR3 reste le catalogue initial : le comportement existant ne change pas
+    # tant que l'utilisateur ne choisit pas DR4.
+    state = manager.activate("DR3", "raw")
 
-    source_count = len(stars)
+    app.state.manager = manager
+    apply_state(app, state)
 
-    prepare_start = perf_counter()
-
-    stars, buffers = build_catalogue(stars)
-
-    streams = prepare_streams(buffers)
-
-    del buffers
-
-    app.state.streams = streams
-    app.state.catalogue = stars
-
-    prepare_s = perf_counter() - prepare_start
-
-    motion_status = stars["motion_status"].to_numpy(
-        dtype=np.int8
-    )
-
-    motion_counts = np.bincount(
-        motion_status.astype(np.int64),
-        minlength=3
-    )
-
-    # La generation est l'adresse de cache du contenu servi : elle change avec
-    # un octet servi, avec le catalogue, et avec la version du protocole.
-    generation = compute_generation(
-        streams,
-        release=GAIA_RELEASE,
-        radius_pc=100,
-        source_count=source_count
-    )
-
-    # Initialisation du moteur de recherche
-
-    app.state.search = SourceSearch(stars)
-
-    # Un seul resolveur SIMBAD : sa limite de concurrence protege aussi bien
-    # la recherche par nom que la recuperation des designations.
-    simbad_resolver = SimbadResolver()
-
-    app.state.designations = AstronomicalDesignations(
-        stars,
-        DesignationCache(),
-        simbad_resolver
-    )
-
-    app.state.name_search = AstronomicalNameSearch(
-        app.state.search,
-        simbad_resolver,
-        NameCache(),
-        designations=app.state.designations
-    )
-
-    # Suggestions de frappe : uniquement les caches locaux et les alias
-    # documentes, donc aucun appel SIMBAD declenche par la saisie.
-    app.state.name_suggestions = NameSuggestions(
-        app.state.name_search.cache,
-        app.state.search,
-        app.state.designations.cache
-    )
-
-    catalogue_bytes = int(
-        stars.memory_usage(
-            index=True,
-            deep=True
-        ).sum()
-    )
-
-    app.state.catalogue_generation = generation
-
-    app.state.metadata = {
-        "binary_protocol_version": BINARY_PROTOCOL_VERSION,
-        "catalogue_generation": app.state.catalogue_generation,
-        "release": GAIA_RELEASE,
-        "radius_pc": 100,
-        "source_count": len(stars),
-
-        "kinematic_bytes": len(streams["kinematics"].raw),
-        "kinematic_dtype": "float32",
-        "kinematic_components": [
-            "vx_pc_year",
-            "vy_pc_year",
-            "vz_pc_year",
-            "motion_status"
-        ],
-        "reference_epoch": REFERENCE_EPOCH,
-        "max_simulation_years": MAX_SIMULATION_YEARS,
-        "motion_complete_count": int(motion_counts[2]),
-        "motion_partial_count": int(motion_counts[1]),
-        "motion_unavailable_count": int(motion_counts[0]),
-
-        "coordinate_unit": "pc",
-        "coordinate_frame": "ICRS",
-
-        "components": ["x", "y", "z"],
-
-        "dtype": "float32",
-        "byte_order": "little",
-        "position_bytes": len(streams["positions"].raw),
-
-        "scientific_bytes": len(streams["scientific"].raw),
-
-        "scientific_dtype": "float32",
-
-        "scientific_components": [
-            "distance_pc",
-            "bp_rp",
-            "parallax_snr",
-            "proper_motion_available",
-            "radial_velocity_available"
-        ],
-
-        "color_bytes": len(streams["colors"].raw),
-        "color_dtype": "uint8",
-        "color_components": ["r", "g", "b"],
-        "color_space": "sRGB",
-
-        "catalogue_memory_bytes": catalogue_bytes,
-
-        "catalogue_prepare_s": round(prepare_s, 3),
-
-        "stream_encoding": "gzip",
-        "stream_cache_control": IMMUTABLE_CACHE_CONTROL,
-
-        # Flux immuables adresses par generation : c'est cette table que le
-        # client suit, et non des URL construites de son cote.
-        "streams": {
-            name: {
-                "url": f"/api/catalogue/{generation}/{name}",
-                "bytes": len(streams[name].raw),
-                "compressed_bytes": len(streams[name].compressed),
-                "content_sha256": streams[name].content_sha256,
-                "etag": streams[name].etag
-            }
-            for name in STREAM_NAMES
-        },
-
-        "magnitude_bytes": len(streams["magnitudes"].raw),
-        "magnitude_dtype": "float32",
-        "magnitude_type": "absolute_g_mag",
-
-        "loading_time_s": round(
-            perf_counter() - start,
-            3
-        )
-    }
-
-    print(f"Sources : {len(stars)}")
-
+    print(f"Sources : {state.metadata['source_count']}")
     print(
         f"Flux binaires : "
-        f"{sum(len(stream.raw) for stream in streams.values()) / 1024**2:.2f}"
+        f"{sum(len(stream.raw) for stream in state.streams.values()) / 1024**2:.2f}"
         f" Mio, compresses "
-        f"{sum(len(stream.compressed) for stream in streams.values()) / 1024**2:.2f}"
-        f" Mio en {prepare_s:.2f} s"
+        f"{sum(len(stream.compressed) for stream in state.streams.values()) / 1024**2:.2f}"
+        f" Mio en {state.timings['buffers_s']:.2f} s"
     )
-
     print(
         f"Catalogue en RAM : "
-        f"{catalogue_bytes / 1024**2:.2f} Mio"
+        f"{state.metadata['catalogue_memory_bytes'] / 1024**2:.2f} Mio"
     )
-
-    print(f"Generation : {generation}")
-
+    print(f"Generation : {state.generation}")
     print(
         f"Identifiants indexes : "
-        f"{len(app.state.search.index_by_id)}"
+        f"{len(state.search.index_by_id)}"
     )
-
+    print(
+        f"Release active : {state.release} / profil {state.profile}"
+    )
+    print(
+        f"Preparation totale : {perf_counter() - start:.2f} s"
+    )
     print("Serveur GAIA Explorer pret.")
-
-    del stars
 
     try:
         yield
 
     finally:
-        app.state.streams = None
-        app.state.catalogue = None
-        app.state.metadata = None
-        app.state.catalogue_generation = None
-        app.state.search = None
-        app.state.name_search = None
-        app.state.name_suggestions = None
-        app.state.designations = None
+        app.state.manager = None
+        app.state.state = None
 
 
 app = FastAPI(
     title="GAIA Explorer API",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,
@@ -294,6 +142,20 @@ app = FastAPI(
 )
 
 app.include_router(rankings_router)
+
+
+def active_state(request: Request):
+    manager = getattr(request.app.state, "manager", None)
+
+    if manager is None or manager._active is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Catalogue indisponible."
+        )
+
+    # Une seule lecture : l'objet reste vivant pendant toute la requete, meme
+    # si un changement de release remplace l'etat entre-temps.
+    return manager._active
 
 
 @app.middleware("http")
@@ -306,7 +168,13 @@ async def catalogue_generation_middleware(
 
         return await call_next(request)
 
-    generation = request.app.state.catalogue_generation
+    manager = getattr(request.app.state, "manager", None)
+
+    if manager is None or manager._active is None:
+
+        return await call_next(request)
+
+    generation = manager._active.generation
 
     expected_generation = request.headers.get(
         "X-GAIA-Catalogue-Generation"
@@ -349,11 +217,8 @@ async def catalogue_generation_middleware(
 def apply_security_headers(response: Response) -> Response:
 
     response.headers["X-Content-Type-Options"] = "nosniff"
-
     response.headers["X-Frame-Options"] = "DENY"
-
     response.headers["Referrer-Policy"] = "no-referrer"
-
     response.headers["Permissions-Policy"] = (
         "camera=(), "
         "microphone=(), "
@@ -406,10 +271,12 @@ async def unhandled_exception_handler(
 
     if request.url.path.startswith("/api/"):
 
-        generation = getattr(
-            request.app.state,
-            "catalogue_generation",
-            None
+        manager = getattr(request.app.state, "manager", None)
+
+        generation = (
+            manager._active.generation
+            if manager is not None and manager._active is not None
+            else None
         )
 
         if generation is not None:
@@ -419,6 +286,8 @@ async def unhandled_exception_handler(
             ] = generation
 
     return apply_security_headers(response)
+
+
 @app.get("/")
 def home():
 
@@ -431,7 +300,190 @@ def home():
 @app.get("/api/metadata")
 def metadata(request: Request):
 
-    return request.app.state.metadata
+    return active_state(request).metadata
+
+
+@app.get("/api/releases")
+def releases(request: Request):
+    """Releases this build can serve, and the active one."""
+
+    manager = request.app.state.manager
+
+    if manager is None:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Catalogue indisponible."
+        )
+
+    return {
+        "releases": manager.available(),
+        "active": {
+            "release": manager._active.release,
+            "profile": manager._active.profile,
+            "generation": manager._active.generation,
+            "source_count": manager._active.metadata["source_count"]
+        } if manager._active else None
+    }
+
+
+@app.post("/api/release")
+async def switch_release(request: Request):
+    """Switch release and/or profile, atomically.
+
+    The body is small JSON: ``{"release": "DR4", "profile": "standard"}`` and an
+    optional ``custom`` object for the configurable profile. The new catalogue
+    is built completely before it replaces the previous one, and the previous
+    one is then released.
+    """
+
+    manager = request.app.state.manager
+
+    if manager is None:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Catalogue indisponible."
+        )
+
+    try:
+        body = await request.json()
+    except Exception:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Corps JSON attendu."
+        ) from None
+
+    if not isinstance(body, dict):
+
+        raise HTTPException(
+            status_code=400,
+            detail="Corps JSON attendu."
+        )
+
+    release_name = body.get("release")
+    profile_name = body.get("profile", "raw")
+    custom = body.get("custom")
+
+    if release_name is None:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Champ release requis."
+        )
+
+    try:
+        get_release(release_name)
+    except ValueError as error:
+
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    try:
+        get_profile(profile_name)
+    except ValueError as error:
+
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    if custom is not None and not isinstance(custom, dict):
+
+        raise HTTPException(
+            status_code=400,
+            detail="Le champ custom doit etre un objet."
+        )
+
+    if custom is not None and profile_name != "custom":
+
+        raise HTTPException(
+            status_code=400,
+            detail="Le champ custom n'a de sens qu'avec le profil custom."
+        )
+
+    try:
+
+        state = manager.activate(release_name, profile_name, custom)
+
+    except ReleaseSwitchInProgress as error:
+
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    except FileNotFoundError as error:
+
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+    except ValueError as error:
+
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    apply_state(request.app, state)
+
+    return state.metadata
+
+
+@app.get("/api/profiles")
+def profiles(request: Request):
+    """Every profile, its criteria, and the counts of the active catalogue."""
+
+    state = active_state(request)
+
+    definitions = []
+
+    for name, definition in PROFILES.items():
+
+        report = (
+            state.metadata["profile_report"]
+            if name == state.profile
+            else None
+        )
+
+        definitions.append(
+            {
+                "name": name,
+                "label": definition.label,
+                "description": definition.description,
+                "configurable": definition.configurable,
+                "criteria": [
+                    {
+                        "key": criterion.key,
+                        "column": criterion.column,
+                        "minimum": criterion.minimum,
+                        "maximum": criterion.maximum,
+                        "origin": criterion.origin,
+                        "explanation": criterion.explanation
+                    }
+                    for criterion in definition.criteria
+                ],
+                "defaults": definition.defaults,
+                "available_for_release": (
+                    state.release == "DR4" or name == "raw"
+                ),
+                "active": name == state.profile,
+                "counts": None if report is None else {
+                    key: report.get(key)
+                    for key in (
+                        "total",
+                        "kept",
+                        "excluded",
+                        "excluded_quality",
+                        "excluded_missing"
+                    )
+                }
+            }
+        )
+
+    return {
+        "release": state.release,
+        "active": state.profile,
+        "report": state.metadata["profile_report"],
+        "profiles": definitions
+    }
+
+
+@app.get("/api/overdensities")
+def overdensities():
+    """DR4-02 density measurements, with their caveat."""
+
+    return load_overdensities()
 
 
 def stream_response(
@@ -493,16 +545,16 @@ def catalogue_stream(
     different catalogue.
     """
 
-    if generation != request.app.state.catalogue_generation:
+    state = active_state(request)
+
+    if generation != state.generation:
 
         raise HTTPException(
             status_code=404,
             detail="Generation du catalogue inconnue."
         )
 
-    streams = request.app.state.streams
-
-    stream = None if streams is None else streams.get(stream_name)
+    stream = state.streams.get(stream_name)
 
     if stream is None:
 
@@ -518,59 +570,52 @@ def catalogue_stream(
     )
 
 
-@app.get("/api/positions")
-def positions(request: Request):
+def named_stream(request, name):
+
+    state = active_state(request)
 
     return stream_response(
         request,
-        request.app.state.streams["positions"],
+        state.streams[name],
         "no-store"
     )
+
+
+@app.get("/api/positions")
+def positions(request: Request):
+
+    return named_stream(request, "positions")
 
 
 @app.get("/api/colors")
 def colors(request: Request):
 
-    return stream_response(
-        request,
-        request.app.state.streams["colors"],
-        "no-store"
-    )
+    return named_stream(request, "colors")
 
 
 @app.get("/api/magnitudes")
 def magnitudes(request: Request):
 
-    return stream_response(
-        request,
-        request.app.state.streams["magnitudes"],
-        "no-store"
-    )
+    return named_stream(request, "magnitudes")
 
 
 @app.get("/api/kinematics")
 def get_kinematics(request: Request):
 
-    return stream_response(
-        request,
-        request.app.state.streams["kinematics"],
-        "no-store"
-    )
+    return named_stream(request, "kinematics")
 
 
 @app.get("/api/scientific")
 def scientific_properties(request: Request):
 
-    return stream_response(
-        request,
-        request.app.state.streams["scientific"],
-        "no-store"
-    )
+    return named_stream(request, "scientific")
+
 
 @app.get("/api/source/{index}")
 def source_details(index: int, request: Request):
 
-    catalogue = request.app.state.catalogue
+    state = active_state(request)
+    catalogue = state.catalogue
 
     if not 0 <= index < len(catalogue):
 
@@ -579,16 +624,21 @@ def source_details(index: int, request: Request):
             detail="Source introuvable."
         )
 
-    return build_source_details(
-        catalogue,
-        index
-    )
+    details = build_source_details(catalogue, index)
+
+    details["release"] = state.release
+    details["profile"] = state.profile
+    details["catalogue_generation"] = state.generation
+
+    return details
 
 
 @app.get("/api/search")
 def search_source(q: str, request: Request):
 
-    index = request.app.state.search.search(q)
+    state = active_state(request)
+
+    index = state.search.search(q)
 
     if index is None:
 
@@ -597,10 +647,13 @@ def search_source(q: str, request: Request):
             detail="Source absente du catalogue local."
         )
 
-    return build_source_details(
-        request.app.state.catalogue,
-        index
-    )
+    details = build_source_details(state.catalogue, index)
+
+    details["release"] = state.release
+    details["profile"] = state.profile
+    details["catalogue_generation"] = state.generation
+
+    return details
 
 
 @app.get("/api/source/{index}/designations")
@@ -620,7 +673,7 @@ def source_designations(
             detail="Source introuvable."
         )
 
-    service = request.app.state.designations
+    service = getattr(request.app.state, "designations", None)
 
     if service is None:
 
@@ -653,9 +706,18 @@ def search_name(
     offline: bool = False
 ):
 
+    service = getattr(request.app.state, "name_search", None)
+
+    if service is None:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Recherche par nom indisponible."
+        )
+
     try:
 
-        result = request.app.state.name_search.search(
+        result = service.search(
             q,
             offline=offline
         )
@@ -685,7 +747,7 @@ def search_suggest(
 ):
     """Suggestions locales classees ; aucun acces reseau, aucune selection."""
 
-    service = request.app.state.name_suggestions
+    service = getattr(request.app.state, "name_suggestions", None)
 
     if service is None:
 
@@ -735,6 +797,7 @@ EXPLORER_FILES = frozenset({
     "fonts/ibm-plex-mono-400.woff2",
     "fonts/jetbrains-mono.woff2",
     "explorer.js",
+    "release_selector.js",
     "selection.js",
     "search.js",
     "navigation.js",

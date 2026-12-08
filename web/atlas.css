@@ -2083,6 +2083,105 @@ html:not([data-type="a"]) #brand i {
     background: rgba(18, 26, 43, 0.75);
 }
 
+/* ===== RELEASE ET PROFIL ===== */
+
+/* Selecteur discret : meme carte que le badge, place sous lui. Il ne prend
+   jamais le focus visuel de la carte 3D et ne recouvre pas la recherche. */
+
+#release-panel {
+    position: fixed;
+    right: var(--gutter);
+    top: calc(54px + var(--sat));
+    width: 224px;
+    padding: 10px 12px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    z-index: 39;
+}
+
+#release-panel .lab {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    margin: 0;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--mist);
+}
+
+#release-panel select {
+    height: 30px;
+    padding: 0 26px 0 8px;
+    font-size: 12px;
+    background-position:
+        calc(100% - 14px) 12px,
+        calc(100% - 9px) 12px;
+}
+
+.release-status {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.release-report .source-row {
+    font-size: 11px;
+    padding: 2px 0;
+}
+
+/* ===== SURDENSITES ===== */
+
+/* Replie par defaut : aucune marque permanente sur la carte, et l'avertissement
+   scientifique n'apparait que si l'utilisateur l'ouvre. */
+
+.overdensity {
+    margin-top: 18px;
+    border-top: 1px solid rgba(34, 48, 73, 0.6);
+    padding-top: 10px;
+}
+
+.overdensity summary {
+    cursor: pointer;
+    font: 500 11px var(--f-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--mist);
+}
+
+.overdensity summary:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 3px;
+}
+
+.overdensity-table {
+    width: 100%;
+    margin: 8px 0;
+    border-collapse: collapse;
+    font-family: var(--f-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+}
+
+.overdensity-table th,
+.overdensity-table td {
+    padding: 3px 4px;
+    text-align: right;
+    border-bottom: 1px solid rgba(34, 48, 73, 0.6);
+}
+
+.overdensity-table th:first-child,
+.overdensity-table td:first-child {
+    text-align: left;
+}
+
+.overdensity-table th {
+    color: var(--mist);
+    font-weight: 500;
+}
+
 @media (max-width: 760px) {
 
     .seg.fill > button {
@@ -2097,6 +2196,25 @@ html:not([data-type="a"]) #brand i {
 
     .desig-c {
         display: none;
+    }
+
+    /* Le badge est masque sous 760 px ; le selecteur reste accessible, sans
+       occuper la largeur de la recherche. */
+    #release-panel {
+        top: calc(58px + var(--sat));
+        right: 10px;
+        width: 168px;
+        padding: 8px 9px;
+        gap: 6px;
+    }
+
+    #release-panel .lab {
+        font-size: 9px;
+    }
+
+    #release-panel select {
+        height: 26px;
+        font-size: 11px;
     }
 
 }

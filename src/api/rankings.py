@@ -4,16 +4,43 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Query, Request
 from typing import Literal
 
+from types import SimpleNamespace
+
 from src.science.encounters import (
     rank_encounters,
     rank_velocities,
 )
-from config.settings import (
-    GAIA_RELEASE,
-    GAIA_REFERENCE_EPOCH
-)
+from config.settings import GAIA_REFERENCE_EPOCH
 
 router = APIRouter(prefix="/api")
+
+
+def active_state(request):
+    """Etat courant, lu une seule fois par requete.
+
+    Le classement doit decrire la release et l'epoque reellement chargees :
+    une constante de module donnerait des chiffres DR3 sur un catalogue DR4.
+    """
+
+    manager = getattr(request.app.state, "manager", None)
+
+    if manager is not None and manager._active is not None:
+        return manager._active
+
+    # Application montee sans gestionnaire de release (tests, outillage) : le
+    # catalogue publie dans app.state reste utilisable, avec l'epoque du
+    # catalogue historique et l'origine annoncee.
+    catalogue = getattr(request.app.state, "catalogue", None)
+
+    if catalogue is None:
+        raise HTTPException(status_code=503, detail="Catalogue indisponible.")
+
+    return SimpleNamespace(
+        catalogue=catalogue,
+        release="DR3",
+        profile="raw",
+        metadata={"reference_epoch": GAIA_REFERENCE_EPOCH}
+    )
 
 def reject_duplicate_parameters(request, parameters):
 
@@ -88,7 +115,8 @@ def encounters(
         ("direction", "max_years", "limit")
     )
 
-    catalogue = request.app.state.catalogue
+    state = active_state(request)
+    catalogue = state.catalogue
 
     ids, velocities, statuses = (
         get_kinematic_arrays(catalogue)
@@ -107,8 +135,9 @@ def encounters(
     )
 
     return {
-        "release": GAIA_RELEASE,
-        "reference_epoch": GAIA_REFERENCE_EPOCH,
+        "release": state.release,
+        "profile": state.profile,
+        "reference_epoch": state.metadata["reference_epoch"],
         "direction": direction,
         "max_years": max_years,
         "model": "linear_uniform_motion",
@@ -139,7 +168,8 @@ def velocities(
         ("limit",)
     )
 
-    catalogue = request.app.state.catalogue
+    state = active_state(request)
+    catalogue = state.catalogue
 
     ids, vectors, statuses = (
         get_kinematic_arrays(catalogue)
@@ -153,8 +183,9 @@ def velocities(
     )
 
     return {
-        "release": GAIA_RELEASE,
-        "reference_epoch": GAIA_REFERENCE_EPOCH,
+        "release": state.release,
+        "profile": state.profile,
+        "reference_epoch": state.metadata["reference_epoch"],
         "unit": "km/s",
         "complete_motion_only": True,
         "uncertainties_propagated": False,

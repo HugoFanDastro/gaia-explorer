@@ -33,7 +33,7 @@
 
 <p id="scene-description" class="visually-hidden">
     Vue tridimensionnelle du voisinage solaire, rendue en WebGL :
-    chaque point représente une source Gaia DR3 du catalogue local.
+    chaque point représente une source du catalogue Gaia actif.
     Les informations chiffrées sont disponibles dans les panneaux
     voisins (source sélectionnée, diagramme HR, classements).
 </p>
@@ -70,6 +70,8 @@
 <div id="badge" class="ui card">
     <span id="badge-catalogue">Catalogue local</span>
 </div>
+
+<div id="release-panel" class="ui card" role="group" aria-label="Release et profil de qualité"></div>
 
 <div id="search" class="ui card" role="search" aria-label="Recherche stellaire">
 
@@ -262,6 +264,11 @@
                     Teinte d’après BP−RP : indicative, ce n’est pas une classe spectrale.
                     Les valeurs suivent l’époque temporelle simulée.
                 </p>
+
+                <details id="overdensity-note" class="overdensity">
+                    <summary>Surdensités mesurées (DR4)</summary>
+                    <div id="overdensity-body"></div>
+                </details>
 
             </div>
 
