@@ -9,7 +9,7 @@ All missions of the OBS01 brief are present here and none is implemented:
 
 | Mission | Scope | Status |
 | --- | --- | --- |
-| DR4-02 | scientific validation of the acquired DR4 catalogue | documented, not started |
+| DR4-02 | scientific validation of the acquired DR4 catalogue | done, see [validation_dr4.md](validation_dr4.md) |
 | DR4-03 | scientific and graphic integration of DR4 | documented, not started |
 | PERF02 | real DR4 performance benchmarks | documented, not started |
 | MR01 | multirelease catalogue selector | documented, not started |
@@ -46,6 +46,11 @@ Validate the catalogue that exists before anything consumes it.
 
 Deliverables: a report under `validations/`, reproducible from the manifest and
 the raw catalogue.
+
+Status: delivered. The measurements, the limits and the reproduction commands
+are in [validation_dr4.md](validation_dr4.md); the results stay under
+`<DATA_DIR>/validations/dr4_02` because they are too large for Git. DR4-03 is
+not started.
 
 ## DR4-03 — Scientific and graphic integration
 
