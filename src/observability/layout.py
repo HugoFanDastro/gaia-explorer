@@ -20,13 +20,14 @@ d'observabilite s'ajoutent a la racine, communs aux releases :
 Aucune migration destructive : ``ensure_layout`` ne cree que les repertoires
 absents. Les donnees volumineuses restent hors de Git, sans exception.
 
-Reproductible contre irremplacable
-----------------------------------
-Un cache est reproductible : il se re-obtient par requete, au prix du reseau.
-Un catalogue brut ne l'est pas exactement : la selection ``TOP n`` sans
-``ORDER BY`` fait qu'une nouvelle requete peut rendre un sous-ensemble
-different. La sauvegarde prioritaire est donc le catalogue brut et les
-manifestes qui l'attestent, pas le cache.
+Regenerable contre irremplacable
+-------------------------------
+Un cache peut etre re-obtenu par requete, au prix du reseau ; il n'est pas
+pour autant demontre reproductible a l'octet pres : la selection ``TOP n`` sans
+``ORDER BY`` peut rendre un autre sous-ensemble, et aucune comparaison octet
+pour octet n'a ete faite entre une acquisition et sa re-execution. Un
+catalogue brut n'est pas davantage reproductible. La sauvegarde prioritaire est
+donc le catalogue brut et les manifestes qui l'attestent, pas le cache.
 """
 
 from __future__ import annotations
@@ -51,7 +52,8 @@ SPACES = {
 
 # Espaces dont le contenu ne peut pas etre regenere a l'identique.
 IRREPLACEABLE = ("raw", "manifests", "stats", "validations")
-REPRODUCIBLE = ("cache", "derived", "processed")
+# Espaces regenerables par requete, mais non demontres identiques a l'octet.
+REGENERABLE = ("cache", "derived", "processed")
 SMALL = ("logs", "benchmarks", "audits")
 
 
@@ -114,12 +116,49 @@ def release_report(release) -> dict:
     }
 
 
+def release_directories(root) -> list:
+    """Sous-arbres de release (``DR4``) : hors des espaces communs."""
+
+    root = Path(root)
+
+    if not root.is_dir():
+        return []
+
+    return [
+        path
+        for path in sorted(root.iterdir())
+        if path.is_dir()
+        and path.name not in SPACES.values()
+        and not path.name.startswith(".")
+    ]
+
+
+def data_measure(root) -> dict:
+    """Octets de toutes les donnees : espaces communs **et** releases."""
+
+    root = Path(root)
+    bytes_total = 0
+    files_total = 0
+
+    for space in space_report(root).values():
+        bytes_total += space["bytes"]
+        files_total += space["files"]
+
+    for directory in release_directories(root):
+
+        measured = measure(directory)
+        bytes_total += measured["bytes"]
+        files_total += measured["files"]
+
+    return {"bytes": bytes_total, "files": files_total}
+
+
 def capacity_report(data_dir=None) -> dict:
     """Capacite disponible et marge avant les seuils du projet."""
 
     root = Path(data_dir or DATA_DIR)
     usage = shutil.disk_usage(root)
-    used = sum(space["bytes"] for space in space_report(root).values())
+    used = data_measure(root)["bytes"]
 
     free = usage.free
 
@@ -161,20 +200,115 @@ def backup_estimate(data_dir=None) -> dict:
     irreplaceable = total(IRREPLACEABLE) + sum(
         entry["raw_bytes"] for entry in releases.values()
     )
-    reproducible = total(REPRODUCIBLE) + sum(
+    regenerable = total(REGENERABLE) + sum(
         entry["cache_bytes"] for entry in releases.values()
     )
     small = total(SMALL)
 
     return {
         "irreplaceable_bytes": irreplaceable,
-        "reproducible_bytes": reproducible,
+        "regenerable_bytes": regenerable,
         "small_bytes": small,
-        "total_bytes": irreplaceable + reproducible + small,
+        "total_bytes": irreplaceable + regenerable + small,
         "releases": releases,
         "note": (
-            "Les caches sont reproductibles par requete ; les catalogues bruts "
-            "ne le sont pas a l'identique (TOP n sans ORDER BY). Priorite de "
-            "sauvegarde : raw/ + manifests/."
+            "Les caches sont regenerables par requete, mais aucune comparaison "
+            "octet pour octet n'a demontre qu'ils sont reproductibles ; les "
+            "catalogues bruts ne le sont pas non plus (TOP n sans ORDER BY). "
+            "Priorite de sauvegarde : raw/ + manifests/."
         )
+    }
+
+
+def backup_plan(project_dir=None, data_dir=None) -> dict:
+    """Volume d'une sauvegarde complete, et ce qu'exigerait une incrementale.
+
+    Une sauvegarde incrementale verifiable suppose une reference : le manifeste
+    SHA-256 d'une sauvegarde anterieure. Sans reference, aucun volume
+    incremental ne peut etre affirme ; ce qui est mesurable maintenant, c'est le
+    volume complet, le nombre de fichiers et le cout de lecture necessaire a la
+    verification.
+    """
+
+    import subprocess
+
+    project = Path(project_dir or Path(__file__).resolve().parents[2])
+    root = Path(data_dir or DATA_DIR)
+
+    tracked_files = 0
+    tracked_bytes = 0
+
+    try:
+
+        listing = subprocess.run(
+            ["git", "ls-files"],
+            cwd=project,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30
+        )
+
+        if listing.returncode == 0:
+
+            for line in listing.stdout.splitlines():
+
+                path = project / line.strip()
+
+                if path.is_file():
+                    tracked_files += 1
+                    tracked_bytes += path.stat().st_size
+
+    except Exception:
+        pass
+
+    history = measure(project / ".git")
+    venv = measure(project / ".venv")
+    spaces = space_report(root)
+    measured_data = data_measure(root)
+
+    data_bytes = measured_data["bytes"]
+    data_files = measured_data["files"]
+
+    full_bytes = tracked_bytes + history["bytes"] + data_bytes
+
+    digest_manifest_bytes = 80 * (tracked_files + history["files"] + data_files)
+
+    return {
+        "project": {
+            "path": str(project),
+            "tracked_files": tracked_files,
+            "tracked_bytes": tracked_bytes,
+            "git_history_bytes": history["bytes"],
+            "git_history_files": history["files"],
+            "venv_bytes_excluded": venv["bytes"],
+            "venv_policy": (
+                "environnement virtuel exclu : recreable depuis "
+                "requirements-lock.txt"
+            )
+        },
+        "data": {
+            "path": str(root),
+            "bytes": data_bytes,
+            "files": data_files,
+            "spaces": spaces
+        },
+        "full_bytes": full_bytes,
+        "full_files": tracked_files + history["files"] + data_files,
+        "verification_read_bytes": full_bytes,
+        "incremental": {
+            "baseline": "manifeste SHA-256 d'une sauvegarde anterieure",
+            "available": False,
+            "reason": (
+                "aucune sauvegarde de reference n'existe sur ce poste : le "
+                "volume incremental est la somme des fichiers dont le SHA-256 "
+                "differe de celui de la reference, et il ne peut pas etre "
+                "calcule sans elle"
+            ),
+            "digest_manifest_bytes_estimate": digest_manifest_bytes,
+            "verification_cost": (
+                "la verification relit tous les octets sauvegardes : "
+                f"{full_bytes} octets a hacher"
+            )
+        }
     }

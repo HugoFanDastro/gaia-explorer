@@ -21,6 +21,7 @@ from config.releases import get_release
 from config.settings import DATA_DIR
 from src.observability.layout import (
     backup_estimate,
+    backup_plan,
     capacity_report,
     ensure_layout,
     release_report,
@@ -49,6 +50,11 @@ def build_parser():
         help="Creer les repertoires absents (jamais de suppression)"
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--backup-plan",
+        action="store_true",
+        help="Volume d'une sauvegarde complete et prerequis de l'incrementale"
+    )
     return parser
 
 
@@ -111,10 +117,31 @@ def main(argv=None):
 
     print("\n=== SAUVEGARDE ===")
     print(f"Irremplacable : {human(backup['irreplaceable_bytes'])}")
-    print(f"Reproductible : {human(backup['reproducible_bytes'])}")
+    print(f"Regenerable : {human(backup['regenerable_bytes'])}")
     print(f"Petits fichiers : {human(backup['small_bytes'])}")
     print(f"Total : {human(backup['total_bytes'])}")
     print(backup["note"])
+
+    if args.backup_plan:
+
+        plan = backup_plan(data_dir=data_dir)
+
+        print("\n=== PLAN DE SAUVEGARDE ===")
+        print(f"Projet suivi : {plan['project']['tracked_files']} fichiers, "
+              f"{human(plan['project']['tracked_bytes'])}")
+        print(f"Historique Git : {human(plan['project']['git_history_bytes'])}")
+        print(f"Environnement exclu : "
+              f"{human(plan['project']['venv_bytes_excluded'])}")
+        print(f"Donnees : {plan['data']['files']} fichiers, "
+              f"{human(plan['data']['bytes'])}")
+        print(f"Sauvegarde complete : {human(plan['full_bytes'])} "
+              f"({plan['full_files']} fichiers)")
+        print(f"Verification : {human(plan['verification_read_bytes'])} "
+              "a relire et hasher")
+        print("Incrementale verifiable : "
+              f"{plan['incremental']['reason']}")
+        print(f"Manifeste d'empreintes estime : "
+              f"{human(plan['incremental']['digest_manifest_bytes_estimate'])}")
 
     return 1 if capacity["saturated"] else 0
 

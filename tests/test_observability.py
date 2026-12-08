@@ -257,3 +257,38 @@ def test_layout_release_report_separates_raw_and_cache(tmp_path):
     assert report["raw"]["bytes"] == 5
     assert report["cache"]["bytes"] == 7
     assert report["total_bytes"] == 12
+
+
+def test_backup_plan_reports_full_volume_and_no_incremental_baseline(tmp_path):
+
+    project = tmp_path / "project"
+    data = tmp_path / "data"
+
+    project.mkdir()
+    data.mkdir()
+    (data / "raw").mkdir()
+    (data / "raw" / "catalogue.parquet").write_bytes(b"x" * 100)
+    (data / "cache").mkdir()
+    (data / "cache" / "region.parquet").write_bytes(b"y" * 40)
+
+    plan = layout.backup_plan(project_dir=project, data_dir=data)
+
+    assert plan["data"]["bytes"] == 140
+    assert plan["full_bytes"] >= 140
+    assert plan["incremental"]["available"] is False
+    assert "reference" in plan["incremental"]["reason"]
+    assert plan["verification_read_bytes"] == plan["full_bytes"]
+
+
+def test_backup_estimate_separates_regenerable_data(tmp_path):
+
+    (tmp_path / "raw").mkdir()
+    (tmp_path / "raw" / "catalogue.parquet").write_bytes(b"x" * 10)
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "region.parquet").write_bytes(b"y" * 30)
+
+    estimate = layout.backup_estimate(tmp_path)
+
+    assert estimate["irreplaceable_bytes"] == 10
+    assert estimate["regenerable_bytes"] == 30
+    assert "reproductibles" in estimate["note"]
