@@ -566,9 +566,9 @@ def check_manifest(manifest) -> list:
     add(
         "subdivision_markers_consistency",
         markers <= implied,
-        f"{markers} marqueur(s) .split pour {implied} noeud(s) interne(s) : "
-        f"{max(implied - markers, 0)} subdivision(s) par timeout, qui ne "
-        "laisse pas de marqueur",
+        f"{markers} marqueur(s) .split pour {implied} noeud(s) interne(s) ; "
+        "un timeout n'ecrit pas de marqueur et un marqueur n'est ecrit qu'apres "
+        "la decision : ce compte ne prouve pas l'absence de timeout",
         informational=True
     )
 
@@ -581,7 +581,105 @@ def check_manifest(manifest) -> list:
     return checks
 
 
-def build_manifest(release, with_hash=True, data_dir=None) -> dict:
+def _equal_values(left, right):
+    """Egalite valeur par valeur, NaN egal a NaN, sans lire NULL comme zero."""
+
+    left = np.asarray(left)
+    right = np.asarray(right)
+
+    if left.dtype.kind in "fc" or right.dtype.kind in "fc":
+
+        with np.errstate(invalid="ignore"):
+            return np.equal(left, right) | (np.isnan(left) & np.isnan(right))
+
+    return np.equal(left, right)
+
+
+def compare_values(catalogue_paths, cache_files, columns) -> dict:
+    """Compare les valeurs scientifiques du cache actif et du catalogue.
+
+    Les deux cotes sont tries par ``source_id`` puis compares colonne par
+    colonne, sur les 37 colonnes declarees par la release. Une valeur manquante
+    n'est jamais assimilee a zero : deux NULL sont egaux, un NULL et une valeur
+    ne le sont pas. Les types sont declares pour chaque cote, et un ecart de
+    type est signale meme quand les valeurs coincident apres conversion.
+    """
+
+    columns = list(columns)
+
+    catalogue = pd.concat(
+        [pq.read_table(path, columns=columns).to_pandas() for path in catalogue_paths],
+        ignore_index=True
+    )
+    cache = pd.concat(
+        [pq.read_table(path, columns=columns).to_pandas() for path in cache_files],
+        ignore_index=True
+    )
+
+    catalogue = catalogue.sort_values("source_id", kind="mergesort")
+    cache = cache.sort_values("source_id", kind="mergesort")
+
+    catalogue = catalogue.reset_index(drop=True)
+    cache = cache.reset_index(drop=True)
+
+    result = {
+        "performed": True,
+        "rows_catalogue": int(len(catalogue)),
+        "rows_cache": int(len(cache)),
+        "columns_compared": len(columns),
+        "missing_value_rule": "deux NULL sont egaux, un NULL et une valeur non",
+        "identifier_sets_equal": bool(
+            len(catalogue) == len(cache)
+            and np.array_equal(
+                catalogue["source_id"].to_numpy(),
+                cache["source_id"].to_numpy()
+            )
+        ),
+        "mismatched_columns": [],
+        "dtype_differences": []
+    }
+
+    if not result["identifier_sets_equal"]:
+
+        result["identical"] = False
+
+        return result
+
+    for column in columns:
+
+        left = catalogue[column].to_numpy()
+        right = cache[column].to_numpy()
+
+        if left.dtype != right.dtype:
+
+            result["dtype_differences"].append(
+                {
+                    "column": column,
+                    "catalogue": str(left.dtype),
+                    "cache": str(right.dtype)
+                }
+            )
+
+        equal = _equal_values(left, right)
+
+        if not bool(equal.all()):
+
+            result["mismatched_columns"].append(
+                {
+                    "column": column,
+                    "differences": int((~equal).sum())
+                }
+            )
+
+    result["identical"] = (
+        not result["mismatched_columns"]
+        and not result["dtype_differences"]
+    )
+
+    return result
+
+
+def build_manifest(release, with_hash=True, data_dir=None, deep=False) -> dict:
     """Construit le manifeste complet d'une release (lecture seule)."""
 
     root = Path(data_dir or release.data_dir)
@@ -687,6 +785,46 @@ def build_manifest(release, with_hash=True, data_dir=None) -> dict:
     }
 
     manifest["checks"] = check_manifest(manifest)
+
+    if deep:
+
+        reference = [
+            Path(root) / catalogue["path"]
+            for catalogue in manifest["catalogues"]
+            if "full_sky" in catalogue["name"]
+        ]
+        cache_files = [
+            Path(root) / record["path"]
+            for selection in active_selections
+            for record in selection["files"]
+        ]
+
+        verification = compare_values(
+            reference, cache_files, release.columns
+        )
+
+        manifest["value_verification"] = verification
+
+        manifest["checks"].append(
+            {
+                "name": "scientific_values_identical",
+                "status": "ok" if verification["identical"] else "failed",
+                "detail": (
+                    f"{verification['columns_compared']} colonnes, "
+                    f"{verification['rows_catalogue']} lignes : "
+                    f"{len(verification['mismatched_columns'])} colonne(s) "
+                    "avec des valeurs differentes, "
+                    f"{len(verification['dtype_differences'])} ecart(s) de type"
+                )
+            }
+        )
+
+    else:
+
+        manifest["value_verification"] = {
+            "performed": False,
+            "reason": "verification profonde non demandee (--deep)"
+        }
 
     # Les identifiants ne servent qu'aux controles : ils ne sont pas ecrits.
     for selection in manifest["cache"]["selections"]:

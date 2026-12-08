@@ -41,6 +41,14 @@ def build_parser():
         help="Ne pas calculer les SHA-256 (inventaire plus rapide)"
     )
     parser.add_argument(
+        "--deep",
+        action="store_true",
+        help=(
+            "Comparer valeur par valeur les 37 colonnes du cache actif et du "
+            "catalogue (lecture complete, plus lent)"
+        )
+    )
+    parser.add_argument(
         "--quiet",
         action="store_true",
         help="N'affiche que le bilan"
@@ -98,6 +106,23 @@ def report(manifest, path, stream=sys.stdout):
     if not tree["initial_regions_missing"]:
         print("Toutes les regions initiales sont couvertes.", file=stream)
 
+    verification = manifest.get("value_verification") or {}
+
+    if verification.get("performed"):
+        print(
+            "\nValeurs scientifiques : "
+            f"{verification['columns_compared']} colonnes, "
+            f"{len(verification['mismatched_columns'])} colonne(s) differente(s), "
+            f"{len(verification['dtype_differences'])} ecart(s) de type",
+            file=stream
+        )
+    else:
+        print(
+            "\nValeurs scientifiques : non verifiees "
+            f"({verification.get('reason')})",
+            file=stream
+        )
+
 
 def main(argv=None):
 
@@ -108,7 +133,8 @@ def main(argv=None):
     manifest = build_manifest(
         release,
         with_hash=not args.no_hash,
-        data_dir=args.data_dir or DATA_DIR
+        data_dir=args.data_dir or DATA_DIR,
+        deep=args.deep
     )
 
     path = write_manifest(manifest, data_dir=args.data_dir or DATA_DIR)

@@ -297,3 +297,59 @@ def test_manifest_roundtrip_on_disk(tmp_path):
 
     assert reloaded["totals"] == manifest["totals"]
     assert all("sha256" not in record for record in reloaded["catalogues"])
+
+
+def test_manifest_deep_comparison_passes_on_identical_values(tmp_path):
+
+    release, tables = build_level0(tmp_path)
+
+    manifest = build_manifest(release, deep=True)
+    verification = manifest["value_verification"]
+
+    assert verification["performed"] is True
+    assert verification["identical"] is True
+    assert verification["columns_compared"] == len(CORE)
+    assert verification["rows_catalogue"] == verification["rows_cache"] == 36
+    assert verification["mismatched_columns"] == []
+    assert verification["identifier_sets_equal"] is True
+    assert statuses(manifest)["scientific_values_identical"] == "ok"
+
+
+def test_manifest_deep_comparison_detects_changed_value(tmp_path):
+
+    release, tables = build_level0(tmp_path)
+
+    catalogue = release.raw_dir / "gaia_test_full_sky_100pc.parquet"
+    frame = pd.read_parquet(catalogue)
+    frame.loc[frame.index[0], "parallax"] = 99.0
+    frame.to_parquet(catalogue, index=False)
+
+    manifest = build_manifest(release, deep=True)
+
+    assert statuses(manifest)["scientific_values_identical"] == "failed"
+    assert manifest["value_verification"]["mismatched_columns"] == [
+        {"column": "parallax", "differences": 1}
+    ]
+
+
+def test_manifest_deep_comparison_treats_nan_as_equal(tmp_path):
+
+    release = make_release(tmp_path)
+    nan_table = make_table(0, 0, count=3)
+    nan_table.loc[1, "radial_velocity"] = np.nan
+
+    write_region(release, 0, 0, nan_table)
+    tables = [nan_table]
+
+    for pixel in range(1, 12):
+        table = make_table(pixel, 0, count=3)
+        write_region(release, 0, pixel, table)
+        tables.append(table)
+
+    write_catalogue(release, tables)
+
+    manifest = build_manifest(release, deep=True)
+
+    assert manifest["value_verification"]["identical"] is True
+    assert manifest["value_verification"]["mismatched_columns"] == []
+    assert statuses(manifest)["scientific_values_identical"] == "ok"
