@@ -13,6 +13,7 @@ equivalence n'est supposee entre deux colonnes de meme nom.
 """
 
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 
 from config.settings import DATA_DIR, GAIA_TAP_URL
@@ -36,6 +37,13 @@ CORE_COLUMNS = (
 # cinematiques, les correlations, les indicateurs de qualite et les
 # incertitudes photometriques. Chaque nom a ete verifie dans le schema VOSI
 # de gaiadr4.gaia_source le 7 decembre 2026.
+#
+# Les dix correlations hors diagonale de la matrice de covariance
+# astrometrique 5x5 (ra, dec, parallax, pmra, pmdec) sont toutes publiees dans
+# gaiadr4.gaia_source : les cinq variances viennent de ra_error, dec_error,
+# parallax_error, pmra_error et pmdec_error, les dix covariances de ces
+# correlations. La matrice est donc reconstructible sans table annexe, et
+# aucune correlation ne manque a l'appel.
 DR4_COLUMNS = CORE_COLUMNS + (
     "parallax_over_error",
     "ra_error",
@@ -43,6 +51,13 @@ DR4_COLUMNS = CORE_COLUMNS + (
     "pmra_error",
     "pmdec_error",
     "radial_velocity_error",
+    "ra_dec_corr",
+    "ra_parallax_corr",
+    "ra_pmra_corr",
+    "ra_pmdec_corr",
+    "dec_parallax_corr",
+    "dec_pmra_corr",
+    "dec_pmdec_corr",
     "parallax_pmra_corr",
     "parallax_pmdec_corr",
     "pmra_pmdec_corr",
@@ -51,6 +66,7 @@ DR4_COLUMNS = CORE_COLUMNS + (
     "visibility_periods_used",
     "astrometric_n_good_obs_al",
     "astrometric_chi2_al",
+    "ipd_frac_multi_peak",
     "phot_bp_mean_mag",
     "phot_rp_mean_mag",
     "phot_bp_mean_flux_error",
@@ -70,6 +86,12 @@ class Release:
     data_dir: Path
     columns: tuple
     reference_epoch: float | None
+    # Empreinte du schema, ecrite dans le chemin du cache quand la release la
+    # declare : deux jeux de colonnes differents ne peuvent alors pas partager
+    # le meme repertoire, et un cache ancien n'est jamais relu avec un schema
+    # plus recent. DR3 garde l'empreinte a None pour conserver exactement ses
+    # chemins historiques.
+    schema_tag: str | None = None
 
     @property
     def raw_dir(self) -> Path:
@@ -87,6 +109,25 @@ class Release:
     def lock_path(self) -> Path:
         return self.data_dir / "acquisition.lock"
 
+    def selection_directory(self, level, radius_token, limit) -> Path:
+        """Repertoire de cache d'une selection, schema compris s'il est declare.
+
+        ``radius_token`` vient de ``cache_keys.radius_key`` : la configuration
+        reste ainsi independante du module de stockage.
+        """
+
+        name = f"radius_{radius_token}_snr10_limit_{limit}"
+
+        if self.schema_tag:
+            name += f"_schema_{self.schema_tag}"
+
+        return (
+            self.cache_dir
+            / self.catalogue_prefix
+            / f"level_{level}"
+            / name
+        )
+
     def ensure_directories(self) -> None:
         for directory in (self.raw_dir, self.processed_dir, self.cache_dir):
             directory.mkdir(parents=True, exist_ok=True)
@@ -102,6 +143,14 @@ DR3 = Release(
     reference_epoch=2016.0,
 )
 
+def schema_fingerprint(columns) -> str:
+    """Empreinte courte et stable d'une liste ordonnee de colonnes."""
+
+    payload = "\n".join(columns).encode("utf-8")
+
+    return sha256(payload).hexdigest()[:8]
+
+
 DR4 = Release(
     name="DR4",
     source_table="gaiadr4.gaia_source",
@@ -109,6 +158,7 @@ DR4 = Release(
     catalogue_prefix="gaia_dr4",
     data_dir=DATA_DIR / "DR4",
     columns=DR4_COLUMNS,
+    schema_tag=schema_fingerprint(DR4_COLUMNS),
     # L'epoque de reference est lue par ligne (colonne ref_epoch) : elle n'est
     # pas supposee identique a celle de DR3.
     reference_epoch=None,

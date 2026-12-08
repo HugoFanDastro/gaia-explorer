@@ -57,8 +57,12 @@ REQUEST_TIMEOUT = 60
 MAX_RETRIES = 3
 RETRY_DELAY = 5
 
-# Budget maximal de tentatives HTTP par acquisition
-MAX_ACQUISITION_REQUESTS = 5000
+# Budget maximal de tentatives HTTP par acquisition.
+# Mesure DR4 : 52 tentatives pour 18 regions initiales (2.9 par region), mais
+# une subdivision jusqu'au niveau 5 coute 1 + 4 + 16 + 64 tentatives pour une
+# seule region. 5000 pouvait interrompre un passage ciel entier en fin de
+# course ; 20000 laisse la marge necessaire.
+MAX_ACQUISITION_REQUESTS = 20000
 
 # Protection contre les reponses HTTP volumineuses
 MAX_RESPONSE_BYTES = 32 * 1024 ** 2

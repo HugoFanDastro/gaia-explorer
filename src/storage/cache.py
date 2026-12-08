@@ -179,8 +179,11 @@ def cleanup_acquisition_temporary_files(
 
     level_pattern = re.compile(r"level_[0-9]+")
 
+    # Le suffixe de schema n'existe que pour les releases qui en declarent un
+    # (DR4) : les repertoires historiques restent reconnus tels quels.
     selection_pattern = re.compile(
         r"radius_[0-9.eE+-]+_snr10_limit_[0-9]+"
+        r"(?:_schema_[0-9a-f]{8})?"
     )
 
     removed = 0

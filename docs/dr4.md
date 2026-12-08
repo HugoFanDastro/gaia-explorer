@@ -33,17 +33,40 @@ used are present, with the same units as DR3:
 | `phot_g_mean_mag` | mag | mean G magnitude |
 | `bp_rp` | mag | BP−RP colour |
 
-Nineteen further columns are retained for DR4, chosen for the uncertainties,
-correlations and quality indicators that DR3 exposed separately or not at all:
+Twenty-seven further columns are retained (37 in total), chosen so that the
+full astrometric covariance can be rebuilt and every quality cut can be taken
+locally, after the download, without another query:
 
 - astrometric and kinematic uncertainties: `ra_error`, `dec_error`,
   `pmra_error`, `pmdec_error`, `radial_velocity_error`, `parallax_over_error`;
-- correlations: `parallax_pmra_corr`, `parallax_pmdec_corr`, `pmra_pmdec_corr`;
+- the **ten** off-diagonal correlations of the 5×5 astrometric covariance
+  (ra, dec, parallax, pmra, pmdec): `ra_dec_corr`, `ra_parallax_corr`,
+  `ra_pmra_corr`, `ra_pmdec_corr`, `dec_parallax_corr`, `dec_pmra_corr`,
+  `dec_pmdec_corr`, `parallax_pmra_corr`, `parallax_pmdec_corr`,
+  `pmra_pmdec_corr`;
 - quality: `astrometric_excess_noise` (mas), `ruwe`, `visibility_periods_used`,
-  `astrometric_n_good_obs_al`, `astrometric_chi2_al`;
+  `astrometric_n_good_obs_al`, `astrometric_chi2_al`, `ipd_frac_multi_peak`;
 - photometry: `phot_bp_mean_mag`, `phot_rp_mean_mag`,
   `phot_bp_mean_flux_error`, `phot_rp_mean_flux_error` (electron s⁻¹);
 - epoch: `ref_epoch` (yr).
+
+### The 5×5 covariance is complete in `gaia_source`
+
+Five variances (`ra_error`, `dec_error`, `parallax_error`, `pmra_error`,
+`pmdec_error`) and ten correlations are everything a symmetric 5×5 matrix
+needs, and DR4 publishes all fifteen in `gaia_source`: no side table, no extra
+export and no approximation are required. Covariance entry (i, j) is
+`σ_i σ_j ρ_ij`, with `ra_error` in mas being σ of α\* = α cos δ, as in DR3.
+Two caveats measured on the archive:
+
+- a correlation can be **NULL**; the official catalogue statistics report
+  147 284 714 rows without `ra_parallax_corr`, `ra_pmra_corr`, `ra_pmdec_corr`
+  (and the same count for the three dec correlations), and only 53 without
+  `ra_dec_corr`. A null means the matrix cannot be completed for that row, and
+  must not be read as zero;
+- DR4 also publishes six `*_pseudocolour_corr` columns. They belong to a sixth
+  fitted parameter, not to the astrometric solution, and are deliberately not
+  downloaded.
 
 **No equivalence is assumed between releases.** Three DR3 columns are absent
 from the DR4 source table: `astrometric_excess_noise_sig`, `duplicated_source`
@@ -135,22 +158,46 @@ Checks on those files: 29 columns in the declared order, `source_id` as
 `radial_velocity` / `bp_rp` missing where Gaia has no measurement. DR3 was
 untouched by the run: 307 files and 61 199 945 bytes before and after.
 
-A wider sample run (21 regions, stopped at 18) produced 119 818 sources in
-38 files and 15 MB of cache before reaching the dense Galactic plane, where
-regions subdivide down to level 5. At 160 bytes per source, a complete DR4
-catalogue is therefore expected in the **hundreds of megabytes**, not the
-tens: the size cannot be fixed until the blockage below is resolved.
+Re-downloaded with the final 37-column schema on 8 December 2026: region 0
+→ 1 670 sources, 351 009 bytes (210 B per row); region 61 → 2 783 sources,
+536 684 bytes (193 B per row). The ten correlations all fall inside
+[−1, 1], `ref_epoch` is 2017.5, and `ipd_frac_multi_peak` is fully populated.
 
-Timing: about 12–20 s for a quiet level-2 region, but plane regions subdivide
-and cost 80–300 s each. A full-sky run is therefore measured in **many hours**
-and must not be started on the strength of the quiet-region figure.
+### Census of the raw catalogue
 
-## Blockage before a full download
+Rather than a whole-sky `COUNT(*)`, the total was estimated by stratified
+sampling: 24 HEALPix level-3 fields (53.7 deg² each) drawn at random across
+five galactic-latitude bands, each counted with the production `WHERE` clause,
+then weighted by the exact area of its band. 24 queries, 3.3 to 31.4 s each.
 
-The criteria above are the DR3 criteria, applied unchanged. They are **not
-valid as-is on DR4**: the release contains a population of faint spurious
-astrometric solutions that pass `parallax ≥ 10` and `parallax_over_error ≥ 10`
-because their formal errors are small. Measured in one 0.5° cone:
+| \|b\| band | Mean count per field | Density (deg⁻²) | Area (deg²) | Sources |
+| --- | ---: | ---: | ---: | ---: |
+| 0–5° | 590 | 11.0 | 3 595 | 39 505 |
+| 5–15° | 2 616 | 48.7 | 7 082 | 344 834 |
+| 15–30° | 419 | 7.8 | 9 949 | 77 610 |
+| 30–60° | 743 | 13.8 | 15 100 | 208 863 |
+| 60–90° | 1 343 | 25.0 | 5 527 | 138 164 |
+| **Total** | | | 41 253 | **≈ 809 000** |
+
+The 5–15° and 60–90° bands are inflated by single fields (11 184 sources in
+one low-latitude field, 2 096 and 3 060 in two fields around the Magellanic
+Clouds), which is the contamination discussed below rather than real density:
+the dispersion inside a band is a factor of two to three, so the total is good
+to roughly ±30 %.
+
+Volume follows from the measured row size: 37 columns cost 193–210 bytes per
+row in Parquet, so **≈ 809 000 sources ≈ 160–200 MB** for the raw catalogue,
+plus the partitions it is concatenated from. That is 1 % of the 20 GiB cap.
+
+Timing, measured on the 18-region sample: 918.89 s for 18 initial regions and
+52 HTTP attempts, i.e. ≈ 51 s per region once the plane subdivisions are
+included. A full-sky run is therefore of the order of **10 to 12 hours**.
+
+## Astrometric quality: measured contamination, and the decision
+
+DR4 contains a population of faint spurious astrometric solutions that pass
+`parallax ≥ 10` and `parallax_over_error ≥ 10` because their formal errors are
+small. Measured in one 0.5° cone:
 
 | Field | DR3 | DR4 |
 | --- | ---: | ---: |
@@ -163,23 +210,47 @@ In the crowded region (level-4 pixel 1888, 25 deg², 7 649 rows): median
 distance under 10 pc, **median `ruwe` 3.3** (90th percentile 14.4), median
 `astrometric_excess_noise` 12 mas. Only 7 % of those rows have `ruwe < 1.4`.
 In a quiet field the same query gives a median `ruwe` of 1.03 and a median
-magnitude of 15.2, so the criteria behave correctly away from the plane.
+magnitude of 15.2. The cause is documented by ESA: DR4's `gaia_source`
+consolidates several pipelines, so the astrometry of a given row may come from
+the crowded-field or source-environment analysis rather than the nominal one.
 
-Consequence: a whole-sky DR4 acquisition with the DR3 criteria would ingest
-hundreds of thousands of spurious nearby stars, concentrated exactly where the
-catalogue is most useful. The full download is therefore **on hold**. It needs
-a quality decision first, expressed as a predicate such as
-`AND ruwe < 1.4 AND astrometric_excess_noise < 2` (which keeps 306 of the
-7 649 rows in that field, against 565 with `ruwe` alone). The threshold belongs
-to a scientific decision, so it was not silently applied here: the engine still
-runs the DR3 criteria, and the DR4 columns needed to support such a cut are
-already downloaded with every row.
+### Two traps in the quality indicators
+
+1. **Both indicators were redefined in DR4.** The archive documentation states
+   that `astrometric_excess_noise` is a *rescaled* excess noise, "not the same
+   as the source excess noise in Gaia DR3 and earlier releases", rescaled to be
+   consistent with the unit weight error, and that `ruwe` is redefined with it.
+   A DR3 threshold such as `ruwe < 1.4` or `excess < 2` therefore has no
+   guaranteed meaning in DR4 and must not be carried over as if it did.
+2. **The indicators are missing exactly where they are needed.** `ruwe` and
+   `astrometric_excess_noise` are NULL for 240 924 025 rows of the 2.0 billion
+   (12 %), and the nulls concentrate in our selection: 13 % in a quiet field
+   (221 of 1 670), 31 % at b ≈ 15°, 79 % in a Magellanic field, 83 % in a dense
+   low-latitude field. A hard `ruwe < 1.4` requirement would silently delete
+   most of the plane sample — including rows whose provenance is unknown, not
+   rows proven bad.
+
+ESA's own guidance points at a third indicator: `visibility_periods_used`, for
+which "a small value (e.g. less than 10) indicates that the calculated
+parallax could be more vulnerable to errors ... not reflected in the formal
+uncertainties" (Hernandez et al. 2026). It is downloaded with every row.
+
+### Decision taken
+
+**No quality cut is applied at acquisition time.** The raw catalogue keeps
+every row that the parallax criteria select, and all the columns needed to
+filter it — `ruwe`, rescaled excess noise, `visibility_periods_used`,
+`ipd_frac_multi_peak`, the full covariance — are stored, so any cut can be
+taken locally, reversibly, and varied without touching the download. The
+catalogue produced by the commands below is therefore a **raw** sample that
+must be filtered before science use; it is not a clean 100 pc census.
+
+For reference, in the crowded field above the cut `ruwe < 1.4` keeps 565 rows
+and `ruwe < 1.4 AND excess < 2` keeps 306 of 7 649. Those numbers are a
+measurement made with DR3-style thresholds on redefined indicators: they
+indicate the size of the effect, not a recommended filter.
 
 ## Commands
-
-**Do not launch the full-sky command before the quality predicate above is
-decided**: it would ingest the spurious solutions described above. The commands
-below are the ones the engine accepts today.
 
 Pilot (21 regions, 2.7 % of the sky, writes
 `C:\GAIA_Data\DR4\raw\gaia_dr4_sample_100pc.parquet`):
@@ -199,6 +270,44 @@ region is a Parquet file in `C:\GAIA_Data\DR4\cache`, already validated; the
 run reloads it instead of querying again, orphaned `.tmp` files are removed at
 startup, `.split` markers keep the subdivision decisions, and the per-release
 lock refuses a second concurrent acquisition.
+
+### Cache directories are stamped with the schema
+
+A cache is only valid for the columns it was written with. DR4 declares
+`schema_tag`, an 8-hex fingerprint of its column list (`f6f58123` for the
+37 columns above), appended to the selection directory:
+
+```
+C:\GAIA_Data\DR4\cache\gaia_dr4\level_2\radius_100_snr10_limit_10000_schema_f6f58123\pixel_00000.parquet
+```
+
+Changing the column list changes the fingerprint, so an older cache is never
+read, extended or mixed with a newer schema: it simply stops being used. DR3
+declares no tag and keeps its historical paths byte for byte. The 47 files and
+37 MB written by the first 29-column pilot still sit in
+`…\radius_100_snr10_limit_10000\` (no suffix); they are now inert and can be
+deleted with:
+
+```powershell
+Remove-Item -Recurse "C:\GAIA_Data\DR4\cache\gaia_dr4\level_*\radius_100_snr10_limit_10000"
+```
+
+### Limits checked before the run
+
+| Limit | Value | Headroom for DR4 |
+| --- | --- | --- |
+| `MAX_STORAGE_BYTES` | 20 GiB | raw catalogue ≈ 0.2 GB |
+| `MIN_FREE_BYTES` | 10 GiB | 609 GiB free on `C:` |
+| Disk on `C:` | 952 GiB total | 343 GiB used |
+| `MAX_RESPONSE_BYTES` | 32 MiB | largest possible region = 10 000 rows × 210 B ≈ 2 MB |
+| `REQUEST_TIMEOUT` | 60 s | dense fields exceed it, by design: they subdivide |
+| `MAX_ACQUISITION_REQUESTS` | 20 000 | sample: 52 attempts for 18 regions (2.9 per region); a level-5 subdivision costs 85 |
+| Peak memory | — | 809 000 rows × 37 columns concatenated at the end ≈ 0.4 GB |
+
+The request budget was raised from 5 000 to 20 000 for this reason: at 2.9
+attempts per level-2 region the sample implies ≈ 2 200 attempts for the sky,
+but the deepest subdivisions add 85 each, and the old cap could have aborted a
+run near its end.
 
 DR3 is acquired exactly as before: `python main.py --radius 100` (no
 `--release`).

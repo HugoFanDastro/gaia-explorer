@@ -117,6 +117,27 @@ ACTIVE_REQUEST_BUDGET = ContextVar(
 class RegionTimeoutError(RuntimeError):
     pass
 
+
+def region_directory(release, level, radius_pc, limit):
+    """Repertoire de cache d'une region pour la release active.
+
+    Une release qui declare une empreinte de schema recoit un repertoire
+    distinct : un cache ecrit avec un autre jeu de colonnes n'est jamais relu
+    puis complete avec un schema different.
+    """
+
+    builder = getattr(release, "selection_directory", None)
+
+    if builder is None:
+        return (
+            release.cache_dir
+            / release.catalogue_prefix
+            / f"level_{level}"
+            / f"radius_{radius_key(radius_pc)}_snr10_limit_{limit}"
+        )
+
+    return builder(level, radius_key(radius_pc), limit)
+
 def execute_query(query, split_on_timeout=False):
     for attempt in range(1, MAX_RETRIES + 1):
 
@@ -261,11 +282,11 @@ def recover_cached_subtree(
     limit
 ):
 
-    cache = (
-        current_release().cache_dir
-        / current_release().catalogue_prefix
-        / f"level_{level}"
-        / f"radius_{radius_key(radius_pc)}_snr10_limit_{limit}"
+    cache = region_directory(
+        current_release(),
+        level,
+        radius_pc,
+        limit
     )
 
     path = cache / f"pixel_{pixel:05d}.parquet"
@@ -297,11 +318,11 @@ def recover_cached_subtree(
     # Ne pas explorer inutilement une branche
     # dont aucun descendant direct n'est connu.
 
-    child_directory = (
-        current_release().cache_dir
-        / current_release().catalogue_prefix
-        / f"level_{level + 1}"
-        / f"radius_{radius_key(radius_pc)}_snr10_limit_{limit}"
+    child_directory = region_directory(
+        current_release(),
+        level + 1,
+        radius_pc,
+        limit
     )
 
     if not child_directory.is_dir():
@@ -393,11 +414,11 @@ def fetch_region(
     ):
         raise ValueError("Profondeur de timeout invalide")
 
-    cache = (
-        current_release().cache_dir
-        / current_release().catalogue_prefix
-        / f"level_{level}"
-        / f"radius_{radius_key(radius_pc)}_snr10_limit_{limit}"
+    cache = region_directory(
+        current_release(),
+        level,
+        radius_pc,
+        limit
     )
 
     path = cache / f"pixel_{pixel:05d}.parquet"

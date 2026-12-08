@@ -133,3 +133,118 @@ def test_acquisition_propagates_the_release(monkeypatch, tmp_path):
     assert seen["cache"] == DR4.cache_dir
     # Le contexte est restaure apres l'acquisition.
     assert gaia.current_release().name == "DR3"
+
+
+def test_dr4_carries_the_whole_astrometric_covariance():
+    # Cinq variances et les dix correlations hors diagonale : la matrice 5x5
+    # est reconstructible pour chaque source.
+    for column in (
+        "ra_error",
+        "dec_error",
+        "parallax_error",
+        "pmra_error",
+        "pmdec_error",
+        "ra_dec_corr",
+        "ra_parallax_corr",
+        "ra_pmra_corr",
+        "ra_pmdec_corr",
+        "dec_parallax_corr",
+        "dec_pmra_corr",
+        "dec_pmdec_corr",
+        "parallax_pmra_corr",
+        "parallax_pmdec_corr",
+        "pmra_pmdec_corr",
+    ):
+        assert column in DR4_COLUMNS
+
+    assert "ipd_frac_multi_peak" in DR4_COLUMNS
+
+
+def test_dr3_keeps_its_historical_cache_name():
+    directory = DR3.selection_directory(2, "100", 10000)
+
+    assert DR3.schema_tag is None
+    assert directory == (
+        CACHE_DIR / "gaia_dr3" / "level_2" / "radius_100_snr10_limit_10000"
+    )
+
+
+def test_dr4_cache_name_carries_the_schema_fingerprint():
+    directory = DR4.selection_directory(2, "100", 10000)
+
+    assert DR4.schema_tag is not None
+    assert len(DR4.schema_tag) == 8
+    assert all(character in "0123456789abcdef" for character in DR4.schema_tag)
+    assert directory.name == (
+        f"radius_100_snr10_limit_10000_schema_{DR4.schema_tag}"
+    )
+    assert directory.is_relative_to(DR4.cache_dir)
+
+
+def test_schema_fingerprint_separates_schemas():
+    base = releases.schema_fingerprint(DR4_COLUMNS)
+
+    assert base == releases.schema_fingerprint(DR4_COLUMNS)
+    assert base != releases.schema_fingerprint(DR4_COLUMNS[:-1])
+    assert base != releases.schema_fingerprint(tuple(reversed(DR4_COLUMNS)))
+    assert base != releases.schema_fingerprint(DR3.columns)
+
+
+def test_region_directory_follows_the_active_release():
+    assert gaia.region_directory(DR4, 2, 100, 10000) == (
+        DR4.selection_directory(2, "100", 10000)
+    )
+    assert gaia.region_directory(DR3, 2, 100, 10000) == DR3.selection_directory(
+        2, "100", 10000
+    )
+
+
+def test_caches_of_two_schemas_never_share_a_directory():
+    dr4_directory = gaia.region_directory(DR4, 3, 100, 10000)
+    dr3_directory = gaia.region_directory(DR3, 3, 100, 10000)
+
+    assert dr4_directory != dr3_directory
+    assert not dr4_directory.is_relative_to(dr3_directory)
+    assert not dr3_directory.is_relative_to(dr4_directory)
+
+
+def test_legacy_release_without_schema_keeps_the_historical_path(tmp_path):
+    # Le repli historique du moteur (SimpleNamespace sans empreinte) doit
+    # continuer a produire exactement le chemin d'avant les releases.
+    from types import SimpleNamespace
+
+    legacy = SimpleNamespace(
+        name="DR3",
+        cache_dir=tmp_path,
+        catalogue_prefix="gaia_dr3",
+        source_table="gaiadr3.gaia_source",
+        columns=tuple(DR3.columns),
+    )
+
+    assert gaia.region_directory(legacy, 2, 100, 10000) == (
+        tmp_path / "gaia_dr3" / "level_2" / "radius_100_snr10_limit_10000"
+    )
+
+
+def test_cleanup_recognises_the_schema_suffix(tmp_path):
+    from src.storage.cache import cleanup_acquisition_temporary_files
+
+    selection = (
+        tmp_path
+        / "cache"
+        / "gaia_dr4"
+        / "level_2"
+        / f"radius_100_snr10_limit_10000_schema_{DR4.schema_tag}"
+    )
+    selection.mkdir(parents=True)
+    orphan = selection / f"pixel_00000.parquet.{'a' * 32}.tmp"
+    orphan.write_bytes(b"x")
+
+    removed = cleanup_acquisition_temporary_files(
+        raw_dir=tmp_path / "raw",
+        cache_dir=tmp_path / "cache",
+        prefix="gaia_dr4",
+    )
+
+    assert removed == 1
+    assert not orphan.exists()
