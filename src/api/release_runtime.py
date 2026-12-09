@@ -28,7 +28,12 @@ from pathlib import Path
 
 import numpy as np
 
-from config.profiles import DEFAULT_PROFILE, PROFILES, get_profile
+from config.profiles import (
+    DEFAULT_PROFILE,
+    PROFILES,
+    get_profile,
+    public_profile_names
+)
 from config.releases import DR3, DR4, get_release
 from config.settings import RAW_DIR
 from src.api.catalogue_streams import (
@@ -41,6 +46,7 @@ from src.api.catalogue_streams import (
 )
 from src.catalogs.simbad import SimbadResolver
 from src.observability.benchmarks import record_benchmark
+from src.science.astrometry_origin import CODES as ORIGIN_CODES
 from src.science.astrometry_origin import attach as attach_astrometry_origin
 from src.science.astrometry_origin import summarise as summarise_astrometry_origin
 from src.science.designations import AstronomicalDesignations
@@ -424,8 +430,15 @@ class ReleaseManager:
             "distance_quality": quality_report,
             "astrometry_origin": origin_report,
             "available_profiles": [
-                name for name in PROFILES
+                name for name in public_profile_names()
                 if release.name == "DR4" or name == "raw"
+            ],
+            # Un profil experimental n'est jamais propose par defaut : il est
+            # liste a part, et seulement si la release publie l'origine.
+            "experimental_profiles": [
+                name for name, definition in PROFILES.items()
+                if definition.experimental
+                and origin_report.get("available")
             ],
             "radius_pc": RADIUS_PC,
             "source_count": source_count,
@@ -467,6 +480,10 @@ class ReleaseManager:
             "color_dtype": "uint8",
             "color_components": ["r", "g", "b"],
             "color_space": "sRGB",
+
+            "origin_bytes": len(streams["origins"].raw),
+            "origin_dtype": "uint8",
+            "origin_codes": [dict(entry) for entry in ORIGIN_CODES],
 
             "catalogue_memory_bytes": int(
                 stars.memory_usage(index=True, deep=True).sum()

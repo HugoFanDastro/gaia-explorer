@@ -137,6 +137,53 @@ ORDER = (
 )
 
 
+#: One byte per source, for the browser filter. The five codes are the
+#: populations the interface can isolate; the three non-single-star origins
+#: share one code because the interface offers one entry for them.
+CODES = (
+    {"code": 0, "key": "unknown", "label": "Origine inconnue"},
+    {"code": 1, "key": "all_source_astrometry", "label": "AGIS"},
+    {"code": 2, "key": "gaia_source_environment", "label": "Source Environment"},
+    {"code": 3, "key": "non_single_star", "label": "Non-single star"},
+    {"code": 4, "key": "crowded_field_source", "label": "Champ dense"}
+)
+
+CODE_BY_ORIGIN = {
+    "all_source_astrometry": 1,
+    "gaia_source_environment": 2,
+    "nss_two_body_orbit": 3,
+    "nss_multiple_orbits": 3,
+    "nss_vim_fl": 3,
+    "crowded_field_source": 4
+}
+
+
+def encode(frame) -> np.ndarray:
+    """One uint8 code per source, aligned with the catalogue rows.
+
+    A source whose origin is not published gets code 0, which the interface
+    shows as "unknown": it is never merged into another population.
+    """
+
+    if "astrometry_origin" not in frame.columns:
+        return np.zeros(len(frame), dtype=np.uint8)
+
+    # Conversion par categorie : un `map` sur 1,86 million de chaines coute
+    # plusieurs secondes au demarrage, cette table de correspondance non.
+    categorical = frame["astrometry_origin"].astype("category")
+
+    lookup = np.zeros(len(categorical.cat.categories) + 1, dtype=np.uint8)
+
+    for index, name in enumerate(categorical.cat.categories):
+        lookup[index] = CODE_BY_ORIGIN.get(str(name), 0)
+
+    raw = categorical.cat.codes.to_numpy()
+
+    codes = np.where(raw >= 0, lookup[np.maximum(raw, 0)], 0).astype(np.uint8)
+
+    return np.ascontiguousarray(codes)
+
+
 def describe(origin):
     """The documented reading of one origin, or ``None`` if it is unknown."""
 

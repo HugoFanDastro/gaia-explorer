@@ -99,8 +99,10 @@ LEVELS = (
         "definition": (
             "Zéro période de visibilité : la documentation DR4 indique que ce "
             "champ n'est pas calculé pour l'analyse d'environnement de source "
-            "ni pour les solutions non simples. La qualité ne peut pas être "
-            "tranchée avec les colonnes acquises."
+            "ni pour les solutions non simples. L'origine astrométrique "
+            "nomme le module qui a produit la solution, mais elle ne fournit "
+            "aucun indicateur de diagnostic : la qualité de la distance reste "
+            "indéterminée."
         )
     }
 )

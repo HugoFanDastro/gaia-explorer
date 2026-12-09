@@ -658,3 +658,26 @@ def test_inspecteur_affiche_l_origine_astrometrique():
     # Elle affiche le libelle et la definition, pas une note de qualite.
     assert "data.astrometry.label" in selection
     assert "data.astrometry.definition" in selection
+
+
+def test_liste_blanche_des_fichiers_servis_couvre_tout_le_dossier_web():
+    """Un module ajoute sans entree dans EXPLORER_FILES renvoie 404.
+
+    Le defaut est silencieux cote serveur et fatal cote navigateur : le test
+    compare donc la liste blanche au contenu reel de `web/`.
+    """
+
+    from src.api.server import EXPLORER_FILES
+
+    ignores = {"tests", "node_modules"}
+
+    servis = {
+        chemin.relative_to(WEB).as_posix()
+        for chemin in WEB.rglob("*")
+        if chemin.is_file()
+        and not ignores & set(chemin.relative_to(WEB).parts)
+        and chemin.suffix in {".js", ".html", ".css", ".svg", ".woff2"}
+    }
+
+    assert servis - EXPLORER_FILES == set()
+    assert EXPLORER_FILES - servis == set()

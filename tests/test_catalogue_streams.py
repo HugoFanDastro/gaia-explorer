@@ -155,7 +155,7 @@ def test_generation_changes_with_protocol(
     monkeypatch.setattr(
         catalogue_streams,
         "CATALOGUE_DERIVATION_VERSION",
-        2
+        catalogue_streams.CATALOGUE_DERIVATION_VERSION + 1
     )
 
     assert catalogue_streams.compute_generation(
@@ -221,7 +221,8 @@ def test_metadata_publishes_stream_table(client):
                 "colors": "color_bytes",
                 "magnitudes": "magnitude_bytes",
                 "kinematics": "kinematic_bytes",
-                "scientific": "scientific_bytes"
+                "scientific": "scientific_bytes",
+                "origins": "origin_bytes"
             }[name]
         ]
 

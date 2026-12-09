@@ -38,12 +38,16 @@ COVARIANCE_COLUMNS = (
 
 @dataclass(frozen=True)
 class Criterion:
-    """One inclusive bound, or the requirement of a known covariance."""
+    """One inclusive bound, a required value, or a known covariance."""
 
     key: str
     column: str
     minimum: float | None = None
     maximum: float | None = None
+    #: Valeur categorielle exigee (origine astrometrique). Un critere
+    #: categoriel n'est jamais un seuil de qualite : il selectionne une
+    #: population, il ne la qualifie pas.
+    value: str | None = None
     requires: tuple = ()
     origin: str = DOCUMENTED
     explanation: str = ""
@@ -58,6 +62,10 @@ class ProfileDefinition:
     required_columns: tuple = ()
     configurable: bool = False
     defaults: dict = field(default_factory=dict)
+    #: Un profil experimental n'est jamais le profil par defaut et porte un
+    #: avertissement que l'interface doit afficher.
+    experimental: bool = False
+    warning: str = ""
 
 
 STANDARD_CRITERIA = (
@@ -218,6 +226,45 @@ PROFILES = {
     )
 }
 
+#: Profil experimental : il isole une population, il ne la qualifie pas.
+#: Aucun indicateur diagnostique n'est exige, parce que le module Source
+#: Environment n'en publie aucun (ni RUWE, ni exces de bruit, ni
+#: astrometric_sigma5d_max, ni astrometric_gof_al, ni periodes de visibilite
+#: utilisables). Les incertitudes formelles, elles, sont publiees.
+ENVIRONMENT_CRITERIA = (
+    Criterion(
+        key="origin",
+        column="astrometry_origin",
+        value="gaia_source_environment",
+        origin=DOCUMENTED,
+        explanation=(
+            "Selection par origine astrometrique : le module Source "
+            "Environment a produit la solution. Ce n'est pas un critere de "
+            "qualite et ce n'est pas une selection de distances fiables."
+        )
+    ),
+)
+
+PROFILES["environment"] = ProfileDefinition(
+    name="environment",
+    label="Source Environment (expérimental)",
+    description=(
+        "Population dont l'astrometrie vient du module Source Environment. "
+        "Aucun critere diagnostique n'est applique, parce qu'aucun n'est "
+        "publie pour ce module. Les incertitudes formelles existent ; les "
+        "indicateurs de diagnostic (RUWE, exces de bruit, sigma5d, gof, "
+        "periodes de visibilite) ne sont pas calcules par ce module."
+    ),
+    criteria=ENVIRONMENT_CRITERIA,
+    required_columns=("astrometry_origin",),
+    experimental=True,
+    warning=(
+        "Profil experimental : il montre une population, il ne garantit pas "
+        "ses distances. Aucun indicateur de qualite n'est publie pour ce "
+        "module, donc aucune source n'est qualifiee ici."
+    )
+)
+
 DEFAULT_PROFILE = "raw"
 
 
@@ -230,3 +277,12 @@ def get_profile(name) -> ProfileDefinition:
 
 def profile_names():
     return tuple(PROFILES)
+
+
+def public_profile_names():
+    """Profils proposes par defaut : les experimentaux restent a part."""
+
+    return tuple(
+        name for name, definition in PROFILES.items()
+        if not definition.experimental
+    )

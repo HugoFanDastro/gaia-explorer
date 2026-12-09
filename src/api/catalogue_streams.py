@@ -25,6 +25,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from src.science.astrometry_origin import CODES as ORIGIN_CODES
+from src.science.astrometry_origin import encode as encode_origin
 from src.science.coordinates import compute_coordinates
 from src.science.kinematics import compute_kinematics
 from src.science.photometry import (
@@ -37,7 +39,7 @@ BINARY_PROTOCOL_VERSION = 1
 # Version of the derivation itself. Bump it when a change to the science code
 # modifies the served bytes while the protocol layout stays the same; the
 # generation id below then changes too, and every client cache is invalidated.
-CATALOGUE_DERIVATION_VERSION = 1
+CATALOGUE_DERIVATION_VERSION = 2
 
 #: Measured on the 372 226-source catalogue: level 6 takes 0.42 s and produces
 #: 15.10 MB for 20.47 MB of buffers, level 9 takes 0.90 s for 14.94 MB. Half a
@@ -55,7 +57,8 @@ STREAM_NAMES = (
     "colors",
     "magnitudes",
     "kinematics",
-    "scientific"
+    "scientific",
+    "origins"
 )
 
 #: Bytes per source, in the order the streams are declared.
@@ -64,15 +67,19 @@ STREAM_STRIDE = {
     "colors": 3,
     "magnitudes": 4,
     "kinematics": 16,
-    "scientific": 20
+    "scientific": 20,
+    "origins": 1
 }
+
+#: Streams whose bytes are uint8 rather than float32.
+BYTE_STREAMS = ("colors", "origins")
 
 #: Streams the first frame needs: geometry plus point brightness.
 FIRST_FRAME_STREAMS = ("positions", "colors", "magnitudes")
 
 #: Streams only the scientific tools read. They are fetched after the first
 #: frame and validated before any tool is wired to them.
-DEFERRED_STREAMS = ("kinematics", "scientific")
+DEFERRED_STREAMS = ("kinematics", "scientific", "origins")
 
 
 @dataclass(frozen=True)
@@ -183,12 +190,18 @@ def build_catalogue(stars):
         dtype="<f4"
     )
 
+    # Origine astrometrique : un octet par source, pour le filtre du
+    # navigateur. Absente d'une release qui ne la publie pas, le flux vaut
+    # alors zero partout et l'interface annonce "origine inconnue".
+    origins = encode_origin(enriched)
+
     buffers = {
         "positions": positions,
         "colors": colors,
         "magnitudes": magnitudes,
         "kinematics": kinematics,
-        "scientific": scientific
+        "scientific": scientific,
+        "origins": origins
     }
 
     for name, array in buffers.items():
@@ -202,7 +215,7 @@ def build_catalogue(stars):
 
         expected_dtype = (
             np.dtype(np.uint8)
-            if name == "colors"
+            if name in BYTE_STREAMS
             else np.dtype("<f4")
         )
 
@@ -250,7 +263,7 @@ def prepare_streams(buffers, level=COMPRESSION_LEVEL):
     # Compressing five buffers one after another costs several seconds of
     # single-threaded startup; zlib releases the GIL, so this is parallel.
     with ThreadPoolExecutor(
-        max_workers=min(len(STREAM_NAMES), 5)
+        max_workers=min(len(STREAM_NAMES), 6)
     ) as pool:
         prepared = list(pool.map(prepare, STREAM_NAMES))
 

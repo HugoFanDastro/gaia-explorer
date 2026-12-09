@@ -442,20 +442,31 @@ def profiles(request: Request):
                 "label": definition.label,
                 "description": definition.description,
                 "configurable": definition.configurable,
+                "experimental": bool(definition.experimental),
+                "warning": definition.warning,
                 "criteria": [
                     {
                         "key": criterion.key,
                         "column": criterion.column,
                         "minimum": criterion.minimum,
                         "maximum": criterion.maximum,
+                        "value": criterion.value,
                         "origin": criterion.origin,
                         "explanation": criterion.explanation
                     }
                     for criterion in definition.criteria
                 ],
                 "defaults": definition.defaults,
+                # Un profil experimental exige l'origine astrometrique : il
+                # n'est propose que si la release la publie.
                 "available_for_release": (
-                    state.release == "DR4" or name == "raw"
+                    (state.release == "DR4" or name == "raw")
+                    and (
+                        not definition.experimental
+                        or state.metadata.get(
+                            "astrometry_origin", {}
+                        ).get("available", False)
+                    )
                 ),
                 "active": name == state.profile,
                 "counts": None if report is None else {
@@ -808,6 +819,8 @@ EXPLORER_FILES = frozenset({
     "graphics_preferences.js",
     "photometric_controls.js",
     "scientific_filters.js",
+    "density_mode.js",
+    "density_controls.js",
     "hr_diagram.js",
     "hr_science.js",
     "distance_tool.js",

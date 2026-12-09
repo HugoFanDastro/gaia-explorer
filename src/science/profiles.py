@@ -60,6 +60,18 @@ def _evaluate_criterion(frame, criterion):
     if criterion.column not in frame.columns:
         return None, None
 
+    # Critere categoriel : une valeur exigee, pas un seuil. Une source dont
+    # la valeur n'est pas publiee est indecidable, jamais "en echec".
+    if criterion.value is not None:
+
+        column = frame[criterion.column]
+        published = column.notna()
+        failing = published & (
+            column.astype(str) != str(criterion.value)
+        )
+
+        return failing.to_numpy(dtype=bool), (~published).to_numpy(dtype=bool)
+
     values = frame[criterion.column].to_numpy(dtype=float)
 
     published = np.isfinite(values)
@@ -372,14 +384,15 @@ def evaluate(frame: pd.DataFrame, profile_name, custom=None) -> dict:
 
             details.append(
                 {
-                    "key": criterion.key,
-                    "column": criterion.column,
-                    "minimum": criterion.minimum,
-                    "maximum": criterion.maximum,
-                    "origin": criterion.origin,
-                    "explanation": criterion.explanation,
-                    "failing": int(failing.sum()),
-                    "undecidable": int(undecidable.sum())
+                                    "key": criterion.key,
+                "column": criterion.column,
+                "minimum": criterion.minimum,
+                "maximum": criterion.maximum,
+                "value": criterion.value,
+                "origin": criterion.origin,
+                "explanation": criterion.explanation,
+                "failing": int(failing.sum()),
+                "undecidable": int(undecidable.sum())
                 }
             )
 
@@ -427,10 +440,15 @@ def evaluate(frame: pd.DataFrame, profile_name, custom=None) -> dict:
                 "qualite."
             )
 
+    if definition.experimental:
+        warnings.append(definition.warning)
+
     return {
         "profile": definition.name,
         "label": definition.label,
         "description": definition.description,
+        "experimental": bool(definition.experimental),
+        "warning": definition.warning,
         "available": True,
         "total": int(len(frame)),
         "kept": int(mask.sum()),
