@@ -195,6 +195,16 @@ expected source count (372 226 for the reference catalogue, `--expected-count`);
 numeric identifier and `/api/search?q=<that id>` returns the same source. Only
 local routes are called: no Gaia query, no SIMBAD lookup.
 
+The Three.js asset is served from `web/node_modules`, which is never backed up
+because it is reinstallable. A restore without `--with-dependencies` therefore
+reports `Asset Three.js indisponible` at that check, and every route before it
+has already answered when the server starts. Use `--with-dependencies` for a
+complete check: it rebuilds the virtual environment, runs
+`pip install -r requirements-lock.txt` and `npm ci`, then the asset answers.
+
+A missing route is reported as a failed check, not as a trace: `fetch_status`
+returns the HTTP code of a 4xx or 5xx answer instead of raising.
+
 The port is chosen free automatically; `--port` lets you impose one, and the
 tool refuses a port already in use. The server process is the one created by
 the tool and is the only one stopped at the end (`terminate`, then `kill` after

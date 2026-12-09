@@ -434,10 +434,23 @@ def fetch_json(url):
 
 
 def fetch_status(url):
+    """Code HTTP d'une route, y compris une erreur 4xx ou 5xx.
 
-    with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT_SECONDS) as answer:
+    ``urlopen`` leve sur une erreur HTTP : sans cette capture, une route
+    absente produirait une trace et masquerait le vrai message.
+    """
 
-        return answer.status
+    try:
+
+        with urllib.request.urlopen(
+            url, timeout=HTTP_TIMEOUT_SECONDS
+        ) as answer:
+
+            return answer.status
+
+    except urllib.error.HTTPError as error:
+
+        return error.code
 
 
 def wait_for_server(base_url, stream=sys.stdout):
