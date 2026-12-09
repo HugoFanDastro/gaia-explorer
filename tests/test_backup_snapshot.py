@@ -676,7 +676,7 @@ def test_a_compact_snapshot_omits_the_catalogues(tmp_path):
 
     notice = (snapshot / "RESTORE_NOTICE.txt").read_text(encoding="utf-8")
 
-    assert "Catalogues volontairement exclus" in notice
+    assert "Repertoires de donnees volontairement exclus" in notice
     assert "data/raw" in notice
     assert "data/DR4/raw" in notice
 
@@ -688,3 +688,125 @@ def test_a_full_snapshot_keeps_the_catalogues(tmp_path):
     snapshot = Path(result["path"])
 
     assert (snapshot / "data" / "raw" / "gaia_dr3_full_sky_100pc.parquet").is_file()
+
+
+def test_a_critical_snapshot_keeps_only_what_rebuilds_the_project(tmp_path):
+    """La copie critique laisse catalogues, caches et resultats derives."""
+
+    volume = make_volume(tmp_path)
+    project = make_project(tmp_path)
+    data = make_data(tmp_path)
+
+    (data / "DR4" / "raw").mkdir(parents=True)
+    (data / "DR4" / "raw" / "gaia_dr4_full_sky_100pc.parquet").write_bytes(
+        b"PARQUET" * 512
+    )
+    (data / "DR4" / "cache").mkdir(parents=True)
+    (data / "DR4" / "cache" / "pixel.parquet").write_bytes(b"CACHE")
+    (data / "validations" / "dr4_02").mkdir(parents=True)
+    (data / "validations" / "dr4_02" / "derived.parquet").write_bytes(b"DERIVED")
+
+    result = backup.create_snapshot(
+        volume,
+        project,
+        data,
+        stamp="2030-01-01_120000",
+        stream=_sink(),
+        critical_only=True
+    )
+
+    snapshot = Path(result["path"])
+
+    assert not (snapshot / "data" / "raw").exists()
+    assert not (snapshot / "data" / "DR4" / "raw").exists()
+    assert not (snapshot / "data" / "DR4" / "cache").exists()
+    assert not (snapshot / "data" / "validations").exists()
+
+    # Ce qui reconstruit le projet reste.
+    assert (snapshot / "project" / "src" / "app.py").is_file()
+    assert (snapshot / "project" / "docs" / "science.md").is_file()
+    assert (snapshot / "data" / "audits" / "rapport.json").is_file()
+
+    notice = (snapshot / "RESTORE_NOTICE.txt").read_text(encoding="utf-8")
+
+    assert "data/validations" in notice
+    assert "data/DR4/cache" in notice
+
+
+def test_the_verifier_reads_the_four_historical_formats(tmp_path):
+    """Les quatre formats de manifeste sont verifiables, sans exception."""
+
+    headers = [
+        ["Path", "Size", "SHA256"],
+        ["Fichier", "Octets", "SHA256_Source", "SHA256_Sauvegarde"],
+        ["Categorie", "Fichier", "Taille_octets", "SHA256_source"],
+        ["Category", "RelativePath", "SizeBytes", "SHA256"]
+    ]
+
+    for index, header in enumerate(headers):
+
+        directory = tmp_path / f"snap_{index}"
+        (directory / "project" / "src").mkdir(parents=True)
+        target = directory / "project" / "src" / "app.py"
+        target.write_text("print('ok')\n", encoding="utf-8")
+
+        digest = backup.sha256_file(target).upper()
+        size = target.stat().st_size
+
+        with (directory / backup.MANIFEST_NAME).open(
+            "w", encoding="utf-8-sig", newline=""
+        ) as handle:
+
+            writer = csv.writer(handle, quoting=csv.QUOTE_ALL)
+            writer.writerow(header)
+
+            if "Categorie" in header or "Category" in header:
+                writer.writerow(["project", "src/app.py", size, digest])
+            elif header[0] == "Fichier":
+                writer.writerow(["project/src/app.py", size, digest, digest])
+            else:
+                writer.writerow(["project/src/app.py", size, digest])
+
+        report = backup.verify_snapshot(directory)
+
+        assert report["valid"] is True, index
+        assert report["format"] in ("courant", "historique")
+        assert report["files"] == 1
+
+
+def test_the_verifier_names_a_lost_leading_dot(tmp_path):
+    """Un point initial perdu est un ecart de nommage, pas une corruption."""
+
+    directory = tmp_path / "snap"
+    (directory / "project").mkdir(parents=True)
+    target = directory / "project" / ".gitignore"
+    target.write_text("", encoding="utf-8")
+
+    with (directory / backup.MANIFEST_NAME).open(
+        "w", encoding="utf-8-sig", newline=""
+    ) as handle:
+
+        writer = csv.writer(handle, quoting=csv.QUOTE_ALL)
+        writer.writerow(["Categorie", "Fichier", "Taille_octets", "SHA256_source"])
+        writer.writerow(["project", "gitignore", 0, backup.sha256_file(target)])
+
+    report = backup.verify_snapshot(directory)
+
+    assert report["valid"] is True
+    assert report["naming"] == [
+        {"manifest": "project/gitignore", "file": "project/.gitignore"}
+    ]
+    assert report["corrupt"] == []
+
+
+def test_an_absent_manifest_is_not_a_proof_of_integrity(tmp_path):
+    """Sans manifeste, l'integrite historique n'est pas demontrable."""
+
+    directory = tmp_path / "snap"
+    (directory / "project").mkdir(parents=True)
+    (directory / "project" / "app.py").write_text("x\n", encoding="utf-8")
+
+    with pytest.raises(backup.ManifestError) as error:
+        backup.verify_snapshot(directory)
+
+    assert "Integrite historique non demontrable" in str(error.value)

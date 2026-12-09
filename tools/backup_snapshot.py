@@ -59,6 +59,18 @@ VERIFICATION_REPORT_NAME = "VERIFICATION_REPORT.txt"
 
 MANIFEST_HEADER = ("Path", "Size", "SHA256")
 
+# Quatre formats de manifeste existent sur les volumes anciens. Les colonnes
+# sont reconnues par leur nom ; aucune colonne n'est devinee.
+MANIFEST_PATH_KEYS = ("Path", "Fichier", "RelativePath")
+MANIFEST_SIZE_KEYS = ("Size", "Octets", "Taille_octets", "SizeBytes", "Bytes")
+MANIFEST_HASH_KEYS = (
+    "SHA256",
+    "SHA256_Source",
+    "SHA256_source",
+    "SHA256_Sauvegarde"
+)
+MANIFEST_CATEGORY_KEYS = ("Categorie", "Category")
+
 ROOT_FILES = frozenset({
     MANIFEST_NAME,
     RESTORE_NOTICE_NAME,
@@ -105,6 +117,20 @@ EXCLUDED_SUFFIXES = (
 # rapports d'audit et les caches restent sauvegardes.
 DATA_EXCLUDED_TOP_LEVEL = frozenset({"logs"})
 
+# Catalogues : un seul repertoire par release.
+CATALOGUE_DATA_DIRS = frozenset({"raw", "DR4/raw"})
+
+# Copie critique : ce qui reconstruit le projet sans le catalogue. Tout le
+# reste est reproductible a partir des catalogues, ou inutile.
+CRITICAL_EXCLUDED_DATA_DIRS = CATALOGUE_DATA_DIRS | frozenset({
+    "cache",
+    "DR4/cache",
+    "validations",
+    "derived",
+    "processed",
+    "DR4/processed"
+})
+
 # IO_REPARSE_TAG_MOUNT_POINT : jonction de repertoire Windows.
 JUNCTION_REPARSE_TAG = 0xA0000003
 
@@ -137,7 +163,7 @@ class Inventory:
     skipped_links: list
     project_root: Path
     data_dir: Path
-    excluded_catalogues: list = field(default_factory=list)
+    excluded_data: list = field(default_factory=list)
 
     @property
     def total_bytes(self):
@@ -204,7 +230,7 @@ def _is_excluded_name(name, is_directory):
 
 
 def collect_entries(root, prefix, top_level_exclusions=(),
-                    skip_catalogues=False):
+                    excluded_data_dirs=frozenset()):
     """Parcourt une racine sans suivre les liens et retourne ses fichiers."""
 
     root = Path(root)
@@ -249,9 +275,13 @@ def collect_entries(root, prefix, top_level_exclusions=(),
                 if _is_excluded_name(name, True):
                     continue
 
-                # Les catalogues vivent sous `data/**/raw` : une copie critique
-                # peut les omettre, et l'omission est enregistree.
-                if skip_catalogues and prefix == "data" and name == "raw":
+                # Une copie peut omettre des repertoires de donnees entiers :
+                # catalogues, caches, sorties reproductibles. L'omission est
+                # enregistree, jamais silencieuse.
+                if (
+                    prefix == "data"
+                    and "/".join(parts) in excluded_data_dirs
+                ):
                     catalogues.append(relative)
                     continue
 
@@ -291,7 +321,7 @@ def collect_entries(root, prefix, top_level_exclusions=(),
     return entries, skipped, catalogues
 
 
-def collect_inventory(project_root, data_dir, skip_catalogues=False):
+def collect_inventory(project_root, data_dir, excluded_data_dirs=frozenset()):
     """Inventaire complet du perimetre de sauvegarde."""
 
     project_root = Path(project_root).resolve()
@@ -318,7 +348,7 @@ def collect_inventory(project_root, data_dir, skip_catalogues=False):
         data_dir,
         "data",
         DATA_EXCLUDED_TOP_LEVEL,
-        skip_catalogues=skip_catalogues
+        excluded_data_dirs=excluded_data_dirs
     )
 
     return Inventory(
@@ -326,7 +356,7 @@ def collect_inventory(project_root, data_dir, skip_catalogues=False):
         skipped_links=project_skipped + data_skipped,
         project_root=project_root,
         data_dir=data_dir,
-        excluded_catalogues=catalogues
+        excluded_data=catalogues
     )
 
 
@@ -428,15 +458,108 @@ def write_manifest(entries, path):
     return path
 
 
+def manifest_header_kind(header):
+    """Reconnait un en-tete historique et rend le nom de son format."""
+
+    names = [str(name).strip() for name in header]
+
+    if tuple(names) == MANIFEST_HEADER:
+        return "courant"
+
+    known_path = any(name in MANIFEST_PATH_KEYS for name in names)
+    known_size = any(name in MANIFEST_SIZE_KEYS for name in names)
+    known_hash = any(name in MANIFEST_HASH_KEYS for name in names)
+
+    if known_path and known_size and known_hash:
+        return "historique"
+
+    return None
+
+
+def _first(row, keys):
+
+    for key in keys:
+
+        if key in row and row[key] not in (None, ""):
+            return row[key]
+
+    return None
+
+
+def _read_historical_manifest(path, rows):
+    """Lit un manifeste d'ancien format, categorie et chemin separes."""
+
+    header = [str(name).strip() for name in rows[0]]
+
+    entries = []
+    seen = set()
+
+    for index, row in enumerate(rows[1:], start=2):
+
+        if not row or all(value in (None, "") for value in row):
+            continue
+
+        record = dict(zip(header, row))
+
+        name = _first(record, MANIFEST_PATH_KEYS)
+        size = _first(record, MANIFEST_SIZE_KEYS)
+        digest = _first(record, MANIFEST_HASH_KEYS)
+
+        if name is None or size is None or digest is None:
+
+            raise ManifestError(
+                f"Ligne {index} : colonnes de chemin, taille ou empreinte "
+                "manquantes"
+            )
+
+        category = _first(record, MANIFEST_CATEGORY_KEYS)
+        relative = str(name).replace("\\", "/").lstrip("./")
+
+        if category and not relative.startswith(str(category) + "/"):
+            relative = f"{category}/{relative}"
+
+        relative = _validate_relative(relative)
+
+        if relative in seen:
+
+            raise ManifestError(
+                f"Ligne {index} : chemin repete dans le manifeste : {relative!r}"
+            )
+
+        seen.add(relative)
+
+        try:
+            octets = int(size)
+        except (TypeError, ValueError) as error:
+
+            raise ManifestError(
+                f"Ligne {index} : taille invalide : {size!r}"
+            ) from error
+
+        entries.append((relative, octets, str(digest).strip().upper()))
+
+    entries.sort(key=lambda entry: entry[0])
+
+    return entries
+
+
 def read_manifest(path):
 
-    """Lit un manifeste et retourne [(chemin relatif, taille, empreinte)]."""
+    """Lit un manifeste, courant ou historique.
+
+    Quatre formats existent sur les volumes de sauvegarde. Le format est
+    reconnu par ses en-têtes, jamais deviné : un manifeste qui ne se lit pas
+    lève une erreur explicite.
+    """
 
     path = Path(path)
 
     if not path.is_file():
 
-        raise ManifestError(f"Manifeste absent : {path}")
+        raise ManifestError(
+            "Integrite historique non demontrable : manifeste absent "
+            f"({path})"
+        )
 
     try:
 
@@ -458,11 +581,17 @@ def read_manifest(path):
 
         raise ManifestError("Manifeste vide")
 
-    if tuple(rows[0]) != MANIFEST_HEADER:
+    kind = manifest_header_kind(rows[0])
+
+    if kind is None:
 
         raise ManifestError(
             f"En-tete inattendu : {rows[0]!r}"
         )
+
+    if kind == "historique":
+
+        return _read_historical_manifest(path, rows)
 
     entries = []
     seen = set()
@@ -576,14 +705,33 @@ def verify_snapshot(snapshot_dir, stream=None):
 
         raise ManifestError(f"Dossier absent : {snapshot_dir}")
 
+    manifest_file = manifest_path(snapshot_dir)
+    manifest = read_manifest(manifest_file)
+
+    with manifest_file.open("r", encoding="utf-8-sig", newline="") as handle:
+        header = next(csv.reader(handle), [])
+
     expected = {
         relative: (size, digest)
-        for relative, size, digest in read_manifest(
-            manifest_path(snapshot_dir)
-        )
+        for relative, size, digest in manifest
     }
 
     found = _scan_snapshot(snapshot_dir)
+
+    # Certains anciens manifestes ont perdu le point initial d'un nom de
+    # fichier (`.gitignore` ecrit `gitignore`). L'appariement est explicite,
+    # l'empreinte reste verifiee, et l'ecart est rapporte.
+    naming = []
+
+    for relative in sorted(set(expected) - set(found)):
+
+        head, _, tail = relative.rpartition("/")
+        candidate = f"{head}/.{tail}" if head else f".{tail}"
+
+        if candidate in found:
+            expected[candidate] = expected[relative]
+            del expected[relative]
+            naming.append({"manifest": relative, "file": candidate})
 
     missing = sorted(set(expected) - set(found))
 
@@ -620,11 +768,13 @@ def verify_snapshot(snapshot_dir, stream=None):
 
     report = {
         "snapshot": str(snapshot_dir),
+        "format": manifest_header_kind(header) or "inconnu",
         "files": len(expected),
         "missing": missing,
         "extra": extra,
         "corrupt": corrupt,
         "links": links,
+        "naming": naming,
         "valid": not (missing or extra or corrupt or links)
     }
 
@@ -639,6 +789,15 @@ def report_verification(report, stream=sys.stdout):
     print("\n=== VERIFICATION DE LA SAUVEGARDE ===", file=stream)
 
     print(f"Dossier : {report['snapshot']}", file=stream)
+    print(f"Format du manifeste : {report.get('format', 'inconnu')}", file=stream)
+
+    for entry in report.get("naming", []):
+
+        print(
+            f"Ecart de nommage : {entry['manifest']} -> {entry['file']}",
+            file=stream
+        )
+
     print(f"Fichiers au manifeste : {report['files']}", file=stream)
     print(f"Absents : {len(report['missing'])}", file=stream)
     print(f"Supplementaires : {len(report['extra'])}", file=stream)
@@ -792,16 +951,18 @@ def _write_notice(path, name, inventory, head):
         ""
     ]
 
-    if inventory.excluded_catalogues:
+    if inventory.excluded_data:
 
         lines.extend(
             [
-                "Catalogues volontairement exclus de cette copie :",
+                "Repertoires de donnees volontairement exclus :",
                 *(
                     f"  {relative}"
-                    for relative in inventory.excluded_catalogues
+                    for relative in inventory.excluded_data
                 ),
-                "Leur empreinte SHA-256 est dans le manifeste des donnees.",
+                "Ces donnees sont reproductibles ou presentes sur le volume",
+                "local. Leur empreinte SHA-256 est dans le manifeste des",
+                "donnees.",
                 ""
             ]
         )
@@ -837,15 +998,24 @@ def create_snapshot(
     dry_run=False,
     stamp=None,
     stream=sys.stdout,
-    skip_catalogues=False
+    skip_catalogues=False,
+    critical_only=False
 ):
 
     """Cree une sauvegarde verifiee, ou affiche le plan en simulation."""
 
     destination = validate_destination(dest, project_root, data_dir)
 
+    excluded = set()
+
+    if skip_catalogues:
+        excluded |= CATALOGUE_DATA_DIRS
+
+    if critical_only:
+        excluded |= CRITICAL_EXCLUDED_DATA_DIRS
+
     inventory = collect_inventory(
-        project_root, data_dir, skip_catalogues=skip_catalogues
+        project_root, data_dir, excluded_data_dirs=frozenset(excluded)
     )
 
     estimated = inventory.estimated_bytes
@@ -888,10 +1058,11 @@ def create_snapshot(
         file=stream
     )
 
-    if inventory.excluded_catalogues:
+    if inventory.excluded_data:
+
         print(
-            "Catalogues exclus : "
-            + ", ".join(inventory.excluded_catalogues),
+            "Repertoires de donnees exclus : "
+            + ", ".join(inventory.excluded_data),
             file=stream
         )
 
@@ -1055,8 +1226,16 @@ def build_parser():
         "--without-catalogues",
         action="store_true",
         help=(
-            "Omet les catalogues sous data/**/raw : copie critique compacte, "
-            "l'omission est enregistree dans le rapport et l'avis de restauration"
+            "Omet les catalogues sous data/raw et data/DR4/raw"
+        )
+    )
+
+    parser.add_argument(
+        "--critical-only",
+        action="store_true",
+        help=(
+            "Copie critique : omet catalogues, caches, validations, donnees "
+            "derivees et journaux de donnees. Les exclusions sont enregistrees"
         )
     )
 
@@ -1110,7 +1289,8 @@ def main(argv=None):
             project_root,
             data_dir,
             dry_run=args.dry_run,
-            skip_catalogues=args.without_catalogues
+            skip_catalogues=args.without_catalogues,
+            critical_only=args.critical_only
         )
 
     except SnapshotIncomplete as error:
