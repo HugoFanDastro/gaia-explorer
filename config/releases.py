@@ -92,6 +92,10 @@ class Release:
     # plus recent. DR3 garde l'empreinte a None pour conserver exactement ses
     # chemins historiques.
     schema_tag: str | None = None
+    # Enrichissement optionnel, joint par identifiant exact au chargement. Il
+    # est lu s'il existe et ignore sinon : une release sans enrichissement
+    # garde exactement son comportement.
+    enrichment: Path | None = None
 
     @property
     def raw_dir(self) -> Path:
@@ -151,6 +155,13 @@ def schema_fingerprint(columns) -> str:
     return sha256(payload).hexdigest()[:8]
 
 
+#: Enrichissement ACQ02 : origine astrometrique, type de solution et deux
+#: indicateurs d'ajustement, pour les 1 864 797 sources du catalogue local.
+DR4_ENRICHMENT = (
+    DATA_DIR / "DR4" / "enrichment" / "acq02"
+    / "gaia_dr4_astrometry_origin.parquet"
+)
+
 DR4 = Release(
     name="DR4",
     source_table="gaiadr4.gaia_source",
@@ -159,6 +170,7 @@ DR4 = Release(
     data_dir=DATA_DIR / "DR4",
     columns=DR4_COLUMNS,
     schema_tag=schema_fingerprint(DR4_COLUMNS),
+    enrichment=DR4_ENRICHMENT,
     # L'epoque de reference est lue par ligne (colonne ref_epoch) : elle n'est
     # pas supposee identique a celle de DR3.
     reference_epoch=None,

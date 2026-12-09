@@ -2,6 +2,7 @@ import math
 
 import pandas as pd
 
+from src.science.astrometry_origin import describe as describe_astrometry_origin
 from src.science.distance_quality import describe as describe_distance_quality
 
 
@@ -149,6 +150,30 @@ def build_source_details(stars, index):
                 "definition": entry["definition"]
             }
 
+    # Origine astrometrique : metadonnee independante, absente d'une release
+    # qui ne la publie pas. Elle nomme le module qui a produit la solution et
+    # ne remplace jamais la qualification de distance.
+    astrometry = None
+
+    if "astrometry_origin" in source.index:
+
+        entry = describe_astrometry_origin(source["astrometry_origin"])
+
+        if entry is not None:
+
+            astrometry = dict(entry)
+
+            for key, column in (
+                ("astrometric_params", "astrometric_params"),
+                ("astrometric_sigma5d_max", "astrometric_sigma5d_max"),
+                ("astrometric_gof_al", "astrometric_gof_al")
+            ):
+
+                astrometry[key] = (
+                    safe_float(source[column])
+                    if column in source.index else None
+                )
+
     # Les dix correlations forment la covariance 5x5 : elles sont soit toutes
     # publiees, soit inconnues, et l'interface doit le dire.
     covariance_known = (
@@ -167,6 +192,7 @@ def build_source_details(stars, index):
         "distance_ly": distance_ly,
         "distance_origin": "parallax (1000 / parallaxe, sans correction)",
         "distance_quality": distance_quality,
+        "astrometry": astrometry,
 
         "ra_deg": safe_float(source["ra"]),
         "dec_deg": safe_float(source["dec"]),

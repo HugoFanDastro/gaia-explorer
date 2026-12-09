@@ -41,6 +41,8 @@ from src.api.catalogue_streams import (
 )
 from src.catalogs.simbad import SimbadResolver
 from src.observability.benchmarks import record_benchmark
+from src.science.astrometry_origin import attach as attach_astrometry_origin
+from src.science.astrometry_origin import summarise as summarise_astrometry_origin
 from src.science.designations import AstronomicalDesignations
 from src.science.distance_quality import classify as classify_distance_quality
 from src.science.kinematics import MAX_SIMULATION_YEARS
@@ -73,6 +75,16 @@ def catalogue_path_for(release) -> Path:
         release.raw_dir
         / f"{release.catalogue_prefix}_full_sky_100pc.parquet"
     )
+
+
+def enrichment_path_for(release):
+    """Optional enrichment of a release, or ``None``.
+
+    One place to resolve it, so a test can serve a release without touching the
+    real data directory.
+    """
+
+    return getattr(release, "enrichment", None)
 
 
 def file_digest(path: Path, block=8 * 1024 * 1024) -> str:
@@ -268,6 +280,15 @@ class ReleaseManager:
 
         timings["load_s"] = round(time.perf_counter() - load_start, 3)
 
+        # Origine astrometrique : jointe par identifiant exact, avant le
+        # masque de profil, pour que les effectifs publies decrivent la
+        # population servie. Absente, la release garde son comportement.
+        enrich_start = time.perf_counter()
+        stars, enrichment_report = attach_astrometry_origin(
+            stars, enrichment_path_for(release)
+        )
+        timings["enrichment_s"] = round(time.perf_counter() - enrich_start, 3)
+
         total = len(stars)
 
         profile_start = time.perf_counter()
@@ -333,6 +354,11 @@ class ReleaseManager:
         if quality_levels is not None:
             stars["distance_quality"] = quality_levels
 
+        # Lecture de l'origine sur la population servie : elle ne change aucune
+        # valeur et ne remplace aucune qualification de distance.
+        origin_report = summarise_astrometry_origin(stars)
+        origin_report["enrichment"] = enrichment_report
+
         compress_start = time.perf_counter()
         streams = prepare_streams(buffers)
         timings["compress_s"] = round(time.perf_counter() - compress_start, 3)
@@ -396,6 +422,7 @@ class ReleaseManager:
             "profile_label": report["label"],
             "profile_report": report,
             "distance_quality": quality_report,
+            "astrometry_origin": origin_report,
             "available_profiles": [
                 name for name in PROFILES
                 if release.name == "DR4" or name == "raw"

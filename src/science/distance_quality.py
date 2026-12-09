@@ -33,8 +33,12 @@ Levels, in decreasing order of confidence:
     analysis and from non-single star solutions, as the corresponding
     processing pipelines do not compute this quantity". Zero is therefore a
     "not computed" marker, not a measurement, and no quality can be decided
-    from this extract: the column that would decide it, ``astrometry_origin``,
-    is not acquired yet.
+    from this extract.
+
+The ACQ02 enrichment now names the pipeline behind every zero (see
+:mod:`src.science.astrometry_origin`), and the level stays ``undetermined``:
+knowing that a solution comes from the Source Environment module explains the
+zero, it does not qualify the distance. A named origin never promotes a level.
 """
 
 from __future__ import annotations

@@ -234,6 +234,18 @@ if (timeController && selectedPosition) {
 
         }
 
+        // Origine astrometrique : metadonnee independante. Elle nomme le
+        // module qui a produit la solution, jamais sa qualite.
+        if (data.astrometry && data.astrometry.origin) {
+
+            addRow(
+                "Origine astrométrique",
+                data.astrometry.label,
+                data.astrometry.definition
+            );
+
+        }
+
         if (
             timeController &&
             timeController.getMotionStatus(data.index) === 1 &&

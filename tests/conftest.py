@@ -1,7 +1,23 @@
 import pytest
 
+from src.api import release_runtime
 from src.catalogs import gaia
 from src.catalogs.network import CircuitBreaker
+
+
+@pytest.fixture(autouse=True)
+def no_real_enrichment(monkeypatch):
+    """No test reads the real ACQ02 file unless it asks for it.
+
+    The enrichment is 21 MB and lives outside the repository: a test that wants
+    it builds a small one and patches ``enrichment_path_for`` itself.
+    """
+
+    monkeypatch.setattr(
+        release_runtime,
+        "enrichment_path_for",
+        lambda release: None
+    )
 
 
 @pytest.fixture(autouse=True)

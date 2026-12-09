@@ -642,3 +642,19 @@ def test_pointe_du_vecteur_dimensionnee_en_pixels():
     assert "ARROW_HEAD_PIXELS = 10" in scale
     assert "ARROW_HEAD_MAX_SHARE = 0.42" in scale
     assert "ARROW_HEAD_WIDTH_RATIO = 0.5" in scale
+
+
+def test_inspecteur_affiche_l_origine_astrometrique():
+    """L'origine est une metadonnee independante, jamais une garantie."""
+
+    selection = (WEB / "selection.js").read_text(encoding="utf-8")
+
+    assert "Origine astrométrique" in selection
+
+    # La ligne n'apparait que si la release publie l'origine : DR3 n'a pas le
+    # bloc, et l'inspecteur garde alors exactement sa forme precedente.
+    assert "data.astrometry && data.astrometry.origin" in selection
+
+    # Elle affiche le libelle et la definition, pas une note de qualite.
+    assert "data.astrometry.label" in selection
+    assert "data.astrometry.definition" in selection
