@@ -68,8 +68,27 @@ space.
 `--without-catalogues` omits every `raw` directory under the data root, which
 is where the DR3 and DR4 catalogues live. The omission is written in
 `RESTORE_NOTICE.txt` and in the plan, so a compact copy can never be mistaken
-for a complete one. Use it for the critical copy on `G:`, where the catalogues
-do not fit and are not needed to rebuild the code.
+for a complete one.
+
+`--critical-only` is the copy for `G:`. It omits, by data sub-path:
+
+| Omitted | Why | Size on 9 December 2026 |
+| --- | --- | ---: |
+| `data/raw`, `data/DR4/raw` | The catalogues, re-acquirable | 295 MB |
+| `data/cache`, `data/DR4/cache` | Rebuilt by a re-acquisition | 368 MB |
+| `data/validations` | Derived work files of the DR4-02 validation | 184 MB |
+| `data/derived`, `data/processed`, `data/DR4/processed` | Empty or reproducible | 0 |
+
+It keeps the code, the tests, the documentation, the configuration, the Git
+history, the scripts, and `data/manifests`, `data/audits`, `data/stats`,
+`data/benchmarks` and `data/observability`: 27 343 603 bytes, 1 144 project
+files and 22 data files. Every omission is listed in the plan and in
+`RESTORE_NOTICE.txt`.
+
+A file is never dropped to reach a size target. The test is "can the project be
+rebuilt from this copy plus a re-acquisition", not "is this copy small enough".
+A critical copy is not restorable on its own: it needs the catalogues, which
+come from the local volume or from a new acquisition.
 
 What the tool does, in order:
 
@@ -119,6 +138,27 @@ digest mismatch) and **link** entries; the tool exits `0` only when all four
 lists are empty, `1` otherwise, `2` if the manifest is absent or malformed.
 A manifest row with an absolute path, a drive letter, or a `..` component is
 rejected.
+
+The verifier reads the four manifest formats found on the volumes:
+`Path/Size/SHA256`, `Fichier/Octets/SHA256_Source/…`,
+`Categorie/Fichier/Taille_octets/SHA256_source` and
+`Category/RelativePath/SizeBytes/SHA256`. The columns are found by name, and a
+category column is joined to the path. Two older manifests lost the leading dot
+of `.gitignore`; the pair is reported as a **naming difference** and the hash is
+still compared.
+
+Two different statements are kept apart, and never merged:
+
+| Statement | When | How it is shown |
+| --- | --- | --- |
+| Historical integrity | The snapshot ships a manifest | `verify` re-hashes every file against it |
+| Identity source → copy | The snapshot has no manifest | `migrate_backups` hashes both sides and compares them |
+
+A snapshot with no manifest gets the message "Integrite historique non
+demontrable" and exit code `2`. That is not a corruption: it says that no
+record exists to prove the state of the files before the copy. The identity
+check proves that the copy equals the source **now**, and nothing about the
+past. No manifest is ever written after the fact for those snapshots.
 
 ## Restoring
 
