@@ -766,3 +766,110 @@ need an individual check.
 - The DR3 extract does not carry `ref_epoch`; J2016.0 is used as documented.
 - The 100 pc selection is the same for both releases, so "DR4 only" means "not
   in the DR3 extract", not "newly discovered".
+
+## 20. Dense cells against control fields (DR4-06)
+
+The DR4-04 audit could only say that the densest cells are crowded and that
+their solutions are poor. The origin enrichment and the control fields now say
+which population carries the concentration, and how much of it survives the
+selection criteria. The full method, the eleven pairs and the proposal are in
+[`dr4_06.md`](dr4_06.md); this section keeps the measured tables.
+
+### 20.1 The densest cell and its control
+
+Level 5 of the identifier grid: 12 288 cells of 3.3572 deg², median 31 sources,
+maximum 34 008, contrast 1 097. The control is a cell of the same grid, matched
+on galactic latitude (|Δb| ≤ 0.54°) and median magnitude (|ΔG| ≤ 0.30 mag).
+
+| Quantity | Cell 7216 | Control 5907 |
+| --- | ---: | ---: |
+| Sources | 34 008 | 66 |
+| AGIS / Source Environment | 21 425 / 12 578 | 32 / 34 |
+| Median G | 19.83 | 19.84 |
+| Median distance | 35.6 pc | 68.5 pc |
+| Median parallax over error | 17.9 | 119.0 |
+| Median `ruwe` | 3.52 | 1.78 |
+| AGIS median `astrometric_sigma5d_max` | 9.62 | 0.095 |
+| AGIS median `astrometric_gof_al` | 31.7 | 18.0 |
+| AGIS share with fewer than 10 periods | 56.0 % | 9.4 % |
+| Volume density, 20–50 pc | 259.2 pc⁻³ | 0.376 pc⁻³ |
+| Kept by the standard profile | 9 427 | 40 |
+| Kept by the strict profile | 10 | 8 |
+
+The angular density is 515 times the control and the volume density in the
+20–50 pc shell is 689 times it. The concentration is not only angular. The
+volume density uses the uncorrected inverse parallax, so only the ratio is
+quoted.
+
+The elongation measure does not separate the two clouds: the radial over
+transverse ratio is 212 against 145, and the alignment with the line of sight is
+0.99999997 against 0.999987. A 3.4 deg² cell at 20 to 70 pc is thin across the
+sky whatever it contains, so **the elongation is not evidence of a filament**.
+
+### 20.2 The two populations
+
+| Population | Sources | Median G | Median distance | Parallax over error | `ruwe` | Periods |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| AGIS, catalogue | 788 188 | 19.80 | 38.7 pc | 17.7 | 1.89 | 12 |
+| Source Environment, catalogue | 1 061 587 | 21.67 | 61.5 pc | 57.4 | — | 0 |
+| AGIS, cell 7216 | 21 425 | 19.61 | 21.2 pc | 13.2 | 3.52 | 8 |
+| Source Environment, cell 7216 | 12 578 | 20.32 | 59.9 pc | 118.1 | — | 0 |
+
+The Source Environment adds 37 % of the sources of the cell and none of its
+concentration: without those rows the cell still holds 21 430 AGIS sources,
+824 times the median of the AGIS-only map.
+
+### 20.3 Sensitivity to the selection
+
+| Selection | Kept | Median cell | Densest cell | Its count | Top-30 Jaccard |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| all | 1 864 797 | 31 | 7216 | 34 008 | 1.000 |
+| AGIS only | 788 188 | 24 | 7216 | 21 425 | 0.714 |
+| Source Environment only | 1 061 587 | 4 | 7216 | 12 578 | 0.500 |
+| standard | 538 251 | 24 | 7183 | 10 102 | 0.714 |
+| strict | 245 316 | 20 | 5884 | 50 | 0.000 |
+
+The structures survive the origin split and the standard profile. They do not
+survive the strict profile, which keeps 10 sources out of 34 008 in the densest
+cell and shares no cell with the top 30 of the complete catalogue.
+
+### 20.4 Conclusion
+
+**Established.** The concentration is real in the catalogue, it is not created
+by the Source Environment population, it survives the standard profile, and it
+is a concentration in three dimensions under the inverse-parallax estimator. The
+sources that carry it are faint (G ≈ 19.6 to 20.3), close (21 pc for AGIS), and
+their solutions are poor: `ruwe` 3.52, `astrometric_sigma5d_max` 9.6 against
+0.095 in the control, `astrometric_gof_al` 31.7 against 18.0, and 56 % of the
+AGIS sources have fewer than ten visibility periods.
+
+**Not established.** That the structure is a physical cluster, a stream or a
+filament. The strict profile removes it, so the distance of these sources is not
+reliable enough to place them in space. A dense field of poor solutions at 20 pc
+and a real young cluster at 20 pc are indistinguishable in this extract. The
+distinction needs radial velocities (published for 21.8 % of the AGIS rows), a
+membership analysis and an external reference.
+
+### 20.5 The eleven pairs
+
+Of 258 860 common AGIS identifiers, 1 716 are more than one arcsecond apart in
+the published positions; moving both positions to a common epoch closes 1 705 of
+them. Eleven remain, and the official cross-match table
+`gaiadr4.dr3_neighbourhood` separates them in two groups:
+
+- **four** pairs where the DR3 counterpart is a *different* identifier, at 0.1
+  to 1.6 mas, with `probable_match = 1`: the identifier was reassigned between
+  the releases;
+- **seven** pairs where the counterpart is the *same* identifier, at 1.08 to
+  1.59″, with `probable_match = 0`: the archive itself says the two are not the
+  same object.
+
+In all eleven the DR4 source is fainter than the DR3 source, by 0.18 to
+1.92 mag, and the separation is between 1.06″ and 1.60″. A close pair that DR4
+resolved and DR3 did not is the most probable cause, and it stays a hypothesis:
+five of the eleven carry a DR4 `ruwe` above 3.5, which is the published
+signature of an unresolved companion, but no image is used here.
+
+The epoch propagation is checked against the archive: on the six pairs where the
+official table names the same identifier, the two separations agree to
+0.0002″–0.0095″ on values near 1.1″, better than 1 %.
