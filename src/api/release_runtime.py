@@ -42,6 +42,7 @@ from src.api.catalogue_streams import (
 from src.catalogs.simbad import SimbadResolver
 from src.observability.benchmarks import record_benchmark
 from src.science.designations import AstronomicalDesignations
+from src.science.distance_quality import classify as classify_distance_quality
 from src.science.kinematics import MAX_SIMULATION_YEARS
 from src.science.name_search import AstronomicalNameSearch
 from src.science.name_suggestions import NameSuggestions
@@ -324,6 +325,14 @@ class ReleaseManager:
         stars, buffers = build_catalogue(stars)
         timings["buffers_s"] = round(time.perf_counter() - build_start, 3)
 
+        # Qualification de la distance, par source. Elle ne change aucune
+        # valeur : elle ajoute une lecture documentee des indicateurs publies,
+        # pour que l'inspecteur puisse dire ce que vaut la distance.
+        quality_levels, quality_report = classify_distance_quality(stars)
+
+        if quality_levels is not None:
+            stars["distance_quality"] = quality_levels
+
         compress_start = time.perf_counter()
         streams = prepare_streams(buffers)
         timings["compress_s"] = round(time.perf_counter() - compress_start, 3)
@@ -386,6 +395,7 @@ class ReleaseManager:
             "profile": report["profile"],
             "profile_label": report["label"],
             "profile_report": report,
+            "distance_quality": quality_report,
             "available_profiles": [
                 name for name in PROFILES
                 if release.name == "DR4" or name == "raw"

@@ -30,6 +30,23 @@ why the main concentration survives it.
 
 ## 2. Provenance and status of the catalogue
 
+Gaia DR4 is the **first principal data release** of the mission. ESA published
+it on 2 December 2026 and describes the table inventory as still under
+development ("The content of Gaia DR4, pending one final update, is described
+here"; the content table is marked "under development", last update
+14 September 2026). It is not a preliminary or simulated release. The extract
+below is an official DR4 product, filtered by this project with the documented
+ADQL criteria.
+
+Institutional pages consulted on 9 December 2026:
+
+- release and content: <https://www.cosmos.esa.int/web/gaia/dr4>
+- `gaiadr4.gaia_source` data model:
+  <https://gea.esac.esa.int/archive/documentation/GDR4/Gaia_archive/chap_datamodel/sec_dm_main_source_catalogue/ssec_dm_gaia_source.html>
+- Heidelberg TAP table list: <https://gaia.ari.uni-heidelberg.de/tap/tables>
+- known issues: <https://www.cosmos.esa.int/web/gaia/dr4-known-issues>
+- crowded fields: <https://www.cosmos.esa.int/web/gaia/dr4-crowded-fields>
+
 | Fact | Value |
 | --- | --- |
 | File | `C:\GAIA_Data\DR4\raw\gaia_dr4_full_sky_100pc.parquet` |
@@ -48,6 +65,20 @@ The catalogue is a **selection**, not a volume-complete census: it is the set
 of rows whose *measured* parallax is at least 10 mas and at least ten times its
 formal error. It is an official Gaia DR4 extract, filtered by this project; it
 is not a DPAC product and it is not published as one.
+
+Two official properties of the table matter for everything below. First, ESA
+states that "the parameters in this table are consolidated from several
+different processing modules such that the best-suited model has been applied
+for a given source". Second, the data model explains the value zero of
+`visibility_periods_used`: "This field is always zero for sources with
+astrometric parameters from Source Environment analysis and from non-single
+star solutions, as the corresponding processing pipelines do not compute this
+quantity." Zero is therefore a "not computed" marker, not a measurement of zero
+periods. The per-row provenance is given by another column, `astrometry_origin`
+(`all_source_astrometry`, `gaia_source_environment`, `crowded_field_source`,
+non-single-star variants), which this extract does **not** carry. The solution
+type is therefore not read here: it is only bounded by the published
+indicators, never assumed.
 
 Missing values, measured on the 1 864 797 rows: radial velocity 89.86 %,
 BP−RP 75.49 %, `ruwe` and excess noise 57.73 %, `phot_bp_mean_mag` 74.01 %,
@@ -123,10 +154,26 @@ In the dense cells of the galactic plane, where this population dominates, the
 median G is 21.2, BP−RP is published for 12.4 % of the sources and the radial
 velocity for 1.2 %.
 
-The two indicators are the same population: `visibility_periods_used = 0` and
-a missing `ruwe` coincide for 1 076 598 of 1 076 609 rows. The sources do have
-observations (median 161 good AL observations), but no visibility period is
-attached to a five-parameter solution, and no unit weight error is published.
+The two indicators are the same population, but the counts differ by eleven and
+must be quoted as counts, not as a percentage:
+
+| Quantity | Count | Fraction |
+| --- | ---: | ---: |
+| Rows without `ruwe` (and without excess noise) | 1 076 609 | 57.7331 % |
+| Rows with `visibility_periods_used = 0` | 1 076 598 | 57.7325 % |
+| Rows with zero periods that publish `ruwe` | 0 | — |
+| Rows with a positive period count and no `ruwe` | 11 | — |
+
+Both fractions round to 57.73 %, which is exactly why the text now gives the
+counts: the previous report wrote the rounded percentage twice for two
+different populations, which reads like a contradiction. There is none: the
+population is the same to within eleven rows.
+
+The sources do have observations (median 161 good AL observations, minimum 10).
+The data model explains the zero: the field is not computed by the Source
+Environment and non-single-star pipelines. It does **not** say that the
+parallax is invalid; it says that the very indicator used to judge it is not
+produced.
 
 The decisive measurement is the formal error at fixed magnitude:
 
@@ -139,10 +186,18 @@ The decisive measurement is the formal error at fixed magnitude:
 At G ≈ 21 the two populations differ by a factor of 17 to 21 in formal
 precision. A spurious parallax of 15 mas divided by 0.3 mas gives a
 signal-to-noise of 50: the `parallax_over_error ≥ 10` cut, which is supposed to
-guarantee a 10 % distance, cannot reject that population. The cut is not wrong;
-it is applied to an error that does not describe the real uncertainty, and the
-indicators that would reveal it (`ruwe`, excess noise) are exactly the ones not
-published for those rows.
+guarantee a 10 % distance, cannot reject that population.
+
+**Formal against real uncertainty.** The 0.322 mas and 5.520 mas above are
+*formal* errors: the diagonal of the published covariance. They measure the
+precision of the fit, not its accuracy, and they say nothing about a systematic
+error common to all the transits of a source. The audit never converts a formal
+error into a real one: it shows that the two populations are not on the same
+scale, and that the indicator which would reveal the difference (`ruwe`, a
+normalised residual) is not published for one of them. No real uncertainty is
+estimated anywhere in this project, and the distance qualification in
+[`science.md`](science.md#18-distance-qualification) does not pretend to give
+one.
 
 ### 5.2 Sources with few visibility periods
 
@@ -223,10 +278,16 @@ Checks performed on the velocity chain:
 
 Why the concentrations do not move: 98.8 % of their sources are partial, so
 they stay fixed while the 1.2 % with a radial velocity move. Their median
-proper motion of 14 mas/yr at 30 pc corresponds to 2 pc per thousand years, so
-enabling partial extrapolation would make them leave the field quickly — a
-correct behaviour for a real star, and a visible demonstration that the
-population is not a bound structure.
+proper motion of 14 mas/yr at 30 pc is 2.0362 × 10⁻⁶ pc/yr, that is
+**0.002036 pc per thousand years** (2.04 pc per million years). The previous
+report wrote "2 pc per thousand years": that figure is wrong by a factor of
+1 000 and it was editorial only — the code divides by the parallax in mas and
+multiplies by 4.74047046 km s⁻¹, so the served velocity is correct. The error is
+now locked by `tests/test_propagation_analytic.py` (Python, up to the served
+buffer) and by `web/tests/time_science.test.mjs` (client engine). Enabling
+partial extrapolation moves such a source by 0.2 pc over the 100 000-year
+horizon: visible at close range, and enough to break a filament that is a
+projection artefact.
 
 ## 8. Quality profiles
 
@@ -275,10 +336,28 @@ loose and because 1 076 609 sources are excluded at least partly for a
 *missing* indicator rather than for a bad one (1 076 605 of them also fail
 another threshold).
 
-The strict map is not empty: its densest cells are at l = 180.6°, b = −21.7°
-(50 sources, G = 12.4, `ruwe` = 1.02), l = 180.8°, b = −23.7° and l = 178.8°,
-b = −22.0°, i.e. the Hyades at 49 to 67 pc. Removing the artefact reveals real
-structures instead of emptying the sky.
+The strict map is not empty, and its densest cells point at the Hyades — but the
+identification needed a closer look. Cell 5/5884 (l = 180.59°, b = −21.75°)
+holds 50 sources at a median distance of 48.7 pc, median `ruwe` 1.024, median
+18 visibility periods. The published cluster centre is l = 180.1°, b = −22.3° at
+about 47 pc (Gaia Collaboration 2018 gives 47.50 ± 0.15 pc; van Leeuwen 2009
+gives 21.39 mas, 46.8 pc), so the position and the distance agree.
+
+The dispersion does not: inside that cell the proper motion scatters by
+59.6 mas/yr in right ascension and 55.2 mas/yr in declination, and the distance
+by 16.5 pc. A cluster has an internal dispersion of a few mas/yr, not sixty. The
+cell is a 3.4 deg² line of sight, not a member list. With a tight box (distance
+46.8 ± 5 pc, proper motion within 4 mas/yr of the cluster mean of van Leeuwen
+2009), 8 of its 50 sources match, 9 of the 44 sources of cell 5/5886 match, and
+30 sources match in the whole strict map. That box is deliberately narrow: the
+cluster is about 10 pc deep, so 30 is a lower bound, not a membership count.
+
+What is demonstrated is therefore: the densest strict cells lie in the
+direction and at the distance of the Hyades and contain a handful of sources
+whose distance and proper motion match the cluster. What is **not** demonstrated
+is that the cells are the cluster: most of their sources are field stars, and a
+real membership selection (proper motion, parallax, photometry, radial velocity)
+would be needed to claim a cluster detection.
 
 ## 9. DR3 comparison
 
@@ -303,9 +382,28 @@ signal-to-noise cut at faint magnitudes.
 
 For the 276 112 identifiers present in both releases the astrometry agrees:
 median parallax ratio 0.9978, median distance ratio 1.0022, median G difference
-+0.025 mag. The 1 588 685 DR4-only sources are the anomaly: median G 21.31,
-82.41 % with fewer than ten visibility periods, 33.3 % with a published `ruwe`,
-11.6 % with a colour, 0.87 % with a radial velocity, median distance 50.05 pc.
++0.025 mag.
+
+**Identifier compatibility.** A shared `source_id` is not by itself an
+astrophysical correspondence: the identifier is unique *within* a release. Two
+checks were run before reading the matched and unmatched sets.
+
+- *Positions of the matched identifiers.* The median angular separation is
+  0.139 arcsec (95th percentile 0.47 arcsec, 99th 0.85 arcsec). 1 811 of the
+  276 112 pairs (0.66 %) are more than 1 arcsec apart, with a maximum of
+  12.97 arcsec; those need individual checking before any comparison. A
+  separation of a few tenths of an arcsec is what a 1.5-year epoch difference
+  produces for a star with a proper motion of a few tens of mas/yr, plus the
+  astrometric re-solution between releases.
+- *Unmatched DR4 rows.* Of the 1 588 685 DR4-only sources, 16 370 (1.03 %)
+sit within 1 arcsec of a DR3 source and 3 468 (0.22 %) within 0.1 arcsec. A
+renumbering would put almost all of them on top of a DR3 position; 98.97 %
+have no DR3 counterpart within 1 arcsec. The DR4-only population is therefore
+genuinely additional, not a renumbering artefact.
+
+The 1 588 685 DR4-only sources are the anomaly: median G 21.31, 82.41 % with
+fewer than ten visibility periods, 33.3 % with a published `ruwe`, 11.6 % with a
+colour, 0.87 % with a radial velocity, median distance 50.05 pc.
 
 DR3 cannot be compared on quality indicators: its extract carries ten columns
 and no `ruwe`, excess noise or visibility periods. Any DR3/DR4 quality
@@ -333,9 +431,18 @@ of sight; they coincide with the galactic plane and the galactic centre; they
 are made of faint sources with few or zero visibility periods, no colour, no
 radial velocity and, where published, a high `ruwe` and a high excess noise;
 their formal parallax errors are 17 to 21 times smaller than those of the
-nominal population at the same magnitude; the strict profile removes them and
-reveals the Hyades; the distance and velocity arithmetic is exact and the
-`pmra` convention is correct.
+nominal population at the same magnitude; the strict profile removes them; the
+densest strict cells lie in the direction and at the distance of the Hyades;
+the distance and velocity arithmetic is exact and the `pmra` convention is
+correct.
+
+**Bounded, not proven.** The audit shows that the dominant component of the
+concentrations is a projection artefact of a poorly characterised population.
+It does not show that every source of those cells is spurious: a real overdensity
+behind the filament would be invisible in this test, and the residual structure
+that survives the strict profile is not analysed beyond its position, distance
+and proper-motion dispersion. "Not astrophysical" must be read as "the excess
+is produced by the distances", not as "no star there is real".
 
 **Not demonstrated.** The exact pipeline that produced the `visibility_periods_used = 0`
 rows: the extract does not carry `astrometric_params_solved`, so the solution
@@ -358,10 +465,14 @@ and not invented.
 2. **Make `visibility_periods_used ≥ 10` the minimum for any scientific use**,
    and state that it removes 71.1 % of the extraction. This is already the
    standard profile; the point is to stop treating raw as a science product.
-3. **Acquire `astrometric_params_solved` and `astrometric_sigma5d_max`** in the
-   next extraction. They would identify the solution type directly instead of
-   inferring it, and give a scale-free quality measure for the rows without
-   `ruwe`. This is an acquisition decision (ACQ02), not a code change.
+3. **Acquire `astrometry_origin`, `astrometric_params` and
+   `astrometric_sigma5d_max`** in the next extraction. The first names the
+   pipeline that produced the astrometry, which is the column that decides the
+   question; the second is the DR4 name of the solution-type bitmask (DR3
+   called it `astrometric_params_solved`, which does **not** exist in DR4); the
+   third gives a scale-free quality measure for the rows without `ruwe`. This
+   is an acquisition decision (ACQ02), not a code change. See
+   [acq02.md](acq02.md).
 4. **Add a distance-quality flag to the interface**: a source with
    `visibility_periods_used < 10` or `ruwe > 8.21` should be marked as a
    poorly constrained distance, not only filtered out by a profile.

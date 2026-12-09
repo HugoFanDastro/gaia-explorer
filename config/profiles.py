@@ -163,8 +163,12 @@ PROFILES = {
         name="raw",
         label="Brut",
         description=(
-            "Toutes les sources acquises, sans restriction. Aucun tri n'est "
-            "applique et aucun point n'est retire."
+            "Toutes les sources acquises, sans restriction de qualite. "
+            "Aucun tri n'est applique et aucun point n'est retire. Ce n'est "
+            "pas un recensement exhaustif des etoiles a moins de 100 pc : "
+            "c'est une selection par parallaxe mesuree (>= 10 mas et >= 10 "
+            "fois son incertitude formelle), dont la fiabilite depend de "
+            "chaque solution astrometrique."
         )
     ),
     "standard": ProfileDefinition(

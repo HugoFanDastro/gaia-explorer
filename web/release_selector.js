@@ -169,20 +169,25 @@ export function setupReleaseSelector() {
 
         }
 
+        const label = PROFILE_LABELS[active.name] ?? active.name;
+
+        status.textContent =
+            "Profil " + label + " actif · " +
+            formatInteger(counts.kept) + " sources retenues sur " +
+            formatInteger(counts.total) + ".";
+
         const lines = [
             ["Sources totales", formatInteger(counts.total)],
             ["Sources retenues", formatInteger(counts.kept)],
-            ["Sources exclues", formatInteger(counts.excluded)],
-            ["dont mauvaise qualité", formatInteger(counts.excluded_quality ?? 0)],
-            ["dont donnée manquante", formatInteger(counts.excluded_missing ?? 0)]
+            ["Sources exclues", formatInteger(counts.excluded)]
         ];
 
-        for (const [label, value] of lines) {
+        for (const [rowLabel, value] of lines) {
 
             const row = element("div", "source-row");
 
             row.append(
-                element("span", "source-label", label),
+                element("span", "source-label", rowLabel),
                 element("span", "source-value", value)
             );
 
@@ -190,8 +195,57 @@ export function setupReleaseSelector() {
 
         }
 
-        status.textContent = "Profil " +
-            (PROFILE_LABELS[active.name] ?? active.name) + " actif.";
+        // Deux causes distinctes, repliees : un indicateur publie qui depasse
+        // son seuil n'est pas un indicateur absent. Les nommer "mauvaise
+        // qualite" confondrait les deux.
+        const details = element("details", "release-split");
+
+        details.append(element("summary", "", "Répartition des exclusions"));
+
+        const split = [
+            [
+                "Indicateur hors seuil",
+                formatInteger(counts.excluded_quality ?? 0)
+            ],
+            [
+                "dont indicateur non publié",
+                formatInteger(counts.excluded_missing ?? 0)
+            ],
+            [
+                "dont les deux à la fois",
+                formatInteger(counts.excluded_both ?? 0)
+            ]
+        ];
+
+        for (const [rowLabel, value] of split) {
+
+            const row = element("div", "source-row");
+
+            row.append(
+                element("span", "source-label", rowLabel),
+                element("span", "source-value", value)
+            );
+
+            details.append(row);
+
+        }
+
+        details.append(element(
+            "p",
+            "note",
+            "Un indicateur non publié n'est pas une mauvaise qualité : " +
+            "il rend le critère indécidable."
+        ));
+
+        report.append(details);
+
+        report.append(element(
+            "p",
+            "note release-note",
+            "Le profil Brut est une sélection par parallaxe mesurée " +
+            "(≥ 10 mas et ≥ 10 fois son incertitude formelle), pas un " +
+            "recensement exhaustif des étoiles à moins de 100 pc."
+        ));
 
     }
 

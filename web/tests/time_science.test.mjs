@@ -349,3 +349,95 @@ test("Rejet des vitesses indisponibles non nulles", () => {
     );
 
 });
+
+
+/* Propagation analytique, cote client.
+
+   14 mas/an a 30 pc = 14e-3 arcsec/an * 30 pc = 2,0362e-6 pc/an,
+   soit 0,002036 pc en 1 000 ans. 2 pc est le deplacement en un million
+   d'annees : c'est l'erreur de facteur 1 000 que ce test verrouille. */
+
+const ANALYTIC_VELOCITY = {
+
+    x: 0,
+
+    y: 2.0362e-6,
+
+    z: 0
+
+};
+
+const ANALYTIC_POSITION = {
+
+    x: 30,
+
+    y: 0,
+
+    z: 0
+
+};
+
+
+test("Propagation client : 0,002036 pc en 1 000 ans", () => {
+
+    const end = propagatePosition(
+
+        ANALYTIC_POSITION,
+
+        ANALYTIC_VELOCITY,
+
+        1,
+
+        1000,
+
+        true
+
+    );
+
+    assert.ok(Math.abs(end.y - 0.002036) < 1e-6);
+    assert.ok(end.y < 0.01);
+    assert.equal(end.x, 30);
+
+});
+
+
+test("Propagation client : source partielle fixe sans l'option", () => {
+
+    const end = propagatePosition(
+
+        ANALYTIC_POSITION,
+
+        ANALYTIC_VELOCITY,
+
+        1,
+
+        1000,
+
+        false
+
+    );
+
+    assert.deepEqual(end, ANALYTIC_POSITION);
+
+});
+
+
+test("Propagation client : 0,20362 pc sur l'horizon complet", () => {
+
+    const end = propagatePosition(
+
+        ANALYTIC_POSITION,
+
+        ANALYTIC_VELOCITY,
+
+        1,
+
+        100000,
+
+        true
+
+    );
+
+    assert.ok(Math.abs(end.y - 0.20362) < 1e-4);
+
+});

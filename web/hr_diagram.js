@@ -290,19 +290,35 @@ export function setupHRDiagram(
 
         densityContext.putImageData(image, 0, 0);
 
-        stats.textContent =
+        // Un libelle et une valeur par ligne : les nombres ne se collent plus
+        // aux mots et la ligne se replie proprement.
+        stats.replaceChildren();
 
-            "Representables dans le cadre : " +
-            histogram.plotted.toLocaleString("fr-FR") +
+        const rows = [
 
-            " | Mesures manquantes : " +
-            histogram.missing.toLocaleString("fr-FR") +
+            ["Représentables dans le cadre", histogram.plotted],
 
-            " | Hors cadre : " +
-            histogram.outside.toLocaleString("fr-FR") +
+            ["Mesures manquantes", histogram.missing],
 
-            " | Retenues en 3D : " +
-            filters.getRetainedCount().toLocaleString("fr-FR");
+            ["Hors cadre", histogram.outside],
+
+            ["Retenues en 3D", filters.getRetainedCount()]
+
+        ];
+
+        for (const [label, value] of rows) {
+
+            const labelNode = document.createElement("span");
+            labelNode.className = "stat-label";
+            labelNode.textContent = label;
+
+            const valueNode = document.createElement("span");
+            valueNode.className = "stat-value";
+            valueNode.textContent = Number(value).toLocaleString("fr-FR");
+
+            stats.append(labelNode, valueNode);
+
+        }
 
     }
 

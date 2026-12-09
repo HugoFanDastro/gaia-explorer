@@ -500,3 +500,93 @@ def test_dr3_stays_the_initial_release(client):
     assert client.get("/api/metadata").json()["release"] == "DR3"
 
     assert client.get("/api/metadata").json()["source_count"] == 2
+
+
+# --------------------------------------------------------------------- DR4-05
+
+
+def test_the_four_profiles_keep_their_declared_thresholds():
+    """Non-regression of the four profiles and of their numbers."""
+
+    from config.profiles import (  # local import: the test is about values
+        COVARIANCE_COLUMNS,
+        CUSTOM_DEFAULTS,
+        get_profile
+    )
+
+    standard = {
+        criterion.key: (criterion.minimum, criterion.maximum)
+        for criterion in get_profile("standard").criteria
+    }
+
+    assert standard == {
+        "visibility_periods": (10, None),
+        "parallax_over_error": (10, None),
+        "covariance": (None, None)
+    }
+
+    strict = {
+        criterion.key: (criterion.minimum, criterion.maximum)
+        for criterion in get_profile("strict").criteria
+    }
+
+    assert strict["visibility_periods_strict"] == (15, None)
+    assert strict["parallax_over_error_strict"] == (20, None)
+    assert strict["ruwe"] == (None, 8.211439180374134)
+    assert strict["astrometric_excess_noise"] == (None, 0.9306409895420095)
+    assert strict["ipd_frac_multi_peak"] == (None, 12)
+
+    assert get_profile("raw").criteria == ()
+    assert get_profile("custom").configurable is True
+
+    assert CUSTOM_DEFAULTS["visibility_periods_min"] == 10
+    assert CUSTOM_DEFAULTS["parallax_over_error_min"] == 10.0
+    assert CUSTOM_DEFAULTS["ruwe_max"] == 30.941323661804166
+    assert CUSTOM_DEFAULTS["excess_noise_max"] == 25.421445884704497
+    assert CUSTOM_DEFAULTS["ipd_multi_peak_max"] is None
+    assert CUSTOM_DEFAULTS["require_covariance"] is True
+
+    covariance = get_profile("standard").required_columns
+
+    for column in COVARIANCE_COLUMNS:
+        assert column in covariance
+
+
+def test_metadata_publishes_the_distance_qualification(client):
+
+    client.post("/api/release", json={"release": "DR4", "profile": "raw"})
+
+    metadata = client.get("/api/metadata").json()
+    qualification = metadata["distance_quality"]
+
+    assert qualification["available"] is True
+    assert qualification["calibrated"] is False
+    assert sum(qualification["counts"].values()) == metadata["source_count"]
+    assert qualification["thresholds"]["ruwe_max"] == pytest.approx(
+        8.211439180374134
+    )
+
+
+def test_source_details_expose_the_distance_qualification(client):
+
+    client.post("/api/release", json={"release": "DR4", "profile": "raw"})
+
+    qualified = client.get("/api/source/0").json()["distance_quality"]
+    insufficient = client.get("/api/source/1").json()["distance_quality"]
+    caution = client.get("/api/source/4").json()["distance_quality"]
+
+    assert qualified["key"] == "qualified"
+    assert insufficient["key"] == "insufficient"
+    assert caution["key"] == "caution"
+    assert "probabilite" not in caution["definition"].lower()
+
+
+def test_dr3_publishes_no_distance_qualification(client):
+
+    metadata = client.get("/api/metadata").json()
+
+    assert metadata["distance_quality"]["available"] is False
+
+    details = client.get("/api/source/0").json()
+
+    assert details.get("distance_quality") is None

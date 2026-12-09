@@ -635,3 +635,28 @@ error that does not describe the real uncertainty of that population, and the
 indicators that would reveal it are exactly the ones not published for those
 rows. No threshold was changed and no correction was applied; the recommended
 corrections are listed in the audit page and need a human decision.
+
+## 18. Distance qualification (DR4-05)
+
+The distance stays `1000 / parallax`, with no correction and no prior. A
+qualification is added per source, so the interface can say what that number is
+worth instead of showing it bare. It is computed once per catalogue generation
+(`src/science/distance_quality.py`), stored as a column (`distance_quality`),
+published in `/api/metadata` and shown in the inspector.
+
+| Level | Condition | Justification |
+| --- | --- | --- |
+| qualified | `visibility_periods_used ≥ 10`, `ruwe ≤ 8.211`, excess noise ≤ 0.931 mas, `ipd_frac_multi_peak ≤ 12`, covariance known | Every published indicator passes the percentiles measured on the reference field (DR4-02) |
+| caution | `visibility_periods_used ≥ 10`, but one indicator is missing or above its percentile | The solution is nominal but one check cannot be passed |
+| insufficient | `1 ≤ visibility_periods_used ≤ 9` | The DR4 data model states that a value below ten means the parallax "could be more vulnerable to errors … not reflected in the formal uncertainties" |
+| undetermined | `visibility_periods_used = 0` | The field is not computed by the Source Environment and non-single-star pipelines; the column that would decide (`astrometry_origin`) is not acquired yet |
+
+Measured on the 1 864 797 rows: 247 526 qualified (13.27 %), 290 725 with
+caution (15.59 %), 249 948 insufficient (13.40 %), 1 076 598 undetermined
+(57.73 %).
+
+The thresholds are the ones already declared in `config/profiles.py`; no new
+number is introduced. The level is **not** a calibrated probability, and the
+API says so (`calibrated: false`, plus a caveat). It is a reading of published
+indicators with measured thresholds, and it does not replace a Bayesian
+distance inference or an external validation.

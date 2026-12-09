@@ -12,9 +12,10 @@ All missions of the OBS01 brief are present here and none is implemented:
 | DR4-02 | scientific validation of the acquired DR4 catalogue | done, see [validation_dr4.md](validation_dr4.md) |
 | DR4-03 | scientific and graphic integration of DR4 | done, see [multirelease.md](multirelease.md) |
 | DR4-04 | audit of the DR4 spatial and kinematic anomalies | done, see [audit_dr4_anomalies.md](audit_dr4_anomalies.md) |
+| DR4-05 | scientific consolidation and distance qualification | done, see [science.md §18](science.md#18-distance-qualification) |
 | PERF02 | real DR4 performance benchmarks | documented, not started |
 | MR01 | multirelease catalogue selector | documented, not started |
-| ACQ02 | predictive acquisition strategies | documented, not started |
+| ACQ02 | predictive acquisition strategies | documented; enrichment plan ready, not started, see [acq02.md](acq02.md) |
 | MR02 | DR3 enrichment beyond ten columns | documented, not started |
 | MR03 | DR1, DR2 and EDR3 acquisition | documented, not started |
 | MR04 | interrelease comparison | documented, not started |
@@ -75,6 +76,18 @@ Status: delivered. The measurements, the two suspect populations, the profile
 breakdown and the recommended corrections are in
 [audit_dr4_anomalies.md](audit_dr4_anomalies.md). The corrections themselves are
 not started and need a human decision.
+
+## DR4-05 — Scientific consolidation and distance qualification
+
+Correct the audit report, document the official provenance of the release,
+qualify the distance of every source and prepare the complementary acquisition.
+No catalogue, threshold or renderer change.
+
+Status: delivered. The corrections, the four-level distance qualification, the
+interface clarifications and the ACQ02 plan are in
+[science.md §18](science.md#18-distance-qualification), [acq02.md](acq02.md)
+and [interface.md](interface.md). The ACQ02 acquisition is prepared but not
+started.
 
 ## PERF02 — Performance
 

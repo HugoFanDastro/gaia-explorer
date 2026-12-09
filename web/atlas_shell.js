@@ -1280,6 +1280,32 @@ export function setupAtlasShell(options) {
 
     }
 
+    if (typeof ResizeObserver === "function" && get("release-panel")) {
+
+        // Le panneau release et profil occupe le coin superieur droit. La
+        // colonne de droite (inspecteur) commence sous lui : les deux cartes
+        // ne se superposent jamais, quelle que soit la hauteur du rapport.
+        const releasePanel = get("release-panel");
+
+        const syncRelease = () => {
+
+            const rect = releasePanel.getBoundingClientRect();
+
+            if (rect.height > 0) {
+                root.style.setProperty(
+                    "--release-bottom",
+                    Math.ceil(rect.bottom) + "px"
+                );
+            }
+
+        };
+
+        syncRelease();
+
+        new ResizeObserver(syncRelease).observe(releasePanel);
+
+    }
+
     const bottomBar = get("bottom");
 
     const syncDockHeight = () => {

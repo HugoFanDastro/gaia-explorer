@@ -658,13 +658,13 @@
         <div class="warn">
 
             <span>
-                Extrapolation rectiligne uniforme : les sources maintenues fixes ne sont
-                pas nécessairement immobiles.
+                Extrapolation rectiligne uniforme. Une source sans vitesse radiale
+                est maintenue fixe : elle n'est pas nécessairement immobile.
             </span>
 
             <label for="time-partial">
                 <input type="checkbox" id="time-partial">
-                Extrapolations partielles
+                Extrapolations partielles (vitesse radiale supposée nulle)
             </label>
 
         </div>
@@ -677,10 +677,14 @@
             </span>
 
             <span class="time-stat">Animables : <strong id="time-active">0</strong></span>
-            <span class="time-stat">Fixes : <strong id="time-fixed">0</strong></span>
+            <span
+                class="time-stat"
+                title="Sources sans vitesse radiale : elles gardent leur position tant que les extrapolations partielles sont désactivées."
+            >Maintenues fixes : <strong id="time-fixed">0</strong></span>
 
             <span id="time-warning" hidden>
-                Hypothèse : vitesse radiale nulle pour les sources partielles.
+                Hypothèse : vitesse radiale nulle pour les sources partielles ;
+                leur trajectoire n'est correcte que dans le plan tangent.
             </span>
 
         </div>

@@ -569,15 +569,29 @@ size and opacity were confirmed numerically in the scene graph.
 
 The release panel sits in the header column, above the search field, and it is
 the only control that changes the catalogue. It contains two native selects, a
-status line with `role="status"`, and a five-row report:
+status line with `role="status"`, and a three-row report. A collapsed
+disclosure holds the split of the exclusions:
 
 | Row | Shown for |
 |---|---|
 | Sources totales | the catalogue, whatever the profile |
 | Sources retenues | sources the profile keeps and that are drawn |
 | Sources exclues | total − kept |
-| dont mauvaise qualité | published indicator below a threshold |
-| dont donnée manquante | criterion undecidable, indicator not published |
+| Indicateur hors seuil | a published indicator beyond its threshold (inside the disclosure) |
+| dont indicateur non publié | a criterion that cannot be decided (inside the disclosure) |
+| dont les deux à la fois | both causes on the same source (inside the disclosure) |
+
+The wording changed in DR4-05: "mauvaise qualité" described a published
+indicator that fails a threshold and also, wrongly, an indicator that is not
+published. The two are now named separately, and a note states that a missing
+indicator makes the criterion undecidable rather than bad.
+
+A note under the report states that the raw profile is a selection by measured
+parallax (≥ 10 mas and ≥ 10 formal sigma), not an exhaustive census of the
+stars within 100 pc.
+
+The panel never overlaps the inspector: its measured bottom feeds the
+`--release-bottom` custom property, and the inspector starts 12 px below it.
 
 The panel follows the same type scale and colours as the other panels: one
 `label.lab` per control, no new accent. A profile that a release cannot evaluate
@@ -597,6 +611,23 @@ The inspector adds four blocks to the existing sheet, in the same row style:
 and the reference epoch of the source. A value the release does not publish is
 written as unavailable, never as zero. On DR3 the blocks show only what DR3
 publishes.
+
+Two rows were added in DR4-05:
+
+- **Qualité de la distance** — the four-level qualification of
+  [science.md §18](science.md#18-distance-qualification), with its definition
+  as a tooltip. Absent on a release that does not publish the indicators.
+- **Pourquoi fixe** — shown only for a source that has a proper motion but no
+  radial velocity while partial extrapolation is off. It says what to enable to
+  see the source move, instead of leaving the reader with a fixed point and no
+  reason.
+
+The time controls now say "Maintenues fixes" instead of "Fixes", and the
+warning states the hypothesis used when partial extrapolation is on: the radial
+velocity is set to zero and the trajectory is correct only in the tangent
+plane. The label of the stellar render variants wraps onto two lines instead of
+being cut with an ellipsis, and the four HR statistics are a label/value grid,
+not one concatenated sentence.
 
 The overdensity measurements live in a collapsed disclosure, under the
 inspector: a ten-row table plus two caveats (origin not established;

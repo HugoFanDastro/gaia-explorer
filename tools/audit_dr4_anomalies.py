@@ -195,6 +195,13 @@ def cell_table(frame, cells, top, points):
             ),
             "proper_motion_median_mas_yr": float(
                 np.median(np.hypot(subset["pmra"], subset["pmdec"]))
+            ),
+            "pmra_median_mas_yr": float(np.median(subset["pmra"])),
+            "pmdec_median_mas_yr": float(np.median(subset["pmdec"])),
+            "pmra_dispersion_mas_yr": float(np.std(subset["pmra"])),
+            "pmdec_dispersion_mas_yr": float(np.std(subset["pmdec"])),
+            "distance_dispersion_pc": float(
+                np.std(1000.0 / subset["parallax"].to_numpy(dtype=float))
             )
         }
 
@@ -485,6 +492,59 @@ def main():
         "apparent_magnitude_at_50pc": stats(
             absolute_magnitude + 5.0 * np.log10(50.0 / 10.0)
         )
+    }
+
+    # ---------------------------------------------------------- identifiers
+    print("== identifiers ==")
+
+    def unit_vectors(frame):
+
+        ra = np.radians(frame["ra"].to_numpy(dtype=float))
+        dec = np.radians(frame["dec"].to_numpy(dtype=float))
+
+        return np.column_stack([
+            np.cos(dec) * np.cos(ra),
+            np.cos(dec) * np.sin(ra),
+            np.sin(dec)
+        ])
+
+    matched_units_4 = unit_vectors(matched4)
+    matched_units_3 = unit_vectors(matched3)
+
+    chord = np.linalg.norm(matched_units_4 - matched_units_3, axis=1)
+    separation_arcsec = 2.0 * np.arcsin(
+        np.clip(chord / 2.0, 0.0, 1.0)
+    ) * 206264.806
+
+    from scipy.spatial import cKDTree
+
+    tree = cKDTree(unit_vectors(dr3))
+
+    only_units = unit_vectors(only_dr4)
+
+    # 1 arcsec and 0.1 arcsec expressed as a chord on the unit sphere.
+    neighbours = {}
+
+    for radius_arcsec in (1.0, 0.1):
+
+        chord_radius = 2.0 * np.sin(
+            np.radians(radius_arcsec / 3600.0) / 2.0
+        )
+
+        counts = tree.query_ball_point(
+            only_units, r=chord_radius, return_length=True
+        )
+
+        neighbours[f"within_{radius_arcsec}_arcsec"] = int(
+            (counts > 0).sum()
+        )
+
+    report["identifiers"] = {
+        "matched": int(common.size),
+        "separation_arcsec": stats(separation_arcsec),
+        "separation_above_1_arcsec": int((separation_arcsec > 1.0).sum()),
+        "dr4_only": int(len(only_dr4)),
+        "dr4_only_with_dr3_neighbour": neighbours
     }
 
     # --------------------------------------------------------------- suspect

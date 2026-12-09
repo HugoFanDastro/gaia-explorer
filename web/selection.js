@@ -125,7 +125,7 @@ let lastDetailsUpdate = 0;
     }
 
 
-    function addRow(label, value) {
+    function addRow(label, value, title) {
 
         const row = document.createElement("div");
         row.className = "source-row";
@@ -137,6 +137,10 @@ let lastDetailsUpdate = 0;
         const valueElement = document.createElement("span");
         valueElement.className = "source-value";
         valueElement.textContent = value;
+
+        if (title) {
+            valueElement.title = title;
+        }
 
         row.append(labelElement, valueElement);
         details.appendChild(row);
@@ -175,8 +179,8 @@ if (timeController && selectedPosition) {
         0: "Indisponible",
 
         1: timeController.includesPartial()
-            ? "Partielle - RV supposee nulle"
-            : "Partielle - position maintenue fixe",
+            ? "Mouvement propre seul · vitesse radiale supposée nulle"
+            : "Mouvement propre seul · maintenue fixe",
 
         2: "Complete"
 
@@ -216,6 +220,33 @@ if (timeController && selectedPosition) {
             "Distance",
             format(data.distance_ly, 3, "a.l.")
         );
+
+        // Qualification de la distance : elle lit les indicateurs publies et
+        // ne remplace jamais la valeur. Absente pour une release qui ne les
+        // publie pas.
+        if (data.distance_quality) {
+
+            addRow(
+                "Qualité de la distance",
+                data.distance_quality.label,
+                data.distance_quality.definition
+            );
+
+        }
+
+        if (
+            timeController &&
+            timeController.getMotionStatus(data.index) === 1 &&
+            !timeController.includesPartial()
+        ) {
+
+            addRow(
+                "Pourquoi fixe",
+                "Pas de vitesse radiale : activez « Extrapolations " +
+                "partielles » pour propager le mouvement propre."
+            );
+
+        }
 
         addRow(
             "Ascension droite",

@@ -640,6 +640,13 @@ kbd {
     right: var(--gutter);
     width: var(--insp);
     z-index: 35;
+    /* Le panneau release et profil est au-dessus : l'inspecteur commence
+       sous lui. La valeur est mesuree a l'execution (atlas_shell.js) et
+       retombe sur 84 px quand le panneau est absent. */
+    top: max(
+        calc(84px + var(--sat)),
+        calc(var(--release-bottom, 84px) + 12px)
+    );
 }
 
 .off {
@@ -1254,6 +1261,25 @@ tr[aria-selected="true"] td {
     line-height: 1.45;
     font-size: 11.5px;
     min-height: 0;
+}
+
+/* Statistiques du diagramme HR : un libelle et une valeur par ligne, jamais
+   une phrase concatenee ou les nombres se collent aux mots. */
+
+#hr-stats {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 1px 10px;
+    font-variant-numeric: tabular-nums;
+}
+
+#hr-stats .stat-label {
+    color: var(--mist);
+}
+
+#hr-stats .stat-value {
+    text-align: right;
+    color: var(--moon);
 }
 
 #hr-stats:empty,
@@ -1879,14 +1905,18 @@ html:not([data-type="a"]) #brand i {
     width: 100%;
 }
 
+/* Les libelles se replient sur deux lignes plutot que d'etre coupes en
+   milieu de mot : un intitule tronque ne dit plus ce qu'il designe. */
+
 .seg.fill > button {
     flex: 1 1 0;
     min-width: 0;
     padding-left: 6px;
     padding-right: 6px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: break-word;
     text-align: center;
+    line-height: 1.2;
 }
 
 /* Quatre variantes de rendu : les libellés doivent tenir sur une ligne
@@ -2125,11 +2155,44 @@ html:not([data-type="a"]) #brand i {
     margin: 0;
     font-size: 11px;
     line-height: 1.35;
+    overflow-wrap: break-word;
 }
 
 .release-report .source-row {
     font-size: 11px;
     padding: 2px 0;
+}
+
+/* Repartition des exclusions : repliee, pour que le panneau reste compact
+   et ne pousse pas l'inspecteur hors de l'ecran. */
+
+.release-split {
+    border-top: 1px solid rgba(34, 48, 73, 0.6);
+    padding-top: 6px;
+}
+
+.release-split summary {
+    cursor: pointer;
+    font: 500 10px var(--f-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--mist);
+}
+
+.release-split summary:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 3px;
+}
+
+.release-split .source-row {
+    font-size: 11px;
+    padding: 2px 0;
+}
+
+.release-note {
+    margin: 0;
+    font-size: 10.5px;
+    line-height: 1.35;
 }
 
 /* ===== SURDENSITES ===== */

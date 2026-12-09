@@ -2,6 +2,8 @@ import math
 
 import pandas as pd
 
+from src.science.distance_quality import describe as describe_distance_quality
+
 
 PC_TO_LIGHT_YEARS = 3.261563777
 
@@ -129,6 +131,24 @@ def build_source_details(stars, index):
     if "reference_epoch_year" in source.index:
         epoch = safe_float(source["reference_epoch_year"])
 
+    # Qualification de la distance : absente pour une release qui ne publie
+    # pas les indicateurs, jamais inventee.
+    distance_quality = None
+
+    if "distance_quality" in source.index:
+
+        level = safe_float(source["distance_quality"])
+        entry = describe_distance_quality(level)
+
+        if entry is not None:
+
+            distance_quality = {
+                "level": entry["level"],
+                "key": entry["key"],
+                "label": entry["label"],
+                "definition": entry["definition"]
+            }
+
     # Les dix correlations forment la covariance 5x5 : elles sont soit toutes
     # publiees, soit inconnues, et l'interface doit le dire.
     covariance_known = (
@@ -146,6 +166,7 @@ def build_source_details(stars, index):
         "distance_pc": distance,
         "distance_ly": distance_ly,
         "distance_origin": "parallax (1000 / parallaxe, sans correction)",
+        "distance_quality": distance_quality,
 
         "ra_deg": safe_float(source["ra"]),
         "dec_deg": safe_float(source["dec"]),
