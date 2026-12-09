@@ -707,9 +707,13 @@ a positive period count has one. The enrichment answers it exactly:
 `ruwe` is published for every AGIS row and for no other origin. The two counts
 are equal to the unit. Among the 538 251 sources with ten periods or more,
 538 247 publish a `ruwe` (99.9993 %). The 68 % of the previous report was the
-share of the sources **with** a `ruwe` that have ten periods or more
-(538 251 / 788 199 = 68.29 %), not the reverse. There was never a contradiction,
-only an inverted ratio.
+share of the sources **with** a `ruwe` that have ten periods or more, not the
+reverse. The exact ratio is **538 247 / 788 188 = 68.29 %**: 538 247 AGIS
+sources with a `ruwe` and at least ten periods, out of 788 188 AGIS sources.
+The denominator 788 199 counts every row with a positive period count, eleven
+non-AGIS rows included, and it is not the AGIS population. There was never a
+contradiction, only an inverted ratio and a denominator that mixed two
+populations.
 
 ### 19.3 Effect on the four profiles
 
@@ -758,8 +762,13 @@ need an individual check.
 
 - The distance is still `1000 / parallax`; the origin says which module
   produced the astrometry, not how accurate it is.
-- The Source Environment formal errors are documented by ESA as underestimated
-  for secondary sources; they are not corrected here.
+- The Source Environment **formal uncertainties are published** (parallax,
+  proper motion, position errors). What that module does **not** publish is the
+  diagnostic set: `ruwe`, `astrometric_excess_noise`,
+  `astrometric_sigma5d_max`, `astrometric_gof_al`, and a usable visibility
+  period count. The two must not be confused: a formal error exists, a
+  diagnostic does not. ESA documents the formal errors as underestimated for
+  secondary sources, and they are not corrected here.
 - The epoch propagation is a small-angle move in the tangent plane, without
   perspective or radial velocity. It is enough to explain a one-arcsecond pair,
   not to re-reduce the astrometry.
@@ -869,6 +878,11 @@ In all eleven the DR4 source is fainter than the DR3 source, by 0.18 to
 resolved and DR3 did not is the most probable cause, and it stays a hypothesis:
 five of the eleven carry a DR4 `ruwe` above 3.5, which is the published
 signature of an unresolved companion, but no image is used here.
+
+**No physical identification is established.** The eleven pairs are identifier
+anomalies, not confirmed binaries, not confirmed blends and not confirmed
+reassignments of a physical object. The archive states the correspondence; it
+does not state the nature of the two objects.
 
 The epoch propagation is checked against the archive: on the six pairs where the
 official table names the same identifier, the two separations agree to

@@ -225,10 +225,14 @@ recomputed on the catalogue (9 December 2026):
 
 The 68 % is real, but it is not the share of sources with a `ruwe`. It is the
 share of the sources **that have a `ruwe`** which also have at least ten
-periods: 538 251 / 788 199 = 68.29 %. The DR4-04 sentence inverted the ratio.
-There is no contradiction: `ruwe` is published for 538 247 of the 538 251
-sources with ten periods or more, and the four exceptions are part of the
-eleven sources with a positive period count and no `ruwe`.
+periods. The exact ratio is **538 247 / 788 188 = 68.29 %**: 538 247 AGIS
+sources have a `ruwe` and at least ten periods, out of 788 188 AGIS sources.
+The denominator 788 199 used earlier is the count of rows with a positive
+period count, which includes eleven non-AGIS rows; it is not the AGIS
+population, and it must not be used for this ratio. The DR4-04 sentence
+inverted the ratio. There is no contradiction: `ruwe` is published for 538 247
+of the 538 251 sources with ten periods or more, and the four exceptions are
+part of the eleven sources with a positive period count and no `ruwe`.
 
 The official rule, quoted in full from the DR4 data model: "The ruwe is set to
 null for sources that only have a two-parameter solution (N = 2)." The DR4

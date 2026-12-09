@@ -374,7 +374,9 @@ A summary of what the code actually computes:
 Formulas, units, constants, hypotheses and biases are documented in
 [docs/science.md](docs/science.md). The astrometric origin of the DR4
 solutions, the eleven DR3/DR4 pairs and the dense-cell study are in
-[docs/dr4_06.md](docs/dr4_06.md). The HTTP interface is described in
+[docs/dr4_06.md](docs/dr4_06.md); the origin filter, the experimental Source
+Environment profile, the faint-star readability work and the density mode are
+in [docs/dr4_07.md](docs/dr4_07.md). The HTTP interface is described in
 [docs/api.md](docs/api.md), data provenance and licensing in
 [docs/data.md](docs/data.md). Acquisition journals, verified manifests,
 statistics, benchmarks and the storage layout are described in
