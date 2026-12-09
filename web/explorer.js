@@ -12,6 +12,7 @@ import { setupSearch } from "./search.js";
 import { setupNavigation } from "./navigation.js";
 import { createStellarMaterial } from "./stellar_material.js?v=2";
 import { setupPhotometricControls } from "./photometric_controls.js";
+import { setupDensityControls } from "./density_controls.js";
 import { setupScientificFilters } from "./scientific_filters.js";
 import { setupHRDiagram } from "./hr_diagram.js";
 import { setupDistanceTool } from "./distance_tool.js";
@@ -527,11 +528,48 @@ async function main() {
         )
     );
 
+    // Classe de densite (DR4-07) : nulle tant que le mode densite est
+    // desactive. Le mode ne change que la couleur d'affichage.
+    geometry.setAttribute(
+        "densityClass",
+        new THREE.BufferAttribute(
+            new Float32Array(metadata.source_count),
+            1
+        )
+    );
+
     geometry.computeBoundingSphere();
 
     const material = createStellarMaterial(renderer);
 
     setupPhotometricControls(material);
+
+    // Mode densite : il ne change que la couleur d'affichage.
+    setupDensityControls(
+        geometry,
+        material,
+        positions,
+        metadata.source_count
+    );
+
+    // Effectifs cinematiques : trois categories distinctes, affichees avec
+    // leur sens. Une source non propagee n'est pas une source immobile.
+    const motionStats = document.getElementById("motion-stats");
+
+    if (motionStats) {
+
+        const format = value =>
+            Number(value ?? 0).toLocaleString("fr-FR");
+
+        motionStats.textContent =
+            "Complet : " + format(metadata.motion_complete_count) +
+            " · mouvement propre seul : " +
+            format(metadata.motion_partial_count) +
+            " · indisponible : " +
+            format(metadata.motion_unavailable_count) +
+            " (sur " + format(metadata.source_count) + ")";
+
+    }
 
     const stars = new THREE.Points(
         geometry,
@@ -800,7 +838,8 @@ async function main() {
 
     const [
         kinematicBuffer,
-        scientificBuffer
+        scientificBuffer,
+        originBuffer
     ] = deferredBuffers;
 
     const kinematicData = decodeKinematicData(
@@ -834,6 +873,18 @@ async function main() {
         metadata.source_count
     );
 
+    // Origine astrometrique : un octet par source. Une taille fausse est une
+    // erreur, jamais un tableau vide traite comme "inconnue".
+    const originData = new Uint8Array(originBuffer);
+
+    if (originData.length !== metadata.source_count) {
+
+        throw new Error(
+            "Flux d'origine de taille incorrecte."
+        );
+
+    }
+
     performance.mark("gaia:data-ready");
 
     // Les tableaux neutres de la premiere image recoivent leurs valeurs.
@@ -851,7 +902,9 @@ async function main() {
 
     scientificFilters = setupScientificFilters(
         geometry,
-        scientificData
+        scientificData,
+        originData,
+        metadata.origin_codes ?? []
     );
 
     hrDiagram = setupHRDiagram(

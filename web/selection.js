@@ -174,15 +174,18 @@ if (timeController && selectedPosition) {
     const status =
         timeController.getMotionStatus(data.index);
 
+    // Trois categories distinctes, nommees avec leur sens exact. Une source
+    // non propagee n'est pas une source immobile : elle n'a pas de donnee
+    // cinematique publiee, ou la politique de propagation la laisse fixe.
     const motionLabels = {
 
-        0: "Indisponible",
+        0: "Indisponible · aucune donnée cinématique publiée",
 
         1: timeController.includesPartial()
-            ? "Mouvement propre seul · vitesse radiale supposée nulle"
+            ? "Mouvement propre seul · vitesse radiale non publiée"
             : "Mouvement propre seul · maintenue fixe",
 
-        2: "Complete"
+        2: "Complet · mouvement propre et vitesse radiale"
 
     };
 
@@ -190,6 +193,16 @@ if (timeController && selectedPosition) {
         "Cinematique",
         motionLabels[status]
     );
+
+    if (status === 0) {
+
+        addRow(
+            "Pourquoi fixe",
+            "Aucun mouvement propre ni vitesse radiale publiés : la source " +
+            "reste à sa position d'époque. Ce n'est pas une source immobile."
+        );
+
+    }
 
     addRow(
         "Epoque relative",

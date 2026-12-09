@@ -16,7 +16,8 @@ const PROFILE_LABELS = {
     raw: "Brut",
     standard: "Standard",
     strict: "Strict",
-    custom: "Personnalisé"
+    custom: "Personnalisé",
+    environment: "Source Environment (expérimental)"
 };
 
 function element(tag, className, text) {
@@ -128,6 +129,12 @@ export function setupReleaseSelector() {
 
             option.value = profile.name;
 
+            // Un profil experimental est nomme comme tel dans la liste : il
+            // n'est jamais le choix par defaut et il porte un avertissement.
+            if (profile.experimental) {
+                option.textContent += " · expérimental";
+            }
+
             if (!available) {
 
                 option.disabled = true;
@@ -238,6 +245,18 @@ export function setupReleaseSelector() {
         ));
 
         report.append(details);
+
+        // Avertissement du profil experimental : court, non intrusif, et
+        // jamais masque quand le profil est actif.
+        if (active.experimental && active.warning) {
+
+            report.append(element(
+                "p",
+                "note release-note",
+                active.warning
+            ));
+
+        }
 
         report.append(element(
             "p",

@@ -59,7 +59,11 @@ test("Preferences graphiques : valeurs par defaut sur un stockage vide", () => {
         selectionSphere: true,
         photometricMode: true,
         exposure: 0,
-        magnitudeLimit: 18,
+        // DR4-07 : 22 par defaut, parce que la magnitude mediane du
+        // catalogue DR4 est 20,96 et qu'a 18 la majorite des sources etait
+        // masquee par le shader.
+        magnitudeLimit: 22,
+        faintVisibility: 35,
         nightVision: false,
         distanceShells: true
     });
@@ -92,7 +96,7 @@ test("Preferences graphiques : une valeur illisible retombe sur le defaut", () =
         const preferences = readGraphicsPreferences(target);
 
         assert.equal(preferences.exposure, 0, String(raw));
-        assert.equal(preferences.magnitudeLimit, 18, String(raw));
+        assert.equal(preferences.magnitudeLimit, 22, String(raw));
 
     }
 
@@ -233,7 +237,7 @@ test("Preferences graphiques : un stockage qui leve ne bloque jamais", () => {
     const preferences = readGraphicsPreferences(hostile);
 
     assert.equal(preferences.exposure, 0);
-    assert.equal(preferences.magnitudeLimit, 18);
+    assert.equal(preferences.magnitudeLimit, 22);
 
     assert.equal(writePreference("exposure", 1, hostile), false);
 

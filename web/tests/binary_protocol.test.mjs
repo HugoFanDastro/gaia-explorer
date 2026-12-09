@@ -25,7 +25,8 @@ function makeStreams(count) {
         colors: count * 3,
         magnitudes: count * 4,
         kinematics: count * 16,
-        scientific: count * 20
+        scientific: count * 20,
+        origins: count
     };
 
     return Object.fromEntries(
@@ -106,6 +107,18 @@ source_count: count,
         ],
 
         scientific_bytes: count * 20,
+
+        origin_dtype: "uint8",
+
+        origin_bytes: count,
+
+        origin_codes: [
+            { code: 0, key: "unknown", label: "Origine inconnue" },
+            { code: 1, key: "all_source_astrometry", label: "AGIS" },
+            { code: 2, key: "gaia_source_environment", label: "Source Environment" },
+            { code: 3, key: "non_single_star", label: "Non-single star" },
+            { code: 4, key: "crowded_field_source", label: "Champ dense" }
+        ],
 
         motion_complete_count: count,
 

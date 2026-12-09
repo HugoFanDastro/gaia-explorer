@@ -55,11 +55,27 @@ export function createStellarMaterial(renderer) {
             },
 
             uMagnitudeLimit: {
-                value: 18.0
+                value: 22.0
             },
 
             uNightVision: {
                 value: false
+            },
+
+            // Visibilite des etoiles faibles (DR4-07). Zero conserve le rendu
+            // historique a l'identique : le plancher d'opacite et la taille
+            // minimale ne sont releves que si l'utilisateur le demande.
+            uFaintAlpha: {
+                value: 0.0
+            },
+
+            uFaintSize: {
+                value: 0.0
+            },
+
+            // Mode densite : 0 = couleur BP-RP, 1 = rampe de densite.
+            uDensityMode: {
+                value: 0.0
             },
 
             ...Object.fromEntries(
@@ -83,6 +99,8 @@ export function createStellarMaterial(renderer) {
             attribute vec3 stellarVelocity;
 
             attribute float motionStatus;
+
+            attribute float densityClass;
 
             uniform float uDeltaYears;
 
@@ -120,11 +138,17 @@ export function createStellarMaterial(renderer) {
 
             uniform float uAlphaMax;
 
+            uniform float uFaintAlpha;
+
+            uniform float uFaintSize;
+
             varying vec3 vColor;
 
             varying float vOpacity;
 
             varying float vVisible;
+
+            varying float vDensity;
 
             void main() {
 
@@ -168,6 +192,7 @@ export function createStellarMaterial(renderer) {
 
                 vColor = stellarColor;
                 vVisible = 1.0;
+                vDensity = densityClass;
 
                 if (!uPhotometric) {
 
@@ -213,6 +238,31 @@ export function createStellarMaterial(renderer) {
                         uAlphaMin,
                         uAlphaMax
                     );
+
+                    // Plancher de lisibilite : il ne releve que les points
+                    // deja faibles (opacite sous 0,30) et laisse les etoiles
+                    // brillantes a leur taille et a leur opacite. A zero, la
+                    // branche ne fait rien : le rendu de reference est
+                    // inchange.
+                    if (uFaintAlpha > 0.0 || uFaintSize > 0.0) {
+
+                        float faint = 1.0 - smoothstep(
+                            0.0,
+                            0.30,
+                            vOpacity
+                        );
+
+                        vOpacity = max(
+                            vOpacity,
+                            uFaintAlpha * faint
+                        );
+
+                        gl_PointSize = max(
+                            gl_PointSize,
+                            uFaintSize * faint * uPixelRatio
+                        );
+
+                    }
 
                     if (
                         apparentMagnitude >
@@ -260,11 +310,15 @@ export function createStellarMaterial(renderer) {
 
             uniform float uHaloWarmth;
 
+            uniform float uDensityMode;
+
             varying vec3 vColor;
 
             varying float vOpacity;
 
             varying float vVisible;
+
+            varying float vDensity;
 
             void main() {
 
@@ -384,6 +438,40 @@ export function createStellarMaterial(renderer) {
                         0.0,
                         1.0
                     );
+
+                    // Mode densite : la couleur scientifique BP-RP est
+                    // remplacee par une rampe de densite, sans toucher a la
+                    // position ni a la taille des points.
+                    if (uDensityMode > 0.5) {
+
+                        float level = clamp(vDensity, 0.0, 1.0);
+
+                        vec3 low = vec3(0.16, 0.22, 0.42);
+                        vec3 mid = vec3(0.43, 0.83, 0.91);
+                        vec3 high = vec3(0.95, 0.70, 0.37);
+                        vec3 peak = vec3(1.0, 0.95, 0.86);
+
+                        vec3 ramp = mix(
+                            low,
+                            mid,
+                            smoothstep(0.0, 0.5, level)
+                        );
+
+                        ramp = mix(
+                            ramp,
+                            high,
+                            smoothstep(0.5, 0.85, level)
+                        );
+
+                        ramp = mix(
+                            ramp,
+                            peak,
+                            smoothstep(0.85, 1.0, level)
+                        );
+
+                        mixed = mix(mixed, ramp, 0.85);
+
+                    }
 
                     gl_FragColor = vec4(
                         uNightVision ? nightColor : mixed,

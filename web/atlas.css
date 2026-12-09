@@ -2281,3 +2281,47 @@ html:not([data-type="a"]) #brand i {
     }
 
 }
+
+/* ===== DR4-07 : lisibilite des panneaux ===== */
+
+/* Un libelle long ne doit jamais pousser sa valeur hors du panneau ni se
+   faire tronquer : il se replie, la valeur reste alignee a droite. */
+.lab > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.lab > span:last-child {
+    flex: none;
+    white-space: nowrap;
+}
+
+/* Les trois statistiques du filtre etaient collees les unes aux autres. */
+#filter-count {
+    margin-bottom: 2px;
+}
+
+#filter-percent {
+    margin-top: 2px;
+    letter-spacing: 0.02em;
+}
+
+#filter-time {
+    margin-top: 4px;
+    opacity: 0.75;
+}
+
+/* Compteur d'origine et effectifs cinematiques : deux lignes longues, qui
+   doivent se replier proprement dans un panneau etroit. */
+#filter-origin-count,
+#motion-stats {
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+/* Le selecteur d'origine et le mode densite occupent toute la largeur, comme
+   les autres controles du panneau. */
+#filter-origin,
+#density-mode {
+    width: 100%;
+}

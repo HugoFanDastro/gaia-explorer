@@ -456,11 +456,32 @@
             <div class="lab"><span>Seuil</span><span id="filter-snr-label"></span></div>
             <input type="range" id="filter-snr" min="10" max="200" step="1" value="10" aria-label="Rapport signal/bruit minimal">
 
+            <p class="lab" style="margin-top:18px"><span>Origine astrométrique</span></p>
+
+            <select id="filter-origin" aria-label="Origine astrométrique">
+                <option value="0">Toutes les origines</option>
+                <option value="1">AGIS · astrométrie nominale</option>
+                <option value="2">Source Environment</option>
+                <option value="3">Non-single star</option>
+                <option value="4">Champ dense</option>
+            </select>
+
+            <div id="filter-origin-count" class="mono dim" style="font-size:11px;margin-top:6px"></div>
+
+            <p class="note">
+                L’origine dit quel module a produit la solution. Ce n’est pas une
+                note de qualité, et ce filtre est indépendant du profil.
+            </p>
+
             <p class="lab" style="margin-top:18px"><span>Mesures disponibles</span></p>
 
             <label class="sw"><span>Vitesse radiale</span><input type="checkbox" id="filter-rv"></label>
             <label class="sw"><span>Mouvements propres</span><input type="checkbox" id="filter-pm"></label>
             <label class="sw"><span>Indice BP−RP</span><input type="checkbox" id="filter-color-available"></label>
+
+            <p class="lab" style="margin-top:18px"><span>Cinématique</span></p>
+
+            <div id="motion-stats" class="mono dim" style="font-size:11px"></div>
 
             <div class="row">
                 <button type="button" class="btn" id="filter-reset">Réinitialiser les filtres</button>
@@ -512,8 +533,29 @@
             <div class="lab"><span>Exposition</span><span id="stellar-exposure-label">0.0</span></div>
             <input type="range" id="stellar-exposure" min="-5" max="10" step="0.1" value="0" aria-label="Exposition photométrique">
 
-            <div class="lab"><span>Magnitude limite</span><span id="magnitude-limit-label">18.0</span></div>
-            <input type="range" id="magnitude-limit" min="6" max="30" step="0.1" value="18" aria-label="Magnitude apparente limite">
+            <div class="lab"><span>Magnitude limite</span><span id="magnitude-limit-label">22.0</span></div>
+            <input type="range" id="magnitude-limit" min="6" max="30" step="0.1" value="22" aria-label="Magnitude apparente limite">
+
+            <div class="lab"><span>Visibilité des étoiles faibles</span><span id="faint-visibility-label">35 %</span></div>
+            <input type="range" id="faint-visibility" min="0" max="100" step="1" value="35" aria-label="Visibilité des étoiles faibles">
+
+            <p class="note">
+                Relève l’opacité et la taille minimales des points faibles, sans
+                toucher aux étoiles brillantes. À 0, le rendu est identique au
+                rendu historique.
+            </p>
+
+            <p class="eyebrow" style="margin:18px 0 8px">Densité <em>(expérimental)</em></p>
+
+            <select id="density-mode" aria-label="Mode densité">
+                <option value="off">Désactivé</option>
+                <option value="angular">Densité angulaire</option>
+                <option value="volumetric">Densité volumique estimée</option>
+            </select>
+
+            <p class="note" id="density-note">
+                Couleur scientifique BP−RP. Aucune densité n’est calculée.
+            </p>
 
             <p class="eyebrow" style="margin:18px 0 8px">Navigation</p>
 

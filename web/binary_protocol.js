@@ -14,7 +14,8 @@ export const FIRST_FRAME_STREAMS = Object.freeze([
 //: premiere image et sont verifies avant d'etre branches.
 export const DEFERRED_STREAMS = Object.freeze([
     "kinematics",
-    "scientific"
+    "scientific",
+    "origins"
 ]);
 
 export const STREAM_NAMES = Object.freeze([
@@ -27,7 +28,8 @@ const STREAM_BYTES_FIELD = Object.freeze({
     colors: "color_bytes",
     magnitudes: "magnitude_bytes",
     kinematics: "kinematic_bytes",
-    scientific: "scientific_bytes"
+    scientific: "scientific_bytes",
+    origins: "origin_bytes"
 });
 
 export function validateCatalogueGeneration(generation) {
@@ -117,6 +119,13 @@ const STREAMS = Object.freeze([
             "radial_velocity_available"
         ],
         stride: 20
+    },
+
+    {
+        bytes: "origin_bytes",
+        dtype: "origin_dtype",
+        type: "uint8",
+        stride: 1
     }
 
 ]);

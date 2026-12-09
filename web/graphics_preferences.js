@@ -26,6 +26,7 @@ export const GRAPHICS_PREFERENCE_KEYS = Object.freeze({
     photometricMode: "gaia.photometric-mode",
     exposure: "gaia.exposure",
     magnitudeLimit: "gaia.magnitude-limit",
+    faintVisibility: "gaia.faint-visibility",
 
     nightVision: "gaia.night-vision",
     distanceShells: "gaia.distance-shells"
@@ -73,13 +74,28 @@ const DEFINITIONS = Object.freeze({
         fallback: 0
     }),
 
+    // DR4-07 : la magnitude limite par defaut passe de 18 a 22. Le catalogue
+    // DR4 a une magnitude mediane de 20,96 : a 18, 84,87 % des sources
+    // etaient masquees par le shader, alors que DR3 (mediane 15,67) n'en
+    // perdait que 28,27 %. A 22, 10,75 % restent masquees.
     magnitudeLimit: Object.freeze({
         key: GRAPHICS_PREFERENCE_KEYS.magnitudeLimit,
         kind: "number",
         min: 6,
         max: 30,
         step: 0.1,
-        fallback: 18
+        fallback: 22
+    }),
+
+    // Plancher de lisibilite des etoiles faibles, en pourcentage. Zero
+    // conserve exactement le rendu historique.
+    faintVisibility: Object.freeze({
+        key: GRAPHICS_PREFERENCE_KEYS.faintVisibility,
+        kind: "number",
+        min: 0,
+        max: 100,
+        step: 1,
+        fallback: 35
     }),
 
     nightVision: Object.freeze({

@@ -3,7 +3,9 @@ import * as THREE from "three";
 import { isMotionActive } from "./time_science.js";
 export function setupScientificFilters(
     geometry,
-    scientificData
+    scientificData,
+    originData = null,
+    originCodes = []
 ) {
 
     const magnitudes =
@@ -60,9 +62,19 @@ export function setupScientificFilters(
 
         radialVelocity: get("filter-rv"),
         properMotion: get("filter-pm"),
-        colorAvailable: get("filter-color-available")
+        colorAvailable: get("filter-color-available"),
+
+        // Origine astrometrique : un filtre independant du profil. Il
+        // selectionne une population, il ne qualifie pas la distance.
+        origin: get("filter-origin")
 
     };
+
+    const originCountLabel = get("filter-origin-count");
+
+    const originLabels = new Map(
+        (originCodes ?? []).map(entry => [Number(entry.code), entry.label])
+    );
 
     const countLabel = get("filter-count");
 
@@ -199,6 +211,11 @@ lastFilteredPartial = includePartial;
         const requireColor =
             controls.colorAvailable.checked;
 
+        const originCode =
+            controls.origin ? Number(controls.origin.value) : 0;
+
+        let originCount = 0;
+
         retainedCount = 0;
 
 let baseChanged = false;
@@ -307,6 +324,17 @@ for (let i = 0; i < count; i++) {
 
             }
 
+            if (
+                visible &&
+                originCode > 0 &&
+                originData !== null &&
+                originData[i] !== originCode
+            ) {
+
+                visible = false;
+
+            }
+
             if (requireRv && !hasRv) {
 
                 visible = false;
@@ -367,6 +395,10 @@ if (visibility[i] !== nextVisibility) {
 
                 retainedCount++;
 
+                if (originData !== null && originData[i] === originCode) {
+                    originCount++;
+                }
+
             }
 
         }
@@ -393,6 +425,21 @@ if (visibility[i] !== nextVisibility) {
             "Filtrage : " +
             (performance.now() - start).toFixed(2) +
             " ms";
+
+        if (originCountLabel) {
+
+            originCountLabel.textContent = originCode > 0
+                ? (
+                    (originLabels.get(originCode) ?? "Origine") +
+                    " · " +
+                    originCount.toLocaleString("fr-FR") +
+                    " source" + (originCount > 1 ? "s" : "")
+                )
+                : "Toutes origines · " +
+                    retainedCount.toLocaleString("fr-FR") +
+                    " source" + (retainedCount > 1 ? "s" : "");
+
+        }
 
         if (
     !temporalUpdate ||
@@ -430,6 +477,10 @@ if (visibility[i] !== nextVisibility) {
 
     for (const element of Object.values(controls)) {
 
+        if (!element) {
+            continue;
+        }
+
         element.addEventListener(
             "input",
             scheduleUpdate
@@ -449,6 +500,10 @@ if (visibility[i] !== nextVisibility) {
             for (
                 const element of Object.values(controls)
             ) {
+
+                if (!element) {
+                    continue;
+                }
 
                 if (element.type === "checkbox") {
 
@@ -514,6 +569,9 @@ if (visibility[i] !== nextVisibility) {
     },
 
     getRetainedCount: () => retainedCount,
+
+    getOriginCode: () =>
+        controls.origin ? Number(controls.origin.value) : 0,
 
     isVisible: index =>
         visibility[index] > 0.5,
