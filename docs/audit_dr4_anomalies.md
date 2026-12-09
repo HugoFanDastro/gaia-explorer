@@ -175,6 +175,14 @@ Environment and non-single-star pipelines. It does **not** say that the
 parallax is invalid; it says that the very indicator used to judge it is not
 produced.
 
+**Named, not inferred (ACQ02, 9 December 2026).** The `astrometry_origin`
+column is now local. The 1 076 609 rows without `ruwe` are exactly
+1 061 587 `gaia_source_environment` + 11 796 `nss_two_body_orbit` + 3 214
+`nss_multiple_orbits` + 11 `crowded_field_source` + 1 `nss_vim_fl`. `ruwe` is
+published for every `all_source_astrometry` row (788 188) and for no other
+origin. The population is a named processing origin, not a statistical
+inference. See [science.md §19](science.md#19-astrometric-origin-of-the-dr4-extraction-acq02).
+
 The decisive measurement is the formal error at fixed magnitude:
 
 | G | Median parallax error, `visibility_periods_used = 0` | Median parallax error, `visibility_periods_used ≥ 10` | Ratio |

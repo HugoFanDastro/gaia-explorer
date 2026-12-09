@@ -396,3 +396,55 @@ def test_propagation_explains_a_large_pair():
     )
 
     assert float(after[0]) < float(published[0])
+
+
+# ------------------------------------------------------- l'audit par origine
+
+
+def test_top_cells_reads_the_bincount_array():
+
+    from tools.audit_dr4_origin import top_cells
+
+    counts = np.zeros(20, dtype="int64")
+    counts[[3, 7, 11]] = [5, 40, 12]
+
+    assert top_cells(counts, 2) == [7, 11]
+    assert top_cells(counts, 10) == [7, 11, 3]
+
+
+def test_origin_statistics_measure_one_origin():
+
+    from tools.audit_dr4_origin import origin_statistics
+
+    frame = pd.DataFrame(
+        {
+            "astrometry_origin": ["all_source_astrometry"] * 3
+            + ["gaia_source_environment"] * 2,
+            "astrometric_params": [95, 95, 95, 31, 31],
+            "astrometric_sigma5d_max": [1.0, 2.0, 3.0, np.nan, np.nan],
+            "astrometric_gof_al": [0.5, 1.0, 1.5, np.nan, np.nan],
+            "phot_g_mean_mag": [10.0, 12.0, 14.0, 20.0, 21.0],
+            "parallax": [10.0, 20.0, 40.0, 10.0, 20.0],
+            "parallax_error": [0.1, 0.2, 0.3, 0.5, 0.6],
+            "ruwe": [1.0, 1.1, 1.2, np.nan, np.nan],
+            "visibility_periods_used": [20, 20, 20, 0, 0],
+            "bp_rp": [0.5, 0.6, 0.7, np.nan, np.nan],
+            "radial_velocity": [10.0, np.nan, np.nan, np.nan, np.nan]
+        }
+    )
+
+    entry = origin_statistics(frame, "all_source_astrometry")
+
+    assert entry["count"] == 3
+    assert entry["share"] == pytest.approx(0.6)
+    assert entry["solution_types"] == {"params_95": 3}
+    assert entry["available"]["ruwe"] == 1.0
+    assert entry["available"]["radial_velocity"] == pytest.approx(1 / 3, rel=1e-3)
+    assert entry["visibility_zero"] == 0
+    assert entry["distance"]["p50"] == pytest.approx(50.0)
+
+    environment = origin_statistics(frame, "gaia_source_environment")
+
+    assert environment["available"]["ruwe"] == 0.0
+    assert environment["visibility_zero"] == 2
+    assert environment["sigma5d_max"] is None

@@ -167,8 +167,25 @@ partial run (the merged file is only written when the coverage is complete).
 - DR3/DR4 comparison restricted to `all_source_astrometry`, with the pairs above
   one arcsecond re-measured after moving both positions to the DR4 epoch.
 
-## 8. Status
+## 8. Status: done (9 December 2026)
 
-The tool and its tests are in place. The acquisition is **not started**: it
-touches the network for about an hour and writes a file in the data directory.
-It needs the backup of section 2 of the mission brief and an explicit go-ahead.
+| Quantity | Measured |
+| --- | ---: |
+| Batches | 1 865 of 1 865 |
+| Failed batches | 0 |
+| Rows validated | 1 864 797 |
+| Duration | 4 632.2 s (1 h 17 min 12 s) |
+| Rate | 402.6 rows/s |
+| Bytes received | 337.5 MB |
+| Merged file | 21 055 764 bytes |
+| Merged SHA-256 | `049c3f431ba869703241814bb3db18ada364051491b1408305145eaa7ed63290` |
+| Coverage | 1 864 797 / 1 864 797, 0 missing |
+| Catalogue SHA-256 after | `537637d4…fc768`, unchanged |
+
+Origins found: `all_source_astrometry` 788 188, `gaia_source_environment`
+1 061 587, `nss_two_body_orbit` 11 796, `nss_multiple_orbits` 3 214,
+`crowded_field_source` 11, `nss_vim_fl` 1.
+
+The analysis is in [science.md §19](science.md#19-astrometric-origin-of-the-dr4-extraction-acq02).
+The bytes received are above the 100–150 MB estimate of section 6: the JSON
+answer carries the column names on every batch and about 181 bytes per row.

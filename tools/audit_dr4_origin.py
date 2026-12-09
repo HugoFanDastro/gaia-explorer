@@ -44,7 +44,10 @@ COLUMNS = [
     "source_id", "ra", "dec", "parallax", "parallax_error", "pmra", "pmdec",
     "radial_velocity", "phot_g_mean_mag", "bp_rp", "ruwe",
     "astrometric_excess_noise", "visibility_periods_used",
-    "ipd_frac_multi_peak", "ref_epoch", "parallax_over_error"
+    "ipd_frac_multi_peak", "ref_epoch", "parallax_over_error",
+    "ra_dec_corr", "ra_parallax_corr", "ra_pmra_corr", "ra_pmdec_corr",
+    "dec_parallax_corr", "dec_pmra_corr", "dec_pmdec_corr",
+    "parallax_pmra_corr", "parallax_pmdec_corr", "pmra_pmdec_corr"
 ]
 
 ORIGIN_COLUMNS = [
@@ -53,8 +56,12 @@ ORIGIN_COLUMNS = [
 ]
 
 DR3_COLUMNS = [
-    "source_id", "ra", "dec", "parallax", "pmra", "pmdec", "ref_epoch"
+    "source_id", "ra", "dec", "parallax", "pmra", "pmdec"
 ]
+
+#: DR3 refers every astrometric parameter to J2016.0. The local DR3 extract does
+#: not carry the column, so the documented epoch is used and named as such.
+DR3_REFERENCE_EPOCH = 2016.0
 
 ARCSEC = 206264.806
 
@@ -213,7 +220,7 @@ def cell_contribution(frame, cells, top) -> list:
         origin_counts = (
             frame.loc[inside, "astrometry_origin"].value_counts().to_dict()
         )
-        without = int(selected_counts.get(cell, 0))
+        without = int(selected_counts[cell])
 
         rows.append(
             {
@@ -231,10 +238,13 @@ def cell_contribution(frame, cells, top) -> list:
 
 
 def top_cells(counts, number):
-    return [
-        int(key) for key in
-        sorted(counts.keys(), key=lambda key: (-counts[key], key))[:number]
-    ]
+    """Densest cells, from the bincount array of ``cell_counts``."""
+
+    counts = np.asarray(counts)
+
+    order = np.argsort(-counts, kind="stable")[:number]
+
+    return [int(cell) for cell in order if counts[cell] > 0]
 
 
 def dr3_comparison(frame, dr3_path) -> dict:
@@ -243,6 +253,8 @@ def dr3_comparison(frame, dr3_path) -> dict:
     nominal = frame[frame["astrometry_origin"] == "all_source_astrometry"]
 
     dr3 = pq.read_table(dr3_path, columns=DR3_COLUMNS).to_pandas()
+
+    dr3["ref_epoch"] = DR3_REFERENCE_EPOCH
 
     common = np.intersect1d(
         nominal["source_id"].to_numpy(), dr3["source_id"].to_numpy()
@@ -359,9 +371,15 @@ def run(args) -> int:
         report["profiles_by_origin"][origin] = profile_effect(frame, origin)
 
     # Contribution of each origin to the raw profile's total count per profile.
-    report["profiles_total"] = {
-        name: int(evaluate(frame, name)["mask"].sum()) for name in PROFILES
-    }
+    report["profiles_total"] = {}
+
+    for name in PROFILES:
+
+        mask = evaluate(frame, name).get("mask")
+
+        report["profiles_total"][name] = (
+            int(mask.sum()) if mask is not None else None
+        )
 
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)

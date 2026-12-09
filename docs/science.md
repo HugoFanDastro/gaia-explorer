@@ -660,3 +660,109 @@ number is introduced. The level is **not** a calibrated probability, and the
 API says so (`calibrated: false`, plus a caveat). It is a reading of published
 indicators with measured thresholds, and it does not replace a Bayesian
 distance inference or an external validation.
+
+## 19. Astrometric origin of the DR4 extraction (ACQ02)
+
+Five columns were acquired for the 1 864 797 existing identifiers, one batch of
+1 000 at a time: `astrometry_origin`, `astrometric_params`,
+`astrometric_sigma5d_max`, `astrometric_gof_al`, and the join key `source_id`.
+The acquisition took 1 h 17 min, 1 865 batches, no failed batch, 337.5 MB
+received, and produced a 21.1 MB Parquet file joined by `source_id` with no
+missing identifier. The catalogue itself was not modified: its SHA-256 is still
+`537637d4…fc768`.
+
+### 19.1 Inventory
+
+| `astrometry_origin` | Sources | Share | G p50 | `ruwe` | `vpu = 0` | BP−RP | RV |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `all_source_astrometry` | 788 188 | 42.27 % | 19.80 | 100 % | 0 | 53.6 % | 21.8 % |
+| `gaia_source_environment` | 1 061 587 | 56.93 % | 21.67 | 0 % | 1 061 587 | 1.9 % | 0.5 % |
+| `nss_two_body_orbit` | 11 796 | 0.63 % | 13.73 | 0 % | 11 796 | 99.9 % | 75.5 % |
+| `nss_multiple_orbits` | 3 214 | 0.17 % | 12.07 | 0 % | 3 214 | 99.3 % | 82.3 % |
+| `crowded_field_source` | 11 | 0.0006 % | 20.36 | 0 % | 0 | 0 % | 0 % |
+| `nss_vim_fl` | 1 | 0.00005 % | 14.95 | 0 % | 1 | 100 % | 0 % |
+
+Solution types: `astrometric_params = 95` (6-parameter) for every AGIS and
+crowded-field row, `31` (5-parameter) for every Source Environment row, and
+`2079`, `2463`, `3999` or `4127` for the non-single-star rows.
+`astrometric_sigma5d_max` and `astrometric_gof_al` are published for AGIS and
+crowded-field rows and null for the others, as the data model states.
+
+### 19.2 The RUWE contradiction, resolved
+
+The DR4-04 report wrote that 68 % of the sources with ten visibility periods or
+more have a `ruwe`, which contradicted its own statement that every source with
+a positive period count has one. The enrichment answers it exactly:
+
+| Population | Sources |
+| --- | ---: |
+| Rows without `ruwe` | 1 076 609 |
+| `gaia_source_environment` | 1 061 587 |
+| `nss_two_body_orbit` | 11 796 |
+| `nss_multiple_orbits` | 3 214 |
+| `crowded_field_source` | 11 |
+| `nss_vim_fl` | 1 |
+| **Sum of the non-AGIS origins** | **1 076 609** |
+
+`ruwe` is published for every AGIS row and for no other origin. The two counts
+are equal to the unit. Among the 538 251 sources with ten periods or more,
+538 247 publish a `ruwe` (99.9993 %). The 68 % of the previous report was the
+share of the sources **with** a `ruwe` that have ten periods or more
+(538 251 / 788 199 = 68.29 %), not the reverse. There was never a contradiction,
+only an inverted ratio.
+
+### 19.3 Effect on the four profiles
+
+| Profile | Kept | From AGIS | From any other origin |
+| --- | ---: | ---: | ---: |
+| raw | 1 864 797 | 788 188 | 1 076 609 |
+| standard | 538 251 | 538 247 | 4 (crowded field) |
+| strict | 245 316 | 245 316 | 0 |
+| custom | 463 753 | 463 753 | 0 |
+
+The three filtered profiles keep only AGIS rows, because the visibility-period
+criterion removes every Source Environment and non-single-star row. This is a
+measured consequence of the existing thresholds, not a new rule.
+
+### 19.4 The radial filaments
+
+The densest level-5 cell holds 34 008 sources, of which 12 578 are Source
+Environment rows (37 %). With those rows removed, the cell still holds 21 430
+AGIS sources, which is 824 times the median of the AGIS-only map (26 sources).
+The Source Environment population adds to the concentration; it does not create
+it. The filaments are present in the nominal astrometry alone.
+
+### 19.5 DR3 comparison, restricted to AGIS
+
+| Quantity | Value |
+| --- | ---: |
+| AGIS rows in DR4 | 788 188 |
+| DR3 rows | 372 226 |
+| Common identifiers | 258 860 |
+| DR4 only | 529 328 |
+| DR3 identifiers absent from DR4 | 113 366 |
+| Separation, median | 0.139″ |
+| Separation, 95th percentile | 0.470″ |
+| Pairs above 1″ | 1 716 |
+| Explained by the epoch difference | 1 705 |
+| Still open | 11 |
+
+DR3 refers its parameters to J2016.0 and DR4 to J2017.5. Moving both positions
+to the DR4 epoch with their proper motions reduces the median separation to
+0.18 mas, and 1 705 of the 1 716 pairs above one arcsecond fall below it. The
+largest published separations belong to stars with proper motions of 1 000 to
+1 744 mas/yr. Eleven pairs remain above one arcsecond at a common epoch and
+need an individual check.
+
+### 19.6 Limits
+
+- The distance is still `1000 / parallax`; the origin says which module
+  produced the astrometry, not how accurate it is.
+- The Source Environment formal errors are documented by ESA as underestimated
+  for secondary sources; they are not corrected here.
+- The epoch propagation is a small-angle move in the tangent plane, without
+  perspective or radial velocity. It is enough to explain a one-arcsecond pair,
+  not to re-reduce the astrometry.
+- The DR3 extract does not carry `ref_epoch`; J2016.0 is used as documented.
+- The 100 pc selection is the same for both releases, so "DR4 only" means "not
+  in the DR3 extract", not "newly discovered".
