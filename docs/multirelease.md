@@ -111,6 +111,13 @@ Measured on the local artefacts (reproduced exactly by the code):
 | strict | 245 316 | 1 619 481 | — | — |
 | custom (DR4-02 configuration) | 463 753 | 1 401 044 | — | — |
 
+The standard profile is **538 247 `all_source_astrometry` sources plus 4
+`crowded_field_source` sources**. The four crowded-field rows publish the
+visibility periods and the two fit indicators but no `ruwe`, so they pass the
+standard criteria and fail the strict one. The strict and custom profiles hold
+AGIS sources only. See
+[`audit_dr4_anomalies.md` §5.2](audit_dr4_anomalies.md#52-the-68-statistic-resolved).
+
 `excluded_quality` counts a published indicator that fails a threshold;
 `excluded_missing` counts a criterion that cannot be decided because the
 indicator is not published; `excluded_both` counts sources excluded by the two

@@ -236,6 +236,21 @@ extract is consistent with it and with the Source Environment rows having no
 AGIS solution: no row with zero periods publishes a `ruwe`, and no row with a
 `ruwe` has zero periods.
 
+**The four exceptions are named (DR4-06, 9 December 2026).** They are the four
+`crowded_field_source` rows that the standard profile keeps. The standard
+profile therefore holds **538 247 AGIS sources and 4 crowded-field sources**,
+not 538 251 AGIS sources. The crowded-field module publishes
+`visibility_periods_used` and the two fit indicators, but not `ruwe`, so these
+four rows pass the standard criteria (ten periods, signal-to-noise, known
+covariance) and fail the strict one, which asks for a `ruwe`. The two numbers
+must not be used as if they described one population:
+
+| Population | Sources | `ruwe` |
+| --- | ---: | --- |
+| `all_source_astrometry` with ≥ 10 periods | 538 247 | published |
+| `crowded_field_source` with ≥ 10 periods | 4 | not published |
+| **Standard profile** | **538 251** | 538 247 published |
+
 ### 5.3 Sources with few visibility periods
 
 | `visibility_periods_used` | Sources | Median distance |
