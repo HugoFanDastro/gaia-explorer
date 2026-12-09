@@ -184,6 +184,107 @@ def _custom_criteria(rules):
     return tuple(criteria)
 
 
+def criterion_breakdown(frame: pd.DataFrame, profile_name, custom=None) -> dict:
+    """Per-criterion exclusions, their cumulative effect and their overlaps.
+
+    ``evaluate`` answers "how many sources does this profile keep". This
+    answers "which criterion removes them, in which order, and how much the
+    criteria overlap", which is what an audit needs: a criterion that removes
+    100 000 sources already removed by another one explains nothing.
+
+    The order is the order of the profile definition, so ``kept_after`` is the
+    count after applying the criteria up to and including this one.
+    """
+
+    definition = get_profile(profile_name)
+    total = int(len(frame))
+
+    if definition.name == "raw":
+
+        return {
+            "profile": "raw",
+            "total": total,
+            "kept": total,
+            "criteria": [],
+            "overlaps": []
+        }
+
+    missing_columns = [
+        column for column in definition.required_columns
+        if column not in frame.columns
+    ]
+
+    if missing_columns:
+        raise ValueError(
+            "Colonnes absentes du catalogue : " + ", ".join(missing_columns)
+        )
+
+    if definition.configurable:
+        criteria = _custom_criteria(normalise_custom(custom))
+    else:
+        criteria = definition.criteria
+
+    mask = np.ones(total, dtype=bool)
+    excluded_masks = []
+    rows = []
+
+    for criterion in criteria:
+
+        failing, undecidable = _evaluate_criterion(frame, criterion)
+
+        if failing is None:
+            raise ValueError(
+                "Colonne absente du catalogue : " + criterion.column
+            )
+
+        excluded = failing | undecidable
+        mask &= ~excluded
+        excluded_masks.append(excluded)
+
+        rows.append(
+            {
+                "key": criterion.key,
+                "column": criterion.column,
+                "minimum": criterion.minimum,
+                "maximum": criterion.maximum,
+                "origin": criterion.origin,
+                "failing": int(failing.sum()),
+                "undecidable": int(undecidable.sum()),
+                "excluded": int(excluded.sum()),
+                "kept_after": int(mask.sum()),
+                "cumulative_excluded": int(total - mask.sum())
+            }
+        )
+
+    overlaps = []
+
+    for first in range(len(criteria)):
+
+        for second in range(first + 1, len(criteria)):
+
+            both = int(
+                (excluded_masks[first] & excluded_masks[second]).sum()
+            )
+
+            if both:
+
+                overlaps.append(
+                    {
+                        "a": criteria[first].key,
+                        "b": criteria[second].key,
+                        "both": both
+                    }
+                )
+
+    return {
+        "profile": definition.name,
+        "total": total,
+        "kept": int(mask.sum()),
+        "criteria": rows,
+        "overlaps": overlaps
+    }
+
+
 def evaluate(frame: pd.DataFrame, profile_name, custom=None) -> dict:
     """Compute the mask and everything the interface must display.
 

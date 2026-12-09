@@ -607,3 +607,31 @@ different things.
 **Overdensities.** The ten regions measured in DR4-02 remain measurements, not
 explanations: the caveat, the parallax-derived distance and the non-commutation
 of galactic medians are shown with the table.
+
+## 17. The DR4 concentrations: measured cause
+
+The dense, elongated concentrations visible in the raw DR4 profile are not
+astrophysical. They are radial filaments aligned with the line of sight, made
+of faint sources whose astrometric solution is not the nominal five-parameter
+one. The full measurement, with its tables and its limits, is in
+[audit_dr4_anomalies.md](audit_dr4_anomalies.md); the reusable measurements are
+in `src/science/audit.py` and the reproduction script is
+`tools/audit_dr4_anomalies.py`.
+
+Four numbers carry the result:
+
+- 1 076 598 sources (57.73 %) have `visibility_periods_used = 0` and no `ruwe`;
+- at G = 21–22 their median formal parallax error is 0.322 mas, against
+  5.520 mas for the sources with at least ten visibility periods, a factor of
+  17;
+- the twelve densest 3.4 deg² cells, all within 5° of the galactic centre, hold
+  275 746 sources in a cloud 87 pc long and 0.4 pc wide, aligned with the line
+  of sight;
+- the density contrast falls from 1 097 (raw) to 421 (standard), 2.5 (strict)
+  and 310 (custom), which reproduces the visual behaviour of the four profiles.
+
+The `parallax_over_error ≥ 10` cut is not wrong in itself: it is applied to an
+error that does not describe the real uncertainty of that population, and the
+indicators that would reveal it are exactly the ones not published for those
+rows. No threshold was changed and no correction was applied; the recommended
+corrections are listed in the audit page and need a human decision.

@@ -11,6 +11,7 @@ All missions of the OBS01 brief are present here and none is implemented:
 | --- | --- | --- |
 | DR4-02 | scientific validation of the acquired DR4 catalogue | done, see [validation_dr4.md](validation_dr4.md) |
 | DR4-03 | scientific and graphic integration of DR4 | done, see [multirelease.md](multirelease.md) |
+| DR4-04 | audit of the DR4 spatial and kinematic anomalies | done, see [audit_dr4_anomalies.md](audit_dr4_anomalies.md) |
 | PERF02 | real DR4 performance benchmarks | documented, not started |
 | MR01 | multirelease catalogue selector | documented, not started |
 | ACQ02 | predictive acquisition strategies | documented, not started |
@@ -63,6 +64,17 @@ Status: delivered. The selector, the quality profiles, the isolation model, the
 enriched inspector, the measured costs and the closed DR4-02 reserves are in
 [multirelease.md](multirelease.md). DR4 stays an explicit choice; DR3 remains
 the initial catalogue.
+
+## DR4-04 — Audit of the spatial and kinematic anomalies
+
+Characterise, quantify and explain the dense elongated concentrations seen in
+the raw DR4 profile, and why they vanish in the strict profile. No correction
+is applied: the mission produces measurements and a justified plan.
+
+Status: delivered. The measurements, the two suspect populations, the profile
+breakdown and the recommended corrections are in
+[audit_dr4_anomalies.md](audit_dr4_anomalies.md). The corrections themselves are
+not started and need a human decision.
 
 ## PERF02 — Performance
 
