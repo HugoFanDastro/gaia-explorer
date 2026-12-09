@@ -644,3 +644,47 @@ def test_restore_cli_returns_two_on_invalid_manifest(tmp_path):
     ])
 
     assert code == 2
+
+
+def test_a_compact_snapshot_omits_the_catalogues(tmp_path):
+    """Une copie critique laisse les catalogues, et le dit."""
+
+    volume = make_volume(tmp_path)
+    project = make_project(tmp_path)
+    data = make_data(tmp_path)
+
+    (data / "DR4" / "raw").mkdir(parents=True)
+    (data / "DR4" / "raw" / "gaia_dr4_full_sky_100pc.parquet").write_bytes(
+        b"PARQUET" * 512
+    )
+
+    result = backup.create_snapshot(
+        volume,
+        project,
+        data,
+        stamp="2030-01-01_120000",
+        stream=_sink(),
+        skip_catalogues=True
+    )
+
+    snapshot = Path(result["path"])
+
+    assert not (snapshot / "data" / "raw").exists()
+    assert not (snapshot / "data" / "DR4" / "raw").exists()
+    assert (snapshot / "data" / "cache" / "simbad" / "name_index.json").is_file()
+    assert (snapshot / "project" / "src" / "app.py").is_file()
+
+    notice = (snapshot / "RESTORE_NOTICE.txt").read_text(encoding="utf-8")
+
+    assert "Catalogues volontairement exclus" in notice
+    assert "data/raw" in notice
+    assert "data/DR4/raw" in notice
+
+
+def test_a_full_snapshot_keeps_the_catalogues(tmp_path):
+
+    volume, project, data, result = build(tmp_path)
+
+    snapshot = Path(result["path"])
+
+    assert (snapshot / "data" / "raw" / "gaia_dr3_full_sky_100pc.parquet").is_file()

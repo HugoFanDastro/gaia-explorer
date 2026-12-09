@@ -37,7 +37,7 @@ import os
 import shutil
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -137,6 +137,7 @@ class Inventory:
     skipped_links: list
     project_root: Path
     data_dir: Path
+    excluded_catalogues: list = field(default_factory=list)
 
     @property
     def total_bytes(self):
@@ -202,13 +203,15 @@ def _is_excluded_name(name, is_directory):
     return bool(dot) and number.isdigit()
 
 
-def collect_entries(root, prefix, top_level_exclusions=()):
+def collect_entries(root, prefix, top_level_exclusions=(),
+                    skip_catalogues=False):
     """Parcourt une racine sans suivre les liens et retourne ses fichiers."""
 
     root = Path(root)
 
     entries = []
     skipped = []
+    catalogues = []
 
     stack = [(root, ())]
 
@@ -246,6 +249,12 @@ def collect_entries(root, prefix, top_level_exclusions=()):
                 if _is_excluded_name(name, True):
                     continue
 
+                # Les catalogues vivent sous `data/**/raw` : une copie critique
+                # peut les omettre, et l'omission est enregistree.
+                if skip_catalogues and prefix == "data" and name == "raw":
+                    catalogues.append(relative)
+                    continue
+
                 if _reparse_tag(item) == JUNCTION_REPARSE_TAG:
 
                     skipped.append(relative)
@@ -279,10 +288,10 @@ def collect_entries(root, prefix, top_level_exclusions=()):
 
     entries.sort(key=lambda entry: entry.relative)
 
-    return entries, skipped
+    return entries, skipped, catalogues
 
 
-def collect_inventory(project_root, data_dir):
+def collect_inventory(project_root, data_dir, skip_catalogues=False):
     """Inventaire complet du perimetre de sauvegarde."""
 
     project_root = Path(project_root).resolve()
@@ -300,22 +309,24 @@ def collect_inventory(project_root, data_dir):
             f"Racine de donnees introuvable : {data_dir}"
         )
 
-    project_entries, project_skipped = collect_entries(
+    project_entries, project_skipped, _ = collect_entries(
         project_root,
         "project"
     )
 
-    data_entries, data_skipped = collect_entries(
+    data_entries, data_skipped, catalogues = collect_entries(
         data_dir,
         "data",
-        DATA_EXCLUDED_TOP_LEVEL
+        DATA_EXCLUDED_TOP_LEVEL,
+        skip_catalogues=skip_catalogues
     )
 
     return Inventory(
         entries=project_entries + data_entries,
         skipped_links=project_skipped + data_skipped,
         project_root=project_root,
-        data_dir=data_dir
+        data_dir=data_dir,
+        excluded_catalogues=catalogues
     )
 
 
@@ -781,6 +792,20 @@ def _write_notice(path, name, inventory, head):
         ""
     ]
 
+    if inventory.excluded_catalogues:
+
+        lines.extend(
+            [
+                "Catalogues volontairement exclus de cette copie :",
+                *(
+                    f"  {relative}"
+                    for relative in inventory.excluded_catalogues
+                ),
+                "Leur empreinte SHA-256 est dans le manifeste des donnees.",
+                ""
+            ]
+        )
+
     Path(path).write_text("\n".join(lines), encoding="utf-8")
 
 
@@ -811,14 +836,17 @@ def create_snapshot(
     data_dir,
     dry_run=False,
     stamp=None,
-    stream=sys.stdout
+    stream=sys.stdout,
+    skip_catalogues=False
 ):
 
     """Cree une sauvegarde verifiee, ou affiche le plan en simulation."""
 
     destination = validate_destination(dest, project_root, data_dir)
 
-    inventory = collect_inventory(project_root, data_dir)
+    inventory = collect_inventory(
+        project_root, data_dir, skip_catalogues=skip_catalogues
+    )
 
     estimated = inventory.estimated_bytes
 
@@ -859,6 +887,13 @@ def create_snapshot(
         f"Liens ignores : {len(inventory.skipped_links)}",
         file=stream
     )
+
+    if inventory.excluded_catalogues:
+        print(
+            "Catalogues exclus : "
+            + ", ".join(inventory.excluded_catalogues),
+            file=stream
+        )
 
     if final_dir.exists() or partial_dir.exists():
 
@@ -1016,6 +1051,15 @@ def build_parser():
         help="Verifie un dossier de sauvegarde existant"
     )
 
+    parser.add_argument(
+        "--without-catalogues",
+        action="store_true",
+        help=(
+            "Omet les catalogues sous data/**/raw : copie critique compacte, "
+            "l'omission est enregistree dans le rapport et l'avis de restauration"
+        )
+    )
+
     return parser
 
 
@@ -1065,7 +1109,8 @@ def main(argv=None):
             args.dest,
             project_root,
             data_dir,
-            dry_run=args.dry_run
+            dry_run=args.dry_run,
+            skip_catalogues=args.without_catalogues
         )
 
     except SnapshotIncomplete as error:

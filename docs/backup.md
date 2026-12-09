@@ -60,9 +60,16 @@ python -m tools.backup_snapshot --dest E:\
 ```
 
 Options: `--project` (default: the repository containing the tool),
-`--data-dir` (default: `GAIA_DATA_DIR` or the platform default). Exit codes:
-`0` complete, `1` copy or verification failed, `2` invalid destination,
-invalid input, name collision or insufficient space.
+`--data-dir` (default: `GAIA_DATA_DIR` or the platform default), and
+`--without-catalogues`. Exit codes: `0` complete, `1` copy or verification
+failed, `2` invalid destination, invalid input, name collision or insufficient
+space.
+
+`--without-catalogues` omits every `raw` directory under the data root, which
+is where the DR3 and DR4 catalogues live. The omission is written in
+`RESTORE_NOTICE.txt` and in the plan, so a compact copy can never be mistaken
+for a complete one. Use it for the critical copy on `G:`, where the catalogues
+do not fit and are not needed to rebuild the code.
 
 What the tool does, in order:
 
@@ -201,3 +208,77 @@ verified recovery point, not a guarantee against every form of data loss.
   remove an old snapshot is the owner's call.
 - The backup is not encrypted by the tool. Encrypting the volume is the
   owner's responsibility.
+
+## Two volumes, two levels (9 December 2026)
+
+| Volume | Kind | Size | Role |
+| --- | --- | --- | --- |
+| `G:` | VeraCrypt, USB key | 1.4 GB | Critical offline copies. Survives the loss of the computer |
+| `J:` | VeraCrypt, local | 10 GB | Full and intermediate copies, catalogues included |
+| `C:\GAIA_Data` | Working data | — | Not a backup |
+
+**`J:` is on the same physical disk as the working data.** It protects against a
+mistake, a bad script or a corrupted file. It does **not** protect against the
+failure of that disk. Only `G:` does.
+
+### What each volume holds
+
+`G:` keeps what is small, irreplaceable or expensive to rebuild: source code,
+the full Git history, the scientific and technical documentation, the
+configuration, the tests, the acquisition and rebuild scripts, the data
+manifests, the SHA-256 fingerprints, the restore information, and the milestones
+that were validated scientifically or technically.
+
+`G:` does not keep, by default: the DR3 and DR4 catalogues, reproducible caches,
+virtual environments, reinstallable dependencies, temporary files, reproducible
+exports, ordinary logs, and redundant intermediate copies.
+
+`J:` keeps everything: the old snapshots, the full snapshots, the DR3 and DR4
+catalogues, the ACQ02 and later enrichments, the expensive caches, the
+scientific audits, the benchmark results, the manifests and fingerprints, and
+the intermediate copies. A catalogue is stored once per version and SHA-256,
+and the manifests reference that exact version; a catalogue referenced by a
+snapshot is never deleted automatically.
+
+### Policy
+
+| Situation | `J:` | `G:` |
+| --- | --- | --- |
+| Current development | yes | no |
+| Important acquisition | before and after | no |
+| Risky change | yes | if the change can lose code |
+| Major scientific milestone | full | compact critical copy |
+| Stable publication | full | compact critical copy |
+
+No automatic deletion. A snapshot is removed only after an explicit decision,
+and never while it is the only copy of something.
+
+### Migrating snapshots between volumes
+
+`tools/migrate_backups.py` inventories a source volume, hashes every file,
+copies each snapshot, re-hashes the copy and compares it with the source and
+with the manifest. It never deletes and never overwrites a different
+destination.
+
+```powershell
+python -m tools.migrate_backups --source G:\ --dest J:\ --dry-run
+python -m tools.migrate_backups --source G:\ --dest J:\
+```
+
+It writes `MIGRATION_REPORT.json` and `MIGRATION_REPORT.txt` on the destination.
+It reads the four manifest formats found on the volumes (`Path/Size/SHA256`,
+`Fichier/Octets/…`, `Categorie/Fichier/…`, `Category/RelativePath/…`), joins a
+category column to the path, and reports a lost leading dot (`.gitignore`
+written `gitignore`) as a naming difference, not as corruption. When a manifest
+cannot be mapped to the files, it says so and relies on the copy hashes only.
+
+### Result of the first migration (9 December 2026)
+
+Fifteen snapshots were copied from `G:` to `J:`: 15 of 15 verified, 0 failure,
+940 MB. Every snapshot matches its own manifest, except the five oldest, which
+have no manifest at all: their integrity rests on the source-to-copy hash
+comparison made during the migration. The current verifier
+(`backup_snapshot --verify`) reads only the `Path/Size/SHA256` format, so it
+accepts the five most recent snapshots and rejects the ten older ones as
+"manifest absent or invalid". That is a limit of the verifier, not a corruption
+of the copies.
