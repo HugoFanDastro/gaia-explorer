@@ -1,9 +1,9 @@
 # ACQ02 — Enrichment of the local DR4 catalogue by identifier
 
-This page prepares one acquisition: add four columns to the 1 864 797 local DR4
-rows, without re-downloading the catalogue and without touching the existing
-files. Nothing has been downloaded: this is a plan, with the checks already
-made, for a human decision.
+One acquisition: add four columns to the 1 864 797 local DR4 rows, without
+re-downloading the catalogue and without touching the existing files. The tool
+is written and tested; the run itself waits for the backup and for a human
+decision.
 
 ## 1. Why
 
@@ -13,30 +13,44 @@ the radial filaments seen in the raw profile. The extract does not carry the
 column that names the pipeline which produced the astrometry, so the cause was
 bounded, not read.
 
-The probe below removes the doubt on one field and shows what the missing
-column adds.
-
-## 2. Columns to acquire
+## 2. Columns acquired
 
 Verified on the Heidelberg TAP schema on 9 December 2026
-(`TAP_SCHEMA.columns`, `gaiadr4.gaia_source`):
+(`TAP_SCHEMA.columns`, `gaiadr4.gaia_source`) and in the DR4 data model:
 
-| Column | Type | Why it matters |
-| --- | --- | --- |
-| `astrometry_origin` | VARCHAR | Names the module that produced the astrometry: `all_source_astrometry`, `gaia_source_environment`, `crowded_field_source`, or a non-single-star variant. This is the decisive column. |
-| `astrometric_params` | SMALLINT | Bitmask of the estimated parameters. DR4 name; the DR3 name `astrometric_params_solved` **does not exist** in DR4 and must not be requested. |
-| `astrometric_sigma5d_max` | REAL (mas) | Longest axis of the 5-d error ellipsoid. Published for AGIS 2p/6p, SIFCF 2p/6p and acceleration&jerk; gives a scale-free quality measure where `ruwe` is null. |
-| `astrometric_gof_al` | REAL | Goodness of fit of the astrometric solution; the significance attached to the excess noise. |
+| Column | Type | Unit | Why it matters |
+| --- | --- | --- | --- |
+| `source_id` | `long` (int64) | — | Join key. Kept as an exact 64-bit integer, never as a float |
+| `astrometry_origin` | `string` | — | Names the module that produced the astrometry. The decisive column |
+| `astrometric_params` | `short` (int16) | — | Bitmask of the estimated parameters: 3 = 2-parameter, 31 = 5-parameter, 95 = 6-parameter, 63 = 6-parameter with radial proper motion, 479 = 8-parameter, 2015 = 10-parameter, 2079 = orbital |
+| `astrometric_sigma5d_max` | `float` (float32) | mas | Longest axis of the 5-d error ellipsoid. Null except for AGIS 2p/6p, SIFCF 2p/6p and acceleration&jerk solutions |
+| `astrometric_gof_al` | `float` (float32) | — | Goodness of fit, rescaled to a normal distribution. DR4 states it is "probably more useful than ruwe as a general goodness-of-fit measure" |
 
-Optional, cheap to add in the same query and documented on the same table:
-`astrometric_primary_flag`, `astrometric_matched_transits`,
-`ipd_gof_harmonic_amplitude`, `ipd_frac_odd_win`, `phot_variable_flag`.
-They are not needed for the distance qualification and can wait.
+Possible values of `astrometry_origin`, from the data model: `all_source_astrometry`
+(AGIS), `gaia_source_environment` (SEAPipe), `crowded_field_source`, and the
+non-single-star tables. The full list is read from the data, not assumed.
 
-Absent from DR4 `gaia_source`, and therefore not requested: `has_rvs`,
-`duplicated_source`, `astrometric_params_solved`.
+Not requested, because they do not exist in DR4 `gaia_source`:
+`astrometric_params_solved` (the DR3 name), `has_rvs`, `duplicated_source`.
 
-## 3. What the probe already proves
+## 3. Official context
+
+- DR4 `gaia_source` consolidates "the best results obtained across DPAC"; the
+  per-row `astrometry_origin` says which module won.
+- ESA's own guidance for a DR3-comparable sample is to restrict to
+  `all_source_astrometry`.
+- Known issues, published 2 December 2026, on the Source Environment analysis:
+  - 21 584 sources with a parallax or a proper motion set to zero;
+  - 942 spurious sources less than 75 mas from another source of the same table;
+  - formal errors of the secondary sources are "effectively underestimated" and
+    "cannot be trusted";
+  - the `matched` flag is wrong for 7 965 000 sources.
+- `ruwe` is null "for sources that only have a two-parameter solution (N = 2)".
+
+These are the reasons the enrichment matters: the population is not "bad", it
+is produced by another module, with its own documented defects.
+
+## 4. What the probe already proves
 
 One level-6 HEALPix pixel in the galactic centre direction (pixel 28864,
 0.23 deg², same parallax criteria as the catalogue):
@@ -50,18 +64,28 @@ One level-6 HEALPix pixel in the galactic centre direction (pixel 28864,
 
 Every row with zero visibility periods is a Source Environment row, and every
 Source Environment row has zero visibility periods. The inference of the audit
-is therefore confirmed on this field, with the official column, before any
-acquisition. The same check must be repeated on the whole catalogue once the
-column is local.
+is confirmed on this field, with the official column, before any acquisition.
 
 One row of the catalogue, queried directly:
 `8114090870908672 → all_source_astrometry, astrometric_params = 95
 (6-parameter), astrometric_sigma5d_max = 0.0486 mas`.
 
-## 4. Strategy
+## 5. How the acquisition works
 
-Join by identifier, in batches, ordered and resumable. No sky cone, no
-re-selection: the local catalogue stays the reference.
+`src/catalogs/enrichment.py` holds the logic, `tools/enrich_dr4.py` runs it.
+
+```powershell
+# inventory: no request, no file written
+python -m tools.enrich_dr4 --dry-run
+
+# the acquisition, resumable
+python -m tools.enrich_dr4
+
+# re-read and re-validate everything already on disk
+python -m tools.enrich_dr4 --verify
+```
+
+One ADQL query per batch of 1 000 identifiers:
 
 ```sql
 SELECT source_id, astrometry_origin, astrometric_params,
@@ -71,56 +95,80 @@ WHERE source_id IN (…1 000 identifiers…)
 ```
 
 Measured on 9 December 2026: one batch of 1 000 identifiers returns 1 000 rows
-in **1.26 s**; a single-identifier query takes 4.09 s (fixed overhead). An
-`IN` list of 1 000 identifiers is about 20 KB of ADQL, which the service
-accepts; 5 000 would be 100 KB and is not tested.
+in **1.26 s**; a single-identifier query takes 4.09 s (fixed overhead). An `IN`
+list of 1 000 identifiers is about 20 KB of ADQL, which the service accepts.
 
-A range query is rejected: the identifiers of a 100 pc selection are spread
-over the whole 64-bit space, so `BETWEEN` would return the entire sky.
+A range query is rejected: the identifiers of a 100 pc selection are spread over
+the whole 64-bit space, so `BETWEEN` would return the entire sky.
 
-## 5. Volume, duration, risks
+### Robustness
+
+| Requirement | How |
+| --- | --- |
+| Batching | 1 865 batches of 1 000, sorted by identifier |
+| Resume | One Parquet file per batch, named `batch_<first id>.parquet`. An existing file is re-read and re-validated, never rewritten |
+| Cache | The batch files are the cache: a rerun costs only the missing batches |
+| Integrity of a batch | Schema compared to the declared Arrow schema, duplicates refused, unrequested identifiers refused, missing identifiers counted and the batch refused |
+| Timeouts | 60 s per request, 3 attempts, then the batch is recorded in `failures.jsonl` and the run continues |
+| Backoff | 5 s, 10 s, 20 s; a 429 honours `Retry-After`, capped at 120 s |
+| Incomplete response | A batch with any missing identifier is refused, never completed |
+| Schema validation | Every batch is written with a fixed Arrow schema: int64, string, int16, float32, float32 |
+| Progress | One line per batch: batches done, percent, rows validated, MB, elapsed, rows/s, ETA, failures, resumed |
+| Concurrency | One request at a time, no parallelism, as the TAP guidance asks |
+| Identifiers | `int64` from the Parquet column to the written batch; a float is refused at read time |
+
+### Storage
+
+```
+<DATA_DIR>/DR4/enrichment/acq02/
+    batch_0000000000000000013.parquet   … one per batch
+    gaia_dr4_astrometry_origin.parquet  … the merged table
+    acquisition.json                    … manifest: hashes, counts, timings
+    failures.jsonl                      … one line per failed batch
+```
+
+`gaia_dr4_full_sky_100pc.parquet` is never rewritten. The join is explicit, by
+`source_id`, at load time.
+
+### Checks before the merge is accepted
+
+- every batch has the declared schema;
+- no duplicate identifier in a batch, none after the merge;
+- no identifier outside the requested batch;
+- the merged table covers the catalogue exactly, and the missing count is
+  printed (a partial join is refused, not filled);
+- SHA-256 of every batch and of the merged file, recorded in `acquisition.json`
+  with the catalogue hash, the endpoint, the query template and the timings.
+
+## 6. Volume, duration, risks
 
 | Quantity | Estimate | Basis |
 | --- | --- | --- |
 | Batches | 1 865 | 1 864 797 / 1 000 |
-| Duration | 40 min to 2 h | 1.26 s per batch, plus retries and the 4 s fixed cost per request observed |
-| Downloaded bytes | 100 to 150 MB of CSV | 5 columns, one of them a string |
-| Stored bytes | 20 to 40 MB of Parquet | dictionary-encoded string column, 4 numeric columns |
-| Storage | under `<DATA_DIR>/DR4/enrichment/acq02/` | outside Git, beside the catalogue |
+| Duration | 40 min to 2 h | 1.26 s per batch, plus retries and the 4 s fixed cost per request |
+| Downloaded bytes | 100 to 150 MB of JSON | 5 columns, one of them a string |
+| Stored bytes | 20 to 40 MB of Parquet | dictionary-encoded string, 4 numeric columns |
 | Requests | 1 865 | far below `MAX_ACQUISITION_REQUESTS = 20 000` |
 
-Risks, and what each one costs:
+Risks: a batch timeout (recorded, resumed), rate limiting (backoff, resume),
+column drift (the batch fails loudly), a wrong join (refused by the checks), a
+partial run (the merged file is only written when the coverage is complete).
 
-- **Timeout on a batch.** 60 s per request, 3 attempts, then the batch is
-  recorded as failed and the run continues. No batch is lost silently.
-- **Rate limiting.** The loop sleeps between batches and honours a 429 with a
-  growing delay. A pass can always be resumed.
-- **Resume after interruption.** One Parquet file per batch, named by the first
-  identifier of the batch. An existing file is skipped, so a rerun costs only
-  the missing batches. This is the same rule as the catalogue acquisition.
-- **Column drift.** The schema was read on 9 December 2026. If a column
-  disappears, the batch fails loudly; nothing is filled with a default.
-- **Wrong join.** Every returned row is kept only if its `source_id` is in the
-  requested batch, and the final table is checked for duplicates and for a
-  row count equal to the local catalogue. A partial join is refused.
-- **No overwrite.** The new columns live in a separate Parquet file, joined at
-  load time or by a later merge. `gaia_dr4_full_sky_100pc.parquet` is never
-  rewritten.
+## 7. Analysis after the acquisition
 
-## 6. What the enrichment unlocks
+`tools/audit_dr4_origin.py` reads the catalogue and the enrichment and writes
+`<DATA_DIR>/audits/dr4_origin/report.json`:
 
-1. The audit's population A becomes a named origin instead of an inference.
-2. The distance qualification gains a decisive input: a Source Environment row
-   can be labelled "astrometry not from the nominal AGIS module" instead of
-   "quality undetermined".
-3. A DR3-comparable sample becomes possible without new data: ESA's own
-   guidance is to restrict to `all_source_astrometry` when a comparison with
-   earlier releases is wanted.
-4. `astrometric_sigma5d_max` gives a quality scale for the rows without `ruwe`.
+- count, share, magnitude, parallax, formal error, distance, solution types and
+  indicator availability for each `astrometry_origin`;
+- kept and excluded counts per origin for the four profiles;
+- origin breakdown of the 30 densest level-5 cells, and the density of each cell
+  with the Source Environment rows removed;
+- DR3/DR4 comparison restricted to `all_source_astrometry`, with the pairs above
+  one arcsecond re-measured after moving both positions to the DR4 epoch.
 
-## 7. Decision required
+## 8. Status
 
-The plan is ready and the probe is done. The acquisition is **not started**: it
-touches the network for about an hour and adds a file to the data directory.
-It needs an explicit validation, as the standing rule requires for any
-acquisition.
+The tool and its tests are in place. The acquisition is **not started**: it
+touches the network for about an hour and writes a file in the data directory.
+It needs the backup of section 2 of the mission brief and an explicit go-ahead.

@@ -199,7 +199,36 @@ estimated anywhere in this project, and the distance qualification in
 [`science.md`](science.md#18-distance-qualification) does not pretend to give
 one.
 
-### 5.2 Sources with few visibility periods
+### 5.2 The 68 % statistic, resolved
+
+The DR4-04 report wrote that 68 % of the sources with at least ten visibility
+periods have a `ruwe`. That sentence contradicts the same report, which says
+that every source with a positive period count has one. The denominators were
+recomputed on the catalogue (9 December 2026):
+
+| Quantity | Count | Share |
+| --- | ---: | ---: |
+| Rows with `visibility_periods_used ≥ 10` | 538 251 | — |
+| Of those, with a published `ruwe` | 538 247 | **99.9993 %** |
+| Of those, without a `ruwe` | 4 | 0.0007 % |
+| Rows with a published `ruwe` | 788 188 | 42.27 % of the catalogue |
+| Rows with a positive period count | 788 199 | — |
+| Rows with a positive period count **and** ≥ 10 periods | 538 251 | 68.29 % of 788 199 |
+
+The 68 % is real, but it is not the share of sources with a `ruwe`. It is the
+share of the sources **that have a `ruwe`** which also have at least ten
+periods: 538 251 / 788 199 = 68.29 %. The DR4-04 sentence inverted the ratio.
+There is no contradiction: `ruwe` is published for 538 247 of the 538 251
+sources with ten periods or more, and the four exceptions are part of the
+eleven sources with a positive period count and no `ruwe`.
+
+The official rule, quoted in full from the DR4 data model: "The ruwe is set to
+null for sources that only have a two-parameter solution (N = 2)." The DR4
+extract is consistent with it and with the Source Environment rows having no
+AGIS solution: no row with zero periods publishes a `ruwe`, and no row with a
+`ruwe` has zero periods.
+
+### 5.3 Sources with few visibility periods
 
 | `visibility_periods_used` | Sources | Median distance |
 | --- | ---: | ---: |
