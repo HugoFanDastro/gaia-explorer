@@ -399,6 +399,8 @@ async def switch_release(request: Request):
             detail="Le champ custom n'a de sens qu'avec le profil custom."
         )
 
+    hits_before = manager.cache_stats()["hits"]
+
     try:
 
         state = manager.activate(release_name, profile_name, custom)
@@ -417,7 +419,17 @@ async def switch_release(request: Request):
 
     apply_state(request.app, state)
 
-    return state.metadata
+    # Le temps de basculement et son origine (construction ou etat deja
+    # prepare) sont publies : un chiffre sans son mode n'est pas une mesure.
+    payload = dict(state.metadata)
+
+    payload["switch"] = {
+        "cache_hit": manager.cache_stats()["hits"] > hits_before,
+        "timings": dict(state.timings),
+        "state_cache": manager.cache_stats()
+    }
+
+    return payload
 
 
 @app.get("/api/profiles")

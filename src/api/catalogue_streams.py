@@ -41,11 +41,19 @@ BINARY_PROTOCOL_VERSION = 1
 # generation id below then changes too, and every client cache is invalidated.
 CATALOGUE_DERIVATION_VERSION = 2
 
-#: Measured on the 372 226-source catalogue: level 6 takes 0.42 s and produces
-#: 15.10 MB for 20.47 MB of buffers, level 9 takes 0.90 s for 14.94 MB. Half a
-#: second of startup for 1 % of payload is not worth it, so level 6 is kept.
-#: The five streams are compressed in parallel.
-COMPRESSION_LEVEL = 6
+#: Level chosen by measurement (DR4-08), on the real DR4 buffers:
+#:
+#: | level | positions 22.4 MB | kinematics 22.4 MB |
+#: | ---: | --- | --- |
+#: | 1 | 0.35 s, 23.77 MB | 0.29 s, 23.64 MB |
+#: | 3 | 0.50 s, 20.39 MB | 0.69 s, 20.96 MB |
+#: | 6 | 0.72 s, 20.39 MB | 0.78 s, 20.96 MB |
+#:
+#: Level 3 produces the same bytes as level 6 with about 30 % less CPU, and
+#: level 1 saves another 30 % of CPU for 17 % more bytes. The switch is bound by
+#: the slowest stream, so level 3 is the best compromise; the streams are
+#: compressed in parallel.
+COMPRESSION_LEVEL = 3
 
 #: Private browser cache: the URL carries the generation, so the bytes for a
 #: given URL can never change. Seven days matches a catalogue that is rebuilt
@@ -96,16 +104,24 @@ class PreparedStream:
         return self.content_sha256[:32]
 
 
-def build_catalogue(stars):
+def build_catalogue(stars, timings=None):
     """Derive coordinates, photometry and kinematics, then the five buffers.
 
     The input frame is not modified. Returns the enriched catalogue (the
     search, detail and ranking routes read its columns) and one contiguous
     NumPy array per stream. The checks that the previous inline code performed
     are unchanged: coordinate count, finite positions, finite velocities.
+
+    When a ``timings`` dict is given, the derivation cost (coordinates,
+    photometry, kinematics) is written to ``derive_s`` and the array packing to
+    ``pack_s``, so a switch can be read phase by phase instead of as one block.
     """
 
+    import time as _time
+
     source_count = len(stars)
+
+    derive_start = _time.perf_counter()
 
     enriched = compute_coordinates(stars)
 
@@ -157,6 +173,14 @@ def build_catalogue(stars):
             "Vitesses cinematiques non finies."
         )
 
+    if timings is not None:
+        timings["derive_s"] = round(
+            _time.perf_counter() - derive_start,
+            3
+        )
+
+        pack_start = _time.perf_counter()
+
     kinematics = np.ascontiguousarray(
         np.column_stack([
             velocities,
@@ -203,6 +227,9 @@ def build_catalogue(stars):
         "scientific": scientific,
         "origins": origins
     }
+
+    if timings is not None:
+        timings["pack_s"] = round(_time.perf_counter() - pack_start, 3)
 
     for name, array in buffers.items():
 

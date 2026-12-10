@@ -224,7 +224,14 @@ def test_manager_starts_on_dr3_and_switches_to_dr4(manager):
     assert manager.active is second
 
 
-def test_switch_releases_the_previous_catalogue(manager):
+def test_switch_keeps_at_most_one_previous_state_within_budget(manager):
+    """DR4-08 : au plus un etat inactif, dans le budget mesure.
+
+    Le contrat n'est plus « l'ancien catalogue est libere immediatement » mais
+    « au plus un etat inactif est garde, et seulement s'il tient dans le
+    budget ». Un troisieme basculement ne peut donc pas accumuler trois
+    catalogues en memoire.
+    """
 
     manager.activate("DR3", "raw")
     previous = manager.active.catalogue
@@ -235,7 +242,57 @@ def test_switch_releases_the_previous_catalogue(manager):
     del previous
     gc.collect()
 
+    # Un etat inactif au plus, mesurables : l'ancien est garde pour un retour
+    # immediat, et le nombre d'entrees vaut 0 ou 1.
+    assert reference() is not None
+    assert manager.cache_stats()["entries"] <= 1
+    assert manager.cache_stats()["bytes"] <= manager.cache_stats()["budget_bytes"]
+
+    # Un troisieme basculement remplace l'entree, il ne l'ajoute pas.
+    manager.activate("DR3", "raw")
+
+    assert manager.cache_stats()["entries"] <= 1
+
+
+def test_switch_releases_the_previous_catalogue_without_cache(
+    monkeypatch,
+    catalogues
+):
+    """Le cache se desactive : l'ancien catalogue est alors libere."""
+
+    monkeypatch.setattr(
+        "src.api.release_runtime.STATE_CACHE_ENABLED",
+        False
+    )
+
+    manager = ReleaseManager(
+        loader=load_cache,
+        paths=catalogues,
+        record_benchmarks=False
+    )
+
+    manager.activate("DR3", "raw")
+
+    previous = manager.active.catalogue
+    reference = weakref.ref(previous)
+
+    manager.activate("DR4", "raw")
+
+    del previous
+    gc.collect()
+
     assert reference() is None
+    assert manager.cache_stats()["entries"] == 0
+
+
+def test_a_repeated_selection_does_not_rebuild(manager):
+    """Meme release et meme profil : aucun travail, meme objet."""
+
+    first = manager.activate("DR4", "raw")
+    second = manager.activate("DR4", "raw")
+
+    assert second is first
+    assert manager.cache_stats()["hits"] >= 1
 
 
 def test_profiles_are_refused_for_dr3(manager):

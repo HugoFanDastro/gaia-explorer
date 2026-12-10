@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import gc
 import json
+import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -38,6 +39,7 @@ from config.releases import DR3, DR4, get_release
 from config.settings import RAW_DIR
 from src.api.catalogue_streams import (
     BINARY_PROTOCOL_VERSION,
+    CATALOGUE_DERIVATION_VERSION,
     IMMUTABLE_CACHE_CONTROL,
     STREAM_NAMES,
     build_catalogue,
@@ -68,6 +70,18 @@ BENCHMARK_KIND = "release_switch"
 INTEGRATED_RELEASES = ("DR3", "DR4")
 
 RADIUS_PC = 100
+
+#: Budget of the prepared-state cache, in bytes. One inactive state is kept at
+#: most: a revisit to the release or profile that was active just before costs
+#: no rebuild at all. The budget is measured on the state itself (frame arrays
+#: plus served streams), never estimated, and `GAIA_STATE_CACHE=0` disables the
+#: cache. A state larger than the budget is never kept, so a large catalogue
+#: cannot silently double the memory of the process.
+STATE_CACHE_BUDGET_BYTES = int(
+    os.environ.get("GAIA_STATE_CACHE_BYTES", str(900 * 1024 * 1024))
+)
+
+STATE_CACHE_ENABLED = os.environ.get("GAIA_STATE_CACHE", "1") != "0"
 
 
 def catalogue_path_for(release) -> Path:
@@ -161,7 +175,13 @@ class ReleaseManager:
         self._digests = {}
         self._lock = threading.Lock()
         self._active = None
+        self._active_key = None
         self._switches = 0
+        self._cache_key = None
+        self._cache_state = None
+        self._cache_bytes = 0
+        self._cache_hits = 0
+        self._cache_rebuilds = 0
 
     # ------------------------------------------------------------------ read
 
@@ -243,11 +263,53 @@ class ReleaseManager:
 
         try:
 
+            key = self._state_key(release.name, definition.name, custom)
+
+            # Refaire la meme selection ne reconstruit rien : le catalogue
+            # actif est deja exactement celui-la.
+            if self._active is not None and self._active_key == key:
+
+                self._cache_hits += 1
+
+                return self._active
+
+            # Etat deja prepare par un basculement precedent : on le remet en
+            # service tel quel, octets servis compris.
+            if key is not None and key == self._cache_key:
+
+                state = self._cache_state
+
+                previous = self._active
+                previous_key = self._active_key
+
+                self._active = state
+                self._active_key = key
+                self._cache_state = None
+                self._cache_key = None
+                self._cache_bytes = 0
+                self._switches += 1
+                self._cache_hits += 1
+
+                self._admit(previous, previous_key)
+
+                self._record(previous, state)
+
+                del previous
+                gc.collect()
+
+                return state
+
             state = self._build(release, definition.name, custom)
 
             previous = self._active
+            previous_key = self._active_key
+
             self._active = state
+            self._active_key = key
             self._switches += 1
+            self._cache_rebuilds += 1
+
+            self._admit(previous, previous_key)
 
             self._record(previous, state)
 
@@ -259,6 +321,83 @@ class ReleaseManager:
         finally:
 
             self._lock.release()
+
+    # ------------------------------------------------------------ memory
+
+    def _state_key(self, release_name, profile_name, custom):
+        """Identite complete d'un etat prepare.
+
+        Les octets servis ne dependent que de ces elements : le catalogue et
+        son empreinte, le profil et ses regles, la version des transformations
+        et celle du protocole. Chacun d'eux change la cle, donc aucun cache ne
+        peut survivre a un changement de donnee ou de code de derivation.
+        """
+
+        path = self._paths.get(release_name)
+
+        if path is None:
+            return None
+
+        custom_key = ""
+
+        if custom:
+            custom_key = json.dumps(custom, sort_keys=True)
+
+        return (
+            release_name,
+            profile_name,
+            custom_key,
+            CATALOGUE_DERIVATION_VERSION,
+            BINARY_PROTOCOL_VERSION,
+            self._digest(release_name, path)
+            if self._validate_files
+            else str(path)
+        )
+
+    @staticmethod
+    def _state_bytes(state):
+
+        served = sum(len(stream.raw) for stream in state.streams.values())
+
+        return int(state.metadata.get("catalogue_memory_bytes", 0)) + served
+
+    def _admit(self, state, key):
+        """Garde au plus un etat inactif, dans le budget mesure."""
+
+        self._cache_state = None
+        self._cache_key = None
+        self._cache_bytes = 0
+
+        if not STATE_CACHE_ENABLED or state is None or key is None:
+            return
+
+        size = self._state_bytes(state)
+
+        if size > STATE_CACHE_BUDGET_BYTES:
+            return
+
+        self._cache_state = state
+        self._cache_key = key
+        self._cache_bytes = size
+
+    def cache_stats(self):
+
+        return {
+            "enabled": STATE_CACHE_ENABLED,
+            "budget_bytes": STATE_CACHE_BUDGET_BYTES,
+            "entries": 0 if self._cache_state is None else 1,
+            "bytes": self._cache_bytes,
+            "cached_release": (
+                None if self._cache_state is None
+                else self._cache_state.release
+            ),
+            "cached_profile": (
+                None if self._cache_state is None
+                else self._cache_state.profile
+            ),
+            "hits": self._cache_hits,
+            "rebuilds": self._cache_rebuilds
+        }
 
     # ----------------------------------------------------------------- build
 
@@ -349,13 +488,15 @@ class ReleaseManager:
             }
 
         build_start = time.perf_counter()
-        stars, buffers = build_catalogue(stars)
+        stars, buffers = build_catalogue(stars, timings)
         timings["buffers_s"] = round(time.perf_counter() - build_start, 3)
 
         # Qualification de la distance, par source. Elle ne change aucune
         # valeur : elle ajoute une lecture documentee des indicateurs publies,
         # pour que l'inspecteur puisse dire ce que vaut la distance.
+        quality_start = time.perf_counter()
         quality_levels, quality_report = classify_distance_quality(stars)
+        timings["quality_s"] = round(time.perf_counter() - quality_start, 3)
 
         if quality_levels is not None:
             stars["distance_quality"] = quality_levels
