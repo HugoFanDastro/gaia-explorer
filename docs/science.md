@@ -887,3 +887,45 @@ does not state the nature of the two objects.
 The epoch propagation is checked against the archive: on the six pairs where the
 official table names the same identifier, the two separations agree to
 0.0002″–0.0095″ on values near 1.1″, better than 1 %.
+
+## 21. Density measures and display gain (DR4-08)
+
+**Angular density.** Sources are counted in cells of `Δ` degrees of right
+ascension and declination. A cell is not one square degree: it covers the band
+between two declinations, so its area is
+
+```
+A(δ₁, δ₂) = (180/π) · Δ · (sin δ₂ − sin δ₁)   [deg²]
+```
+
+with δ the declination in radians inside the sine. The density served is
+`count / A`. At the equator a 1° cell covers 0.99999 deg²; at 60° about 0.5 deg²;
+between 89° and 90° it covers 0.0087 deg². The map therefore treats a polar cell
+as what it is: a small piece of sky, whose count is noisy. Classes are
+logarithmic over 0..255 from the maximum density of the served population. The
+reference population is the active profile before the interface filters, and the
+legend publishes its count.
+
+**Volumetric density.** Sources are counted in cubic voxels of 5 pc on a 40³ grid
+centred on the Sun and bounded at ±100 pc. The distance comes from the inverted
+parallax without correction, so the estimate inherits the Lutz-Kelker bias; a
+voxel that crosses the 100 pc boundary is under-counted; and no selection
+correction is applied. It is an estimate, never a measured local density.
+
+**Exploration gain.** The sky is drawn with additive blending, so the brightness
+of a region is the sum of the sprites that cover it. With the same exposure, a
+profile that keeps `N` sources carries about `N` times less light than the raw
+catalogue. The exploration mode multiplies the **opacity** by
+
+```
+gain = clamp(sqrt(N_reference / N), 1, 2),   N_reference = 1 864 797
+```
+
+and nothing else: no magnitude, no position, no size, no colour. The reference
+mode sets the gain to 1 and keeps the Pogson law of the variant. The value is
+printed in the panel, so no reader can mistake it for a photometric result.
+
+**Fragment cost.** The covered area of a point grows as the square of its size.
+The faint visibility floor is capped at 1.6 px, which bounds the covered area at
+2.56 times a one-pixel point instead of 5.8 times at 2.4 px. The frame rate of
+the point cloud is bound by these fragments, not by the vertex count.
