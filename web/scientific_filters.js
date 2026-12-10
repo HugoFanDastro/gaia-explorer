@@ -409,10 +409,10 @@ if (visibility[i] !== nextVisibility) {
 
 }
 
+        // La ligne « Apres filtres » ne porte que son effectif : le total du
+        // catalogue a sa propre ligne, dans le meme bloc (DR4-08).
         countLabel.textContent =
-            retainedCount.toLocaleString("fr-FR") +
-            " / " +
-            count.toLocaleString("fr-FR");
+            retainedCount.toLocaleString("fr-FR");
 
         percentLabel.textContent =
             (

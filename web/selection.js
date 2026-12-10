@@ -10,6 +10,8 @@ import {
     worldUnitsPerCssPixel
 } from "./scene_scale.js";
 
+import { currentDensityAt } from "./density_mode.js";
+
 const SELECTION_TIMEOUT_MS = 5000;
 
 /** Sphere de selection : rayon en pixels CSS, borne et discret (DA-R14). */
@@ -255,6 +257,21 @@ if (timeController && selectedPosition) {
                 "Origine astrométrique",
                 data.astrometry.label,
                 data.astrometry.definition
+            );
+
+        }
+
+        // Densite locale (DR4-08) : lue dans le mode densite actif, avec son
+        // unite et sa resolution. Elle n'existe pas quand le mode est
+        // desactive, et elle vaut pour la population du profil, avant filtres.
+        const localDensity = currentDensityAt(data.index);
+
+        if (localDensity) {
+
+            addRow(
+                "Densité locale",
+                format(localDensity.value, 3) + " " + localDensity.unit,
+                localDensity.area + " — " + localDensity.caveat
             );
 
         }

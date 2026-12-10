@@ -14,6 +14,8 @@ import { createStellarMaterial } from "./stellar_material.js?v=2";
 import { setupPhotometricControls } from "./photometric_controls.js";
 import { setupDensityControls } from "./density_controls.js";
 import { setupScientificFilters } from "./scientific_filters.js";
+import { setupEffectifsReport } from "./effectifs.js";
+import { setupRenderMode } from "./render_mode.js";
 import { setupHRDiagram } from "./hr_diagram.js";
 import { setupDistanceTool } from "./distance_tool.js";
 import { decodeKinematicData } from "./kinematic_data.js";
@@ -225,6 +227,25 @@ async function main() {
 
     };
 
+    // DR4-08 : l'attente est nommee, et l'origine du temps est dite. Le serveur
+    // a deja prepare le catalogue quand la page se charge apres une bascule ;
+    // tout ce qui est affiche ici se passe donc dans le navigateur.
+    const phaseElement = document.getElementById("load-phase");
+
+    const phase = text => {
+
+        setStatus(text);
+
+        if (phaseElement) {
+            phaseElement.textContent = text;
+        }
+
+    };
+
+    document.body.dataset.loadPhase = "start";
+
+    window.__gaiaBooted = true;
+
     const fpsLabel =
         document.getElementById("fps-label");
 
@@ -298,7 +319,7 @@ async function main() {
     // metadonnees nomme chaque flux pour la generation lue. Un flux perdu est
     // retente une fois ; un changement de generation demande un rechargement.
 
-    setStatus("Catalogue : metadonnees…");
+    phase("Métadonnées du catalogue…");
 
     const metadataResponse = await fetch(
         "/api/metadata",
@@ -542,14 +563,26 @@ async function main() {
 
     const material = createStellarMaterial(renderer);
 
-    setupPhotometricControls(material);
+    // L'effectif dessine depend de la magnitude limite : le controleur
+    // photometrique previent ce rappel a chaque changement.
+    const photometricHooks = { onChange: null };
+
+    setupPhotometricControls(material, {
+        onChange: () => photometricHooks.onChange?.()
+    });
+
+    // Mode de rendu : le gain d'opacite depend de l'effectif servi, donc du
+    // profil. Il est applique des la creation du materiau, avant la premiere
+    // image, pour qu'aucune image intermediaire ne soit sous-exposee.
+    setupRenderMode(material, metadata);
 
     // Mode densite : il ne change que la couleur d'affichage.
     setupDensityControls(
         geometry,
         material,
         positions,
-        metadata.source_count
+        metadata.source_count,
+        metadata
     );
 
     // Effectifs cinematiques : trois categories distinctes, affichees avec
@@ -772,7 +805,7 @@ async function main() {
 
     performance.mark("gaia:first-frame");
 
-    setStatus("Etoiles affichees · donnees scientifiques…");
+    phase("Étoiles affichées · flux scientifiques…");
 
     // Flux differes : seuls les outils scientifiques les lisent.
 
@@ -793,8 +826,8 @@ async function main() {
             received += value;
         }
 
-        setStatus(
-            "Donnees scientifiques : " +
+        phase(
+            "Flux scientifiques : " +
             Math.min(
                 100,
                 Math.round(100 * received / dataBytes)
@@ -923,6 +956,21 @@ async function main() {
         timeController
     );
 
+    // Effectifs distincts (DR4-08) : catalogue, profil, apres filtres et
+    // sources reellement dessinees depuis le Soleil.
+    const effectifs = setupEffectifsReport({
+        metadata,
+        magnitudes,
+        magnitudeValid,
+        distances: scientificData,
+        filters: scientificFilters,
+        magnitudeLimit: () => Number(
+            document.getElementById("magnitude-limit")?.value
+        )
+    });
+
+    photometricHooks.onChange = effectifs.refresh;
+
     distanceTool = setupDistanceTool(
         scene,
         camera,
@@ -1014,8 +1062,11 @@ async function main() {
 
     catalogueReady = true;
 
+    window.__gaiaReady = true;
+    window.__gaiaClearWatchdog?.();
+
     if (!contextLost) {
-        setStatus("Catalogue chargé");
+        phase("Catalogue affiché et outils prêts");
     }
 
     // Adaptation de la fenetre

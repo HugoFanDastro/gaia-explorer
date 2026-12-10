@@ -135,3 +135,92 @@ test("Densite : des positions invalides sont refusees", () => {
     );
 
 });
+
+/* ===== DR4-08 : surface reelle et densite localisee ===== */
+
+import {
+    cellAreaDeg2,
+    angularDensity,
+    densityGridFor,
+    setCurrentDensity,
+    currentDensityAt
+} from "../density_mode.js";
+
+test("Surface : une cellule de 1° vaut 1 deg² à l'équateur", () => {
+
+    // La sphere n'est pas plate : une bande de 1° a l'equateur vaut
+    // 0,99999 deg², pas exactement 1.
+    assert.ok(Math.abs(cellAreaDeg2(1, -0.5, 0.5) - 1) < 1e-4);
+
+    // A 60°, la surface est divisée par deux.
+    const mid = cellAreaDeg2(1, 59.5, 60.5);
+
+    assert.ok(Math.abs(mid - 0.5) < 0.01);
+
+});
+
+test("Surface : une cellule polaire est bien plus petite que 1 deg²", () => {
+
+    const pole = cellAreaDeg2(1, 89, 90);
+
+    assert.ok(pole > 0);
+    assert.ok(pole < 0.02);
+
+    // Le pole et l'equateur ne peuvent pas partager la meme surface.
+    assert.ok(pole < cellAreaDeg2(1, -0.5, 0.5) / 50);
+
+});
+
+test("Densite angulaire : la densité divise par la surface réelle", () => {
+
+    // Une source près de l'équateur, une près du pôle : même comptage dans
+    // chaque cellule, mais la cellule polaire est plus petite, donc plus dense.
+    const data = positions([
+        [10, 0, 0.05],
+        [0.1, 0.1, 10]
+    ]);
+
+    const grid = angularDensity(data, 2, 1.0);
+
+    assert.equal(grid.mode, "angular");
+    assert.ok(grid.values[0] > 0);
+    assert.ok(grid.values[1] > grid.values[0]);
+
+});
+
+test("Densite : la grille complète publie unité, bornes et résolution", () => {
+
+    const data = positions([[10, 0, 0], [11, 0, 0], [0, 10, 0]]);
+
+    const grid = densityGridFor("angular", data, 3);
+
+    assert.equal(grid.unit, "sources par degré carré");
+    assert.equal(grid.cellDeg, 1);
+    assert.ok(grid.maximum > 0);
+    assert.ok(grid.maximum >= grid.minimum);
+    assert.ok(grid.cells >= 2);
+    assert.match(grid.area, /RA\/Dec/);
+
+});
+
+test("Densité locale : lue seulement quand un mode est actif", () => {
+
+    assert.equal(currentDensityAt(0), null);
+
+    const data = positions([[10, 0, 0]]);
+    const grid = densityGridFor("angular", data, 1);
+
+    setCurrentDensity(grid, 1);
+
+    const local = currentDensityAt(0);
+
+    assert.equal(local.mode, "angular");
+    assert.ok(local.value > 0);
+    assert.equal(local.population, 1);
+    assert.equal(currentDensityAt(5), null);
+
+    setCurrentDensity(null);
+
+    assert.equal(currentDensityAt(0), null);
+
+});

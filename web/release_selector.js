@@ -12,6 +12,11 @@
  * why, and the counts come from the server, never from a local guess.
  */
 
+import {
+    readPreference,
+    writePreference
+} from "./graphics_preferences.js";
+
 const PROFILE_LABELS = {
     raw: "Brut",
     standard: "Standard",
@@ -95,11 +100,100 @@ export function setupReleaseSelector() {
     profileLabel.append(element("span", "", "Profil de qualité"));
     profileLabel.append(profileSelect);
 
-    container.append(releaseLabel, profileLabel, status, report);
+    // En-tete repliable : le panneau occupait une grande partie de la hauteur
+    // disponible et ecrasait l'inspecteur. Replie, il ne garde que cette
+    // ligne, et l'espace rendu est remesure par atlas_shell.js.
+    const head = element("div", "release-head");
+
+    const headTitle = element("b", "", "Release et profil");
+
+    const collapseButton = element("button");
+    collapseButton.type = "button";
+    collapseButton.id = "release-collapse";
+    collapseButton.setAttribute("aria-controls", "release-body");
+
+    const collapseIcon = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "svg"
+    );
+
+    collapseIcon.setAttribute("class", "ic");
+    collapseIcon.setAttribute("aria-hidden", "true");
+
+    const collapseUse = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "use"
+    );
+
+    collapseUse.setAttribute("href", "#i-chv");
+
+    collapseIcon.append(collapseUse);
+    collapseButton.append(collapseIcon);
+    head.append(headTitle, collapseButton);
+
+    // Resume visible quand le panneau est replie : la release, le profil et,
+    // s'il y en a un, l'avertissement restent lisibles sans deplier.
+    const summary = element("p", "release-summary");
+    summary.id = "release-summary";
+
+    const body = element("div", "release-body");
+    body.id = "release-body";
+    body.append(releaseLabel, profileLabel, status, report);
+
+    container.append(head, summary, body);
 
     let releases = [];
     let profiles = [];
     let switching = false;
+
+    // Etat replie memorise : une session qui commence panneau ferme le
+    // retrouve ferme, et l'inspecteur reprend la hauteur correspondante.
+    let open = readPreference("releasePanelOpen");
+
+    function applyPanelState() {
+
+        container.classList.toggle("collapsed", !open);
+        container.dataset.open = open ? "true" : "false";
+
+        summary.hidden = open;
+
+        collapseButton.setAttribute(
+            "aria-expanded",
+            open ? "true" : "false"
+        );
+
+        collapseButton.setAttribute(
+            "aria-label",
+            open
+                ? "Replier le panneau release et profil"
+                : "Déplier le panneau release et profil"
+        );
+
+        collapseButton.title = collapseButton.getAttribute("aria-label");
+
+        document.getElementById("release-toggle")?.setAttribute(
+            "aria-expanded",
+            open ? "true" : "false"
+        );
+
+        writePreference("releasePanelOpen", open);
+
+    }
+
+    function togglePanel(next = null) {
+
+        open = next === null ? !open : Boolean(next);
+
+        applyPanelState();
+
+    }
+
+    collapseButton.addEventListener("click", () => togglePanel());
+
+    document.getElementById("release-toggle")?.addEventListener(
+        "click",
+        () => togglePanel()
+    );
 
     function currentRelease() {
 
@@ -166,22 +260,35 @@ export function setupReleaseSelector() {
 
         const counts = active.counts;
 
+        const activeLabel = PROFILE_LABELS[active.name] ?? active.name;
+
         if (!counts || !Number.isFinite(counts.kept)) {
 
             status.textContent =
-                "Profil " + (PROFILE_LABELS[active.name] ?? active.name) +
+                "Profil " + activeLabel +
                 " : indisponible pour cette release.";
+
+            summary.textContent =
+                (releaseSelect.value || "Catalogue") + " · " + activeLabel;
 
             return;
 
         }
 
-        const label = PROFILE_LABELS[active.name] ?? active.name;
+        const label = activeLabel;
 
         status.textContent =
             "Profil " + label + " actif · " +
             formatInteger(counts.kept) + " sources retenues sur " +
             formatInteger(counts.total) + ".";
+
+        // Resume replie : la selection active et l'avertissement eventuel
+        // restent visibles, sans deplier le panneau.
+        summary.textContent =
+            (releaseSelect.value || "Catalogue") + " · " + label +
+            (active.experimental && active.warning
+                ? " · avertissement"
+                : "");
 
         const lines = [
             ["Sources totales", formatInteger(counts.total)],
@@ -207,7 +314,11 @@ export function setupReleaseSelector() {
         // qualite" confondrait les deux.
         const details = element("details", "release-split");
 
-        details.append(element("summary", "", "Répartition des exclusions"));
+        details.append(element(
+            "summary",
+            "",
+            "Détail du profil et des exclusions"
+        ));
 
         const split = [
             [
@@ -244,6 +355,17 @@ export function setupReleaseSelector() {
             "il rend le critère indécidable."
         ));
 
+        // La lecture du profil est scientifique, donc gardee : elle est
+        // seulement repliee avec le detail, pour que le panneau ne prenne pas
+        // la hauteur des autres panneaux (DR4-08).
+        details.append(element(
+            "p",
+            "note release-note",
+            "Le profil Brut est une sélection par parallaxe mesurée " +
+            "(≥ 10 mas et ≥ 10 fois son incertitude formelle), pas un " +
+            "recensement exhaustif des étoiles à moins de 100 pc."
+        ));
+
         report.append(details);
 
         // Avertissement du profil experimental : court, non intrusif, et
@@ -257,14 +379,6 @@ export function setupReleaseSelector() {
             ));
 
         }
-
-        report.append(element(
-            "p",
-            "note release-note",
-            "Le profil Brut est une sélection par parallaxe mesurée " +
-            "(≥ 10 mas et ≥ 10 fois son incertitude formelle), pas un " +
-            "recensement exhaustif des étoiles à moins de 100 pc."
-        ));
 
     }
 
@@ -309,6 +423,7 @@ export function setupReleaseSelector() {
 
         renderProfiles();
         renderReport();
+        applyPanelState();
 
     }
 

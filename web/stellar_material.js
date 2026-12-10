@@ -78,6 +78,16 @@ export function createStellarMaterial(renderer) {
                 value: 0.0
             },
 
+            // Gain de champ (DR4-08) : 1 en rendu de reference. En rendu
+            // d'exploration, il releve l'opacite quand la population servie
+            // est petite (Standard, Strict), pour que la meme exposition donne
+            // une lisibilite comparable. C'est une amplification esthetique
+            // nommee, appliquee a l'opacite seule : ni la magnitude, ni la
+            // position, ni la taille ne changent.
+            uFieldGain: {
+                value: 1.0
+            },
+
             ...Object.fromEntries(
                 Object.entries(profile).map(
                     ([name, value]) => [name, { value }]
@@ -141,6 +151,8 @@ export function createStellarMaterial(renderer) {
             uniform float uFaintAlpha;
 
             uniform float uFaintSize;
+
+            uniform float uFieldGain;
 
             varying vec3 vColor;
 
@@ -234,7 +246,9 @@ export function createStellarMaterial(renderer) {
                     ) * uPixelRatio;
 
                     vOpacity = clamp(
-                        uOpacityGain * pow(brightness, uOpacityGamma),
+                        uOpacityGain *
+                        pow(brightness, uOpacityGamma) *
+                        uFieldGain,
                         uAlphaMin,
                         uAlphaMax
                     );
@@ -257,9 +271,12 @@ export function createStellarMaterial(renderer) {
                             uFaintAlpha * faint
                         );
 
+                        // Le gain de taille est borne : le cout par image
+                        // est proportionnel a la surface des sprites, et
+                        // 2,4 px coutait 5,8 fois un point d'un pixel.
                         gl_PointSize = max(
                             gl_PointSize,
-                            uFaintSize * faint * uPixelRatio
+                            min(uFaintSize * faint, 1.6) * uPixelRatio
                         );
 
                     }

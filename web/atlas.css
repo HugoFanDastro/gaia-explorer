@@ -363,7 +363,8 @@ button {
     position: fixed;
     right: var(--gutter);
     top: calc(18px + var(--sat));
-    padding: 7px 12px;
+    max-width: calc(100vw - var(--insp) - 3 * var(--gutter));
+    padding: 4px 6px 4px 12px;
     font: 400 11px var(--f-mono);
     color: var(--mist);
     z-index: 40;
@@ -711,6 +712,10 @@ kbd {
     overflow: auto;
     padding: 14px 16px 18px;
     flex: 1;
+    /* DR4-08 : sans `min-height: 0`, un element flex en colonne refuse de
+       descendre sous la hauteur de son contenu : le panneau ne defilait pas et
+       le bas des controles etait coupe. */
+    min-height: 0;
     scrollbar-width: thin;
     scrollbar-color: var(--line) transparent;
     overscroll-behavior: contain;
@@ -768,7 +773,10 @@ dl.kv dd {
     overflow-wrap: anywhere;
 }
 
-.source-row {
+/* DR4-08 : `display: contents` n'est valable que dans la grille de la fiche
+   stellaire. Applique aussi au rapport de profil, il laissait les libelles et
+   les valeurs s'enchainer sur une seule ligne (« Sources totales1 864 797 »). */
+#source-details > .source-row {
     display: contents;
 }
 
@@ -1087,11 +1095,9 @@ input[type="range"]:disabled {
     display: none;
 }
 
-#filter-count {
-    font-size: 26px;
-    line-height: 1.15;
-    font-variant-numeric: tabular-nums;
-}
+/* DR4-08 : l'effectif filtre est une ligne du bloc « Effectifs », il porte la
+   meme typographie que ses voisins. L'ancienne regle par identifiant (26 px)
+   l'emportait sur `.eff-v` et faisait deborder le panneau. */
 
 table {
     width: 100%;
@@ -2122,12 +2128,124 @@ html:not([data-type="a"]) #brand i {
     position: fixed;
     right: var(--gutter);
     top: calc(54px + var(--sat));
-    width: 224px;
-    padding: 10px 12px 9px;
+    width: 236px;
+    /* Un selecteur dont l'option la plus longue est longue elargit un flex
+       item : sans ces deux bornes, le panneau debordait sur la recherche. */
+    max-width: calc(100vw - 2 * var(--gutter));
+    max-height: calc(100vh - 54px - var(--bh) - var(--gutter) - var(--sab));
+    padding: 8px 10px 8px;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 7px;
     z-index: 39;
+}
+
+#release-panel select {
+    min-width: 0;
+    width: 100%;
+}
+
+/* Repli complet : le panneau ne garde que son en-tete, et l'espace repris
+   par les autres panneaux est mesure a l'execution (atlas_shell.js). */
+#release-panel.collapsed {
+    padding: 4px 6px;
+    gap: 0;
+}
+
+#release-panel.collapsed .release-body {
+    display: none;
+}
+
+.release-body {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+}
+
+.release-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.release-head b {
+    font: 500 10px/1 var(--f-ui);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--mist);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.release-head button,
+#badge .release-toggle {
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 7px;
+    color: var(--mist);
+    flex: none;
+}
+
+.release-head button:hover,
+#badge .release-toggle:hover {
+    background: var(--slate);
+    color: var(--moon);
+}
+
+.release-head .ic,
+#badge .release-toggle .ic {
+    width: 14px;
+    height: 14px;
+    transition: transform 0.18s ease;
+}
+
+#release-panel.collapsed .release-head .ic,
+#release-panel[data-open="false"] .release-head .ic {
+    transform: rotate(-90deg);
+}
+
+/* Les trois lignes du rapport de profil : un libelle et une valeur par ligne,
+   jamais concatenes. */
+.release-report {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.release-report .source-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 3px 0;
+}
+
+.release-report .source-label {
+    padding: 0;
+    border: 0;
+    margin: 0;
+    font-size: 11px;
+    color: var(--mist);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.release-report .source-value {
+    padding: 0;
+    border: 0;
+    margin: 0;
+    font-size: 11px;
+    flex: none;
+    white-space: nowrap;
 }
 
 #release-panel .lab {
@@ -2324,4 +2442,134 @@ html:not([data-type="a"]) #brand i {
 #filter-origin,
 #density-mode {
     width: 100%;
+}
+
+/* ===== DR4-08 : effectifs distincts ===== */
+
+#badge-catalogue {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.eff {
+    display: flex;
+    flex-direction: column;
+    margin: 6px 0 2px;
+}
+
+.eff-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(34, 48, 73, 0.45);
+}
+
+.eff-k {
+    color: var(--mist);
+    font-size: 12px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.eff-k em {
+    font-style: normal;
+    color: var(--ash);
+    font-size: 11px;
+}
+
+.eff-v {
+    flex: none;
+    font-family: var(--f-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+    color: var(--moon);
+}
+
+/* En-tetes plus compacts : la hauteur gagnee revient aux controles. */
+.ph {
+    padding: 12px 14px 9px;
+}
+
+.ph h2 {
+    margin: 6px 0 2px;
+    font-size: 21px;
+}
+
+/* Le rapport de profil se replie : l'avertissement scientifique reste
+   visible, les comptages detailles sont a un clic. */
+.release-report details {
+    margin-top: 4px;
+}
+
+.release-report summary {
+    cursor: pointer;
+    font-size: 11px;
+    color: var(--mist);
+}
+
+#release-panel .note {
+    margin: 0;
+    font-size: 10.5px;
+    line-height: 1.45;
+}
+
+#release-panel .release-status {
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--mist);
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+    #badge .release-toggle {
+        display: none;
+    }
+}
+
+/* ===== DR4-08 : legende de densite ===== */
+
+.density-legend {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.density-legend-bar {
+    height: 8px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+}
+
+.density-legend-ticks {
+    display: flex;
+    justify-content: space-between;
+    font: 400 9.5px var(--f-mono);
+    color: var(--ash);
+    font-variant-numeric: tabular-nums;
+    gap: 4px;
+}
+
+.density-legend-ticks span {
+    flex: 1;
+    text-align: center;
+}
+
+.density-legend-ticks span:first-child {
+    text-align: left;
+}
+
+.density-legend-ticks span:last-child {
+    text-align: right;
+}
+
+.density-legend p {
+    margin: 2px 0 0;
+    font-size: 10px;
+    line-height: 1.45;
+    color: var(--mist);
 }

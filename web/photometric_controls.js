@@ -3,7 +3,7 @@ import {
     writePreference
 } from "./graphics_preferences.js";
 
-export function setupPhotometricControls(material) {
+export function setupPhotometricControls(material, options = {}) {
 
     const mode = document.getElementById(
         "photometric-mode"
@@ -91,6 +91,10 @@ export function setupPhotometricControls(material) {
         if (faint) {
             faint.disabled = !enabled;
         }
+
+        // DR4-08 : l'effectif dessine depend de la magnitude limite ; il est
+        // recalcule ici, sans lire la carte ni deplacer la camera.
+        options.onChange?.();
 
     }
 

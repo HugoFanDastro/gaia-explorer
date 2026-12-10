@@ -29,7 +29,14 @@ export const GRAPHICS_PREFERENCE_KEYS = Object.freeze({
     faintVisibility: "gaia.faint-visibility",
 
     nightVision: "gaia.night-vision",
-    distanceShells: "gaia.distance-shells"
+    distanceShells: "gaia.distance-shells",
+
+    // DR4-08 : etat ouvert ou replie du panneau release et profil. Il etait
+    // la cause principale des panneaux ecrases en hauteur.
+    releasePanelOpen: "gaia.release-panel-open",
+
+    // DR4-08 : rendu d'exploration ou rendu de reference photometrique.
+    renderMode: "gaia.render-mode"
 
 });
 
@@ -108,6 +115,21 @@ const DEFINITIONS = Object.freeze({
         key: GRAPHICS_PREFERENCE_KEYS.distanceShells,
         kind: "boolean",
         fallback: true
+    }),
+
+    releasePanelOpen: Object.freeze({
+        key: GRAPHICS_PREFERENCE_KEYS.releasePanelOpen,
+        kind: "boolean",
+        fallback: true
+    }),
+
+    // « exploration » par defaut : lisibilite, avec amplification assumee et
+    // nommee. « reference » conserve la photometrie telle quelle.
+    renderMode: Object.freeze({
+        key: GRAPHICS_PREFERENCE_KEYS.renderMode,
+        kind: "choice",
+        values: Object.freeze(["exploration", "reference"]),
+        fallback: "exploration"
     })
 
 });

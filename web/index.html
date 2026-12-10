@@ -29,6 +29,10 @@
 
 <body data-theme="atlas">
 
+<!-- Garde de demarrage : si un module manque, la page le dit au lieu
+     d'attendre indéfiniment. Charge avant le module principal. -->
+<script src="./boot_guard.js"></script>
+
 <script type="module" src="./explorer.js"></script>
 
 <p id="scene-description" class="visually-hidden">
@@ -69,6 +73,17 @@
 
 <div id="badge" class="ui card">
     <span id="badge-catalogue">Catalogue local</span>
+    <button
+        type="button"
+        class="release-toggle"
+        id="release-toggle"
+        aria-expanded="true"
+        aria-controls="release-panel"
+        aria-label="Release et profil de qualité"
+        title="Release et profil de qualité"
+    >
+        <svg class="ic" aria-hidden="true"><use href="#i-chv"/></svg>
+    </button>
 </div>
 
 <div id="release-panel" class="ui card" role="group" aria-label="Release et profil de qualité"></div>
@@ -416,7 +431,37 @@
 
         <div class="body">
 
-            <div id="filter-count" class="big" aria-live="polite">—</div>
+            <p class="lab" style="margin-top:0"><span>Effectifs</span></p>
+
+            <p class="note" style="margin-top:0">
+                Quatre mesures distinctes. Un effectif de catalogue n'est pas un
+                effectif affiché.
+            </p>
+
+            <div class="eff" aria-live="polite">
+
+                <div class="eff-row">
+                    <span class="eff-k">Catalogue <em id="eff-catalogue-label">—</em></span>
+                    <span class="eff-v" id="eff-catalogue">—</span>
+                </div>
+
+                <div class="eff-row">
+                    <span class="eff-k">Profil actif <em id="eff-profile-label">—</em></span>
+                    <span class="eff-v" id="eff-profile">—</span>
+                </div>
+
+                <div class="eff-row">
+                    <span class="eff-k">Après filtres</span>
+                    <span class="eff-v" id="filter-count">—</span>
+                </div>
+
+                <div class="eff-row">
+                    <span class="eff-k">Rendues depuis le Soleil <em id="eff-rendered-label">—</em></span>
+                    <span class="eff-v" id="eff-rendered">—</span>
+                </div>
+
+            </div>
+
             <div id="filter-percent" class="mono dim" style="font-size:12px"></div>
             <div id="filter-time" class="mono dim" style="font-size:11px"></div>
 
@@ -539,6 +584,15 @@
             <div class="lab"><span>Visibilité des étoiles faibles</span><span id="faint-visibility-label">35 %</span></div>
             <input type="range" id="faint-visibility" min="0" max="100" step="1" value="35" aria-label="Visibilité des étoiles faibles">
 
+            <div class="lab" style="margin-top:14px"><span>Mode de rendu</span></div>
+
+            <select id="render-mode" aria-label="Mode de rendu">
+                <option value="exploration">Exploration</option>
+                <option value="reference">Référence photométrique</option>
+            </select>
+
+            <p class="note" id="render-mode-note"></p>
+
             <p class="note">
                 Relève l’opacité et la taille minimales des points faibles, sans
                 toucher aux étoiles brillantes. À 0, le rendu est identique au
@@ -556,6 +610,16 @@
             <p class="note" id="density-note">
                 Couleur scientifique BP−RP. Aucune densité n’est calculée.
             </p>
+
+            <div id="density-legend" class="density-legend" hidden>
+
+                <div class="density-legend-bar" id="density-legend-bar" aria-hidden="true"></div>
+
+                <div class="density-legend-ticks" id="density-legend-ticks" aria-hidden="true"></div>
+
+                <p class="note" id="density-legend-meta"></p>
+
+            </div>
 
             <p class="eyebrow" style="margin:18px 0 8px">Navigation</p>
 
@@ -592,6 +656,7 @@
             <p class="eyebrow" style="margin:18px 0 8px">Diagnostic</p>
             <div class="stat"><span>Images par seconde</span><span id="fps-value">—</span></div>
             <div class="stat"><span>Temps de chargement</span><span id="loading">—</span></div>
+            <div class="stat"><span>Étape</span><span id="load-phase">—</span></div>
 
             <p class="note">
                 Teinte = BP−RP, jamais modifiée par la distance. La vision nocturne est

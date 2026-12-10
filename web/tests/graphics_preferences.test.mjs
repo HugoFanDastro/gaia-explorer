@@ -65,8 +65,38 @@ test("Preferences graphiques : valeurs par defaut sur un stockage vide", () => {
         magnitudeLimit: 22,
         faintVisibility: 35,
         nightVision: false,
-        distanceShells: true
+        distanceShells: true,
+        // DR4-08 : le panneau release est ouvert au premier lancement, et le
+        // rendu commence en mode exploration.
+        releasePanelOpen: true,
+        renderMode: "exploration"
     });
+
+});
+
+test("Preferences graphiques : un mode de rendu inconnu retombe sur exploration", () => {
+
+    const target = storage({ "gaia.render-mode": "cinema" });
+
+    assert.equal(readPreference("renderMode", target), "exploration");
+
+    const reference = storage({ "gaia.render-mode": "reference" });
+
+    assert.equal(readPreference("renderMode", reference), "reference");
+
+});
+
+test("Preferences graphiques : le panneau release replie est memorise", () => {
+
+    const target = storage();
+
+    writePreference("releasePanelOpen", false, target);
+
+    assert.equal(readPreference("releasePanelOpen", target), false);
+
+    writePreference("releasePanelOpen", true, target);
+
+    assert.equal(readPreference("releasePanelOpen", target), true);
 
 });
 
