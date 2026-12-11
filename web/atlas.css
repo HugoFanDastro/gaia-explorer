@@ -767,10 +767,24 @@ dl.kv dd {
 /* Fiche stellaire : selection.js cree des .source-row en texte seul, sans
    balisage riche ; la grille reproduit donc exactement dl.kv. */
 
+/* Fiche stellaire (DR4-09).
+
+   Defaut corrige : la grille etait `1fr auto`. La colonne `auto` prenait la
+   largeur de la valeur la plus longue — un identifiant Gaia de 19 chiffres, ou
+   une explication cinematique de plusieurs lignes — et ecrasait la colonne des
+   libelles jusqu'a une fraction de caractere. « Excès de bruit astrometrique »
+   s'affichait alors empile verticalement, un caractere par ligne.
+   Mesure du defaut, inspecteur de 360 px : colonne de libelle a 9 px.
+
+   Deux pistes bornees remplacent la piste elastique : les libelles gardent au
+   moins 8,5 em, les valeurs peuvent se reduire et passer a la ligne. */
+
 #source-details {
     display: grid;
-    grid-template-columns: 1fr auto;
-    overflow-wrap: anywhere;
+    grid-template-columns: minmax(8.5em, 42%) minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: start;
+    overflow-wrap: normal;
 }
 
 /* DR4-08 : `display: contents` n'est valable que dans la grille de la fiche
@@ -790,12 +804,157 @@ dl.kv dd {
 
 .source-label {
     color: var(--mist);
+    min-width: 0;
+    hyphens: none;
+    word-break: normal;
+    overflow-wrap: break-word;
+    line-height: 1.35;
 }
 
 .source-value {
     font-family: var(--f-mono);
     text-align: right;
     font-variant-numeric: tabular-nums;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+}
+
+/* ===== SELECTION PRECISE (DR4-09) ===== */
+
+.pick-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 4px 0 10px;
+}
+
+.pick-toggles .sw {
+    flex: 1 1 44%;
+    justify-content: space-between;
+    font-size: 11.5px;
+    min-width: 0;
+}
+
+.pick-help {
+    margin: 0 0 12px;
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--ash);
+}
+
+.pick-cand {
+    margin-top: 6px;
+}
+
+.pick-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/* Une ligne par candidat : identifiant a gauche, mesures a droite. La ligne
+   entiere est le bouton, donc la cible de clic reste large en region dense. */
+.pick-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    width: 100%;
+    text-align: left;
+    padding: 6px 8px;
+    border: 1px solid rgba(34, 48, 73, 0.75);
+    border-radius: 8px;
+    background: rgba(18, 26, 43, 0.6);
+    color: var(--moon);
+    font: inherit;
+    cursor: pointer;
+    transition: border-color var(--t1) var(--ease), background var(--t1) var(--ease);
+}
+
+.pick-item:hover,
+.pick-item:focus-visible {
+    border-color: rgba(111, 211, 232, 0.55);
+    background: rgba(18, 26, 43, 0.9);
+}
+
+.pick-item[aria-pressed="true"] {
+    border-color: rgba(242, 179, 94, 0.7);
+    background: rgba(242, 179, 94, 0.1);
+}
+
+.pick-id {
+    font-family: var(--f-mono);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+}
+
+.pick-meta {
+    font-family: var(--f-mono);
+    font-size: 10.5px;
+    color: var(--mist);
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+}
+
+/* Calque de survol : au-dessus du canvas, jamais cliquable, jamais dans le
+   flux du document. */
+.pick-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+}
+
+.pick-ring {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 1.5px solid rgba(242, 179, 94, 0.9);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(5, 7, 13, 0.55);
+    will-change: transform;
+}
+
+.pick-hint {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(5, 7, 13, 0.82);
+    border: 1px solid rgba(242, 179, 94, 0.4);
+    color: var(--moon);
+    font-size: 10.5px;
+    white-space: nowrap;
+    will-change: transform;
+}
+
+/* Echelle verrouillee de densite : deux bornes bornees a la largeur du
+   panneau, jamais un champ qui pousse la mise en page. */
+.density-lock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 8px;
+    margin: 6px 0 4px;
+}
+
+.density-lock .lab {
+    margin: 0;
+    font-size: 10.5px;
+}
+
+.density-lock input[type="number"] {
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--slate);
+    color: var(--moon);
+    font-family: var(--f-mono);
+    font-size: 11px;
 }
 
 /* ===== CONTROLES ===== */

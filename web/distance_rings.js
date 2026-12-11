@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import { worldUnitsPerCssPixel } from "./scene_scale.js";
+
 /**
  * Reperes de distance (anneaux esthetiques).
  *
@@ -8,11 +10,32 @@ import * as THREE from "three";
  * aucun ecart entre le repere dessine et le repere reel des positions :
  * un anneau de rayon 10 pc passe par toute source a 10 pc du Soleil dans
  * ce plan. Ils ne representent aucune donnee scientifique.
+ *
+ * DR4-09 : trois defauts de lisibilite corriges.
+ *
+ * 1. Contraste. Les traits etaient a 0,45–0,62 d'opacite sur un fond tres
+ *    sombre, et les etiquettes a 0,75 : dans un champ dense, les etoiles
+ *    prenaient le dessus. Les traits passent a 0,78–0,9 et les etiquettes a
+ *    0,95, avec un liseré sombre qui les detache des etoiles.
+ * 2. Taille des etiquettes. Le sprite etait dimensionne en unites monde
+ *    (rayon x 0,06) : il devenait minuscule en vue large et enorme de pres.
+ *    Sa taille est desormais recalculee a chaque image en pixels CSS, donc
+ *    elle ne change plus avec la camera.
+ * 3. Superposition. Les etiquettes ne passent plus le test de profondeur :
+ *    une etoile devant l'anneau ne peut plus effacer le texte.
  */
 
 const RADII_PC = [10, 25, 50, 100];
 
 const SEGMENTS = 128;
+
+/** Taille visee d'une etiquette, en pixels CSS. */
+const LABEL_WIDTH_PX = 58;
+
+const LABEL_HEIGHT_PX = 20;
+
+/** Couleur des traits, choisie pour rester lisible sur le fond de nuit. */
+const RING_COLOR = 0x4d6b9c;
 
 function createLabelTexture(text) {
 
@@ -20,8 +43,8 @@ function createLabelTexture(text) {
 
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
 
-    canvas.width = 160 * ratio;
-    canvas.height = 40 * ratio;
+    canvas.width = LABEL_WIDTH_PX * 2 * ratio;
+    canvas.height = LABEL_HEIGHT_PX * 2 * ratio;
 
     const context = canvas.getContext("2d");
 
@@ -31,14 +54,22 @@ function createLabelTexture(text) {
 
     context.scale(ratio, ratio);
 
-    context.font = "500 16px ui-monospace, Menlo, Consolas, monospace";
+    const width = LABEL_WIDTH_PX * 2;
 
-    context.fillStyle = "rgba(154, 166, 188, 0.92)";
+    const height = LABEL_HEIGHT_PX * 2;
+
+    context.font = "600 15px ui-monospace, Menlo, Consolas, monospace";
 
     context.textAlign = "center";
     context.textBaseline = "middle";
 
-    context.fillText(text, 80, 20);
+    // Liseré sombre : le texte reste lisible meme pose sur un champ dense.
+    context.lineWidth = 4;
+    context.strokeStyle = "rgba(5, 7, 13, 0.92)";
+    context.strokeText(text, width / 2, height / 2);
+
+    context.fillStyle = "rgba(214, 226, 245, 0.98)";
+    context.fillText(text, width / 2, height / 2);
 
     const texture = new THREE.CanvasTexture(canvas);
 
@@ -48,13 +79,19 @@ function createLabelTexture(text) {
 
 }
 
-export function setupDistanceRings(scene) {
+export function setupDistanceRings(scene, options = {}) {
 
     const group = new THREE.Group();
 
     group.name = "distance-rings";
 
     const disposables = [];
+
+    const labels = [];
+
+    const canvasHeight = typeof options.height === "function"
+        ? options.height
+        : () => (typeof window === "undefined" ? 900 : window.innerHeight);
 
     for (const radius of RADII_PC) {
 
@@ -79,9 +116,9 @@ export function setupDistanceRings(scene) {
 
         const material = new THREE.LineBasicMaterial({
 
-            color: 0x223049,
+            color: RING_COLOR,
             transparent: true,
-            opacity: radius >= 100 ? 0.45 : 0.62,
+            opacity: radius >= 100 ? 0.78 : 0.9,
             depthWrite: false,
             depthTest: true
         });
@@ -103,7 +140,10 @@ export function setupDistanceRings(scene) {
                 map: texture,
                 transparent: true,
                 depthWrite: false,
-                opacity: 0.75
+                // Toujours dessine : le texte ne s'efface plus derriere une
+                // etoile de premier plan.
+                depthTest: false,
+                opacity: 0.95
 
             });
 
@@ -113,13 +153,11 @@ export function setupDistanceRings(scene) {
 
             sprite.position.set(diagonal, 0, diagonal);
 
-            const scale = Math.max(radius * 0.06, 3.2);
-
-            sprite.scale.set(scale * 2.4, scale * 0.6, 1);
-
-            sprite.renderOrder = 2;
+            sprite.renderOrder = 5;
 
             group.add(sprite);
+
+            labels.push(sprite);
 
             disposables.push(texture, spriteMaterial);
 
@@ -128,6 +166,42 @@ export function setupDistanceRings(scene) {
     }
 
     scene.add(group);
+
+    /**
+     * Taille des etiquettes, en pixels CSS constants, pour la camera
+     * courante. Un seul calcul par etiquette et par image.
+     */
+    function update(camera) {
+
+        if (!camera || labels.length === 0 || !group.visible) {
+            return;
+        }
+
+        const height = Math.max(1, canvasHeight());
+
+        for (const sprite of labels) {
+
+            const distance = camera.position.distanceTo(sprite.position);
+
+            const worldPerPixel = worldUnitsPerCssPixel(
+                camera,
+                distance,
+                height
+            );
+
+            if (!(worldPerPixel > 0)) {
+                continue;
+            }
+
+            sprite.scale.set(
+                LABEL_WIDTH_PX * 2 * worldPerPixel,
+                LABEL_HEIGHT_PX * 2 * worldPerPixel,
+                1
+            );
+
+        }
+
+    }
 
     return {
 
@@ -139,14 +213,13 @@ export function setupDistanceRings(scene) {
 
         isVisible: () => group.visible,
 
+        update,
+
         dispose() {
-
             scene.remove(group);
-
             for (const item of disposables) {
                 item.dispose();
             }
-
         }
 
     };

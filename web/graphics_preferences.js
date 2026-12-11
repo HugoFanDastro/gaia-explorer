@@ -36,7 +36,19 @@ export const GRAPHICS_PREFERENCE_KEYS = Object.freeze({
     releasePanelOpen: "gaia.release-panel-open",
 
     // DR4-08 : rendu d'exploration ou rendu de reference photometrique.
-    renderMode: "gaia.render-mode"
+    renderMode: "gaia.render-mode",
+
+    // DR4-09 : tolerance et previsualisation de la selection d'etoile.
+    precisePick: "gaia.precise-pick",
+    hoverPreview: "gaia.hover-preview",
+
+    // DR4-09 : compression de saturation du rendu d'exploration, en
+    // pourcentage. Zero laisse le rendu inchange.
+    saturationGuard: "gaia.saturation-guard",
+
+    // DR4-09 : rendu analytique des densites et verrouillage de l'echelle.
+    densityAnalytic: "gaia.density-analytic",
+    densityScaleLock: "gaia.density-scale-lock"
 
 });
 
@@ -130,6 +142,43 @@ const DEFINITIONS = Object.freeze({
         kind: "choice",
         values: Object.freeze(["exploration", "reference"]),
         fallback: "exploration"
+    }),
+
+    // La selection precise elargit la tolerance et ouvre la liste de
+    // candidats. Desactivee par defaut : le clic reste immediat.
+    precisePick: Object.freeze({
+        key: GRAPHICS_PREFERENCE_KEYS.precisePick,
+        kind: "boolean",
+        fallback: false
+    }),
+
+    // L'apercu au survol est actif par defaut : il n'agit qu'apres l'arret
+    // du curseur, donc il ne coute rien pendant une rotation.
+    hoverPreview: Object.freeze({
+        key: GRAPHICS_PREFERENCE_KEYS.hoverPreview,
+        kind: "boolean",
+        fallback: true
+    }),
+
+    saturationGuard: Object.freeze({
+        key: GRAPHICS_PREFERENCE_KEYS.saturationGuard,
+        kind: "number",
+        min: 0,
+        max: 100,
+        step: 1,
+        fallback: 0
+    }),
+
+    densityAnalytic: Object.freeze({
+        key: GRAPHICS_PREFERENCE_KEYS.densityAnalytic,
+        kind: "boolean",
+        fallback: false
+    }),
+
+    densityScaleLock: Object.freeze({
+        key: GRAPHICS_PREFERENCE_KEYS.densityScaleLock,
+        kind: "boolean",
+        fallback: false
     })
 
 });

@@ -12,6 +12,17 @@ import {
 
 import { currentDensityAt } from "./density_mode.js";
 
+import {
+    PICK_DEFAULTS,
+    buildScreenIndex,
+    depthRelation,
+    rankCandidates,
+    relativeDepth,
+    spritePickRadius
+} from "./picking.js";
+
+import { readPreference, writePreference } from "./graphics_preferences.js";
+
 const SELECTION_TIMEOUT_MS = 5000;
 
 /** Sphere de selection : rayon en pixels CSS, borne et discret (DA-R14). */
@@ -73,6 +84,12 @@ export function setupSelection(
     const canvas = renderer.domElement;
 
     const positions = stars.geometry.attributes.position;
+
+    // Magnitudes du catalogue : memes attributs que le shader, lus pour
+    // estimer la taille apparente d'un sprite candidat (DR4-09).
+    const magnitudes = stars.geometry.attributes.absoluteMagnitude;
+
+    const magnitudeValid = stars.geometry.attributes.magnitudeValid;
 
     const projected = new THREE.Vector3();
 
@@ -398,132 +415,697 @@ if (timeController && selectedPosition) {
     }
 
 
-    function findNearestSource(clientX, clientY) {
 
-        const rect = canvas.getBoundingClientRect();
+    /* ===== Selection precise (DR4-09) ===== */
 
-        const clickX = clientX - rect.left;
-        const clickY = clientY - rect.top;
+    /*
+     * Pourquoi ce bloc remplace l'ancienne recherche.
+     *
+     * L'ancien code retenait l'etoile dont le **centre** projetait au pixel le
+     * plus proche du curseur, avec une tolerance fixe de 8 px, et ne comparait
+     * la profondeur qu'en cas d'egalite exacte de distance. Dans une region
+     * dense, une etoile de fond tombait donc souvent au pixel du curseur et
+     * volait la selection, alors qu'une etoile de premier plan couvrait le
+     * curseur de son sprite. Mesure avant correction (DR4 brut, 1,86 M de
+     * sources) : selection de fond dans les deux cas signales.
+     *
+     * Le nouveau chemin :
+     *
+     * 1. un index spatial a l'ecran, construit une fois par etat de camera et
+     *    par epoque (deux parcours lineaires, ~0,1 s pour 1,86 M de sources),
+     *    puis interroge en quelques mailles seulement ;
+     * 2. la taille reelle du sprite de chaque candidat, calculee avec les
+     *    memes uniformes que le shader (meme loi de Pogson, meme compression) ;
+     * 3. `rankCandidates` (voir `picking.js`) : couverture d'abord, profondeur
+     *    ensuite, ecart au bord pour finir ;
+     * 4. les filtres scientifiques et la magnitude limite sont appliques au
+     *    moment de la requete, donc un filtre actif retire bien sa source des
+     *    candidats, sans reconstruire l'index.
+     */
 
-        const tolerance = 8;
+    const pickBuffers = {
+        screenX: null,
+        screenY: null,
+        depth: null,
+        count: 0
+    };
 
-        let bestIndex = -1;
-        let bestDistance = tolerance * tolerance;
-        let bestDepth = Infinity;
+    let pickIndex = null;
 
-        camera.updateMatrixWorld();
-        stars.updateMatrixWorld();
+    let pickSignature = "";
 
-        const uniforms = stars.material.uniforms;
+    let pickBuildMs = 0;
 
-const magnitudes =
-    stars.geometry.attributes.absoluteMagnitude;
+    let lastPick = {
+        target: null,
+        candidates: [],
+        covering: 0,
+        latencyMs: 0,
+        buildMs: 0
+    };
 
-const validMagnitudes =
-    stars.geometry.attributes.magnitudeValid;
+    let hoverPick = null;
 
-const photometric =
-    uniforms?.uPhotometric?.value ?? false;
+    let hoverTimer = null;
 
-const magnitudeLimit =
-    uniforms?.uMagnitudeLimit?.value ?? Infinity;
+    let preciseMode = readPreference("precisePick") === true;
 
-const worldPosition = new THREE.Vector3();
+    let hoverPreview = readPreference("hoverPreview") !== false;
 
-        const scientificVisibility =
-    stars.geometry.attributes.scientificVisible;
+    /** Signature : tout ce qui deplace un point a l'ecran ou dans le temps. */
+    function pickSignatureNow() {
 
-        for (let i = 0; i < positions.count; i++) {
+        camera.updateMatrixWorld(true);
 
-            if (
-    scientificVisibility &&
-    scientificVisibility.getX(i) < 0.5
-) {
+        const epoch = timeController && typeof timeController.getRevision === "function"
+            ? timeController.getRevision()
+            : -1;
 
-    continue;
-
-}
-
-            if (timeController) {
-
-    timeController.getPosition(i, projected);
-
-} else {
-
-    projected.fromBufferAttribute(positions, i);
-
-}
-
-            projected.applyMatrix4(stars.matrixWorld);
-
-            if (
-    photometric &&
-    magnitudes &&
-    validMagnitudes &&
-    validMagnitudes.getX(i) > 0.5
-) {
-
-    worldPosition.copy(projected);
-
-    const distance = Math.max(
-        worldPosition.distanceTo(camera.position),
-        0.001
-    );
-
-    const apparentMagnitude =
-        magnitudes.getX(i) +
-        5 * Math.log10(distance / 10);
-
-    if (apparentMagnitude > magnitudeLimit) {
-
-        continue;
+        return [
+            camera.position.x, camera.position.y, camera.position.z,
+            camera.quaternion.x, camera.quaternion.y,
+            camera.quaternion.z, camera.quaternion.w,
+            camera.fov, camera.aspect,
+            canvas.clientWidth, canvas.clientHeight,
+            renderer.getPixelRatio(),
+            epoch
+        ].join("|");
 
     }
 
-}
+    function ensurePickIndex() {
 
-            projected.project(camera);
+        const width = canvas.clientWidth;
+
+        const height = canvas.clientHeight;
+
+        const count = positions.count;
+
+        const signature = pickSignatureNow();
+
+        if (
+            pickIndex !== null &&
+            signature === pickSignature &&
+            pickBuffers.count === count
+        ) {
+            return pickIndex;
+        }
+
+        const started = performance.now();
+
+        if (pickBuffers.count !== count) {
+
+            pickBuffers.screenX = new Float32Array(count);
+            pickBuffers.screenY = new Float32Array(count);
+            pickBuffers.depth = new Float32Array(count);
+            pickBuffers.count = count;
+
+        }
+
+        const { screenX, screenY, depth } = pickBuffers;
+
+        const probe = new THREE.Vector3();
+
+        for (let i = 0; i < count; i++) {
+
+            if (timeController) {
+
+                timeController.getPosition(i, probe);
+
+            } else {
+
+                probe.fromBufferAttribute(positions, i);
+
+            }
+
+            probe.applyMatrix4(stars.matrixWorld);
+
+            const worldDistance = probe.distanceTo(camera.position);
+
+            probe.project(camera);
 
             if (
-                projected.z < -1 ||
-                projected.z > 1 ||
-                projected.x < -1 ||
-                projected.x > 1 ||
-                projected.y < -1 ||
-                projected.y > 1
+                !Number.isFinite(probe.x) ||
+                !Number.isFinite(probe.y) ||
+                !Number.isFinite(probe.z) ||
+                probe.z < -1 || probe.z > 1
+            ) {
+
+                screenX[i] = Number.NaN;
+                screenY[i] = Number.NaN;
+                depth[i] = worldDistance;
+
+                continue;
+
+            }
+
+            screenX[i] = (probe.x + 1) * width / 2;
+            screenY[i] = (1 - probe.y) * height / 2;
+            depth[i] = worldDistance;
+
+        }
+
+        pickIndex = buildScreenIndex(
+            { screenX, screenY },
+            {
+                count,
+                width,
+                height,
+                cellSizePx: PICK_DEFAULTS.cellSizePx,
+                radiusPx: 40
+            }
+        );
+
+        pickSignature = signature;
+        pickBuildMs = performance.now() - started;
+
+        return pickIndex;
+
+    }
+
+    function clampValue(value, low, high) {
+        return Math.min(high, Math.max(low, value));
+    }
+
+    /**
+     * Taille du sprite a l'ecran, en pixels du tampon, exactement comme le
+     * vertex shader la calcule. `null` quand la source n'est pas dessinee :
+     * masquee par un filtre (l'appelant le verifie), hors magnitude limite,
+     * ou sans magnitude valide affichee a 1 px.
+     */
+    function spriteSizeDevicePixels(index, worldDistance) {
+
+        const uniforms = stars.material.uniforms;
+
+        const pixelRatio = uniforms?.uPixelRatio?.value ?? renderer.getPixelRatio();
+
+        const photometric = uniforms?.uPhotometric?.value ?? true;
+
+        if (!photometric) {
+            return 1.0 * pixelRatio;
+        }
+
+        const valid = magnitudeValid
+            ? magnitudeValid.getX(index)
+            : 1;
+
+        if (valid < 0.5) {
+            return 1.0 * pixelRatio;
+        }
+
+        const magnitude = magnitudes
+            ? magnitudes.getX(index)
+            : Number.NaN;
+
+        if (!Number.isFinite(magnitude)) {
+            return 1.0 * pixelRatio;
+        }
+
+        const apparent = magnitude +
+            5 * Math.log10(Math.max(worldDistance, 0.001) / 10);
+
+        const limit = uniforms?.uMagnitudeLimit?.value ?? 22;
+
+        if (apparent > limit) {
+            return null;
+        }
+
+        const displayed = apparent - (uniforms?.uExposure?.value ?? 0);
+
+        const logBrightness = clampValue(
+            (uniforms?.uResponseSlope?.value ?? 0.12) *
+                ((uniforms?.uResponseRef?.value ?? 6) - displayed),
+            uniforms?.uResponseMin?.value ?? -6,
+            uniforms?.uResponseMax?.value ?? 6
+        );
+
+        const brightness = Math.pow(10, logBrightness);
+
+        let size = clampValue(
+            (uniforms?.uSizeGain?.value ?? 1.62) *
+                Math.pow(brightness, uniforms?.uSizeGamma?.value ?? 1),
+            uniforms?.uSizeMin?.value ?? 1,
+            uniforms?.uSizeMax?.value ?? 27
+        ) * pixelRatio;
+
+        // Rendu analytique des densites : taille fixe, donc la selection lit
+        // la meme valeur que le shader.
+        if ((uniforms?.uDensityAnalytic?.value ?? 0) > 0.5) {
+            return 3.0 * pixelRatio;
+        }
+
+        const opacity = clampValue(
+            (uniforms?.uOpacityGain?.value ?? 0.72) *
+                Math.pow(brightness, uniforms?.uOpacityGamma?.value ?? 1) *
+                (uniforms?.uFieldGain?.value ?? 1),
+            uniforms?.uAlphaMin?.value ?? 0.04,
+            uniforms?.uAlphaMax?.value ?? 1
+        );
+
+        const faintAlpha = uniforms?.uFaintAlpha?.value ?? 0;
+
+        const faintSize = uniforms?.uFaintSize?.value ?? 0;
+
+        if (faintAlpha > 0 || faintSize > 0) {
+
+            const faint = 1 - clampValue((opacity - 0) / 0.30, 0, 1);
+
+            size = Math.max(
+                size,
+                Math.min(faintSize * faint, 1.6) * pixelRatio
+            );
+
+        }
+
+        return size;
+
+    }
+
+    /**
+     * Candidats autour d'un point de l'ecran, dans l'ordre de decision.
+     * Aucune recherche exhaustive : l'index limite le parcours aux mailles
+     * voisines du curseur.
+     */
+    function candidateAt(clientX, clientY) {
+
+        const started = performance.now();
+
+        const empty = {
+            target: null,
+            candidates: [],
+            covering: 0,
+            latencyMs: 0,
+            buildMs: pickBuildMs
+        };
+
+        const rect = canvas.getBoundingClientRect();
+
+        if (!(rect.width > 0) || !(rect.height > 0)) {
+            return empty;
+        }
+
+        const x = clientX - rect.left;
+
+        const y = clientY - rect.top;
+
+        if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
+            return empty;
+        }
+
+        const index = ensurePickIndex();
+
+        const { screenX, screenY, depth } = pickBuffers;
+
+        const searchRadius = preciseMode ? 40 : 32;
+
+        const nearby = index.near(x, y, searchRadius);
+
+        const scientificVisibility =
+            stars.geometry.attributes.scientificVisible;
+
+        const pixelRatio = stars.material.uniforms?.uPixelRatio?.value ??
+            renderer.getPixelRatio();
+
+        const candidates = [];
+
+        for (let k = 0; k < nearby.length; k++) {
+
+            const i = nearby[k];
+
+            const dx = screenX[i] - x;
+
+            const dy = screenY[i] - y;
+
+            const pixelDistance = Math.hypot(dx, dy);
+
+            if (!(pixelDistance <= searchRadius)) {
+                continue;
+            }
+
+            if (
+                scientificVisibility &&
+                scientificVisibility.getX(i) < 0.5
             ) {
                 continue;
             }
 
-            const screenX =
-                (projected.x + 1) * rect.width / 2;
+            const size = spriteSizeDevicePixels(i, depth[i]);
 
-            const screenY =
-                (1 - projected.y) * rect.height / 2;
+            if (size === null) {
+                continue;
+            }
 
-            const dx = screenX - clickX;
-            const dy = screenY - clickY;
+            candidates.push({
+                index: i,
+                pixelDistance,
+                radiusPx: spritePickRadius(size, pixelRatio),
+                depth: depth[i],
+                visible: true
+            });
 
-            const distance = dx * dx + dy * dy;
+        }
 
-            if (
-                distance < bestDistance ||
-                (
-                    bestIndex >= 0 &&
-                    distance === bestDistance &&
-                    projected.z < bestDepth
-                )
-            ) {
+        const ranked = rankCandidates(
+            candidates,
+            {
+                tolerancePx: preciseMode
+                    ? PICK_DEFAULTS.preciseTolerancePx
+                    : PICK_DEFAULTS.tolerancePx,
+                minRadiusPx: PICK_DEFAULTS.minRadiusPx,
+                maxCandidates: preciseMode ? 8 : PICK_DEFAULTS.maxCandidates
+            }
+        );
 
-                bestIndex = i;
-                bestDistance = distance;
-                bestDepth = projected.z;
+        lastPick = {
+            target: ranked.target,
+            candidates: ranked.candidates,
+            covering: ranked.covering,
+            latencyMs: performance.now() - started,
+            buildMs: pickBuildMs
+        };
+
+        return lastPick;
+
+    }
+
+    /* ===== Apercu au survol ===== */
+
+    const pickLayer = document.getElementById("pick-layer");
+
+    const pickRing = document.getElementById("pick-ring");
+
+    const pickHint = document.getElementById("pick-hint");
+
+    function clearHover() {
+
+        hoverPick = null;
+
+        if (pickLayer) {
+            pickLayer.hidden = true;
+        }
+
+    }
+
+    function describeCandidate(index) {
+
+        const uniforms = stars.material.uniforms;
+
+        const worldDistance = pickBuffers.depth?.[index] ?? null;
+
+        let apparent = null;
+
+        if (
+            magnitudes &&
+            magnitudeValid &&
+            magnitudeValid.getX(index) > 0.5 &&
+            Number.isFinite(worldDistance)
+        ) {
+
+            apparent = magnitudes.getX(index) +
+                5 * Math.log10(Math.max(worldDistance, 0.001) / 10);
+
+        }
+
+        return {
+            index,
+            apparentMagnitude: apparent,
+            distancePc: Number.isFinite(worldDistance) ? worldDistance : null,
+            moveable: timeController
+                ? timeController.getMotionStatus(index) > 0
+                : false,
+            photometric: uniforms?.uPhotometric?.value ?? true
+        };
+
+    }
+
+    function updateHoverFrom(clientX, clientY) {
+
+        if (!hoverPreview || !pickLayer || !pickRing || !pickHint) {
+            return;
+        }
+
+        if (navigation.isFlightMode() || navigation.isLooking()) {
+            clearHover();
+            return;
+        }
+
+        const pick = candidateAt(clientX, clientY);
+
+        if (pick.target === null) {
+            clearHover();
+            return;
+        }
+
+        hoverPick = {
+            index: pick.target,
+            candidates: pick.candidates
+        };
+
+        const info = describeCandidate(pick.target);
+
+        pickHint.textContent = info.apparentMagnitude === null
+            ? "Gaia #" + (info.index + 1)
+            : "G " + info.apparentMagnitude.toLocaleString(
+                "fr-FR",
+                { maximumFractionDigits: 2 }
+            ) + (info.distancePc === null
+                ? ""
+                : " · " + info.distancePc.toLocaleString(
+                    "fr-FR",
+                    { maximumFractionDigits: 1 }
+                ) + " pc");
+
+        pickLayer.hidden = false;
+
+    }
+
+    /** Place l'anneau et l'etiquette sur l'etoile visee, chaque image. */
+    function updateHoverMarker() {
+
+        if (!hoverPick || !pickLayer || !pickRing) {
+            return;
+        }
+
+        const index = hoverPick.index;
+
+        const probe = new THREE.Vector3();
+
+        if (timeController) {
+            timeController.getPosition(index, probe);
+        } else {
+            probe.fromBufferAttribute(positions, index);
+        }
+
+        probe.applyMatrix4(stars.matrixWorld);
+
+        const distance = probe.distanceTo(camera.position);
+
+        camera.updateMatrixWorld();
+        probe.project(camera);
+
+        if (
+            probe.z < -1 || probe.z > 1 ||
+            !Number.isFinite(probe.x) || !Number.isFinite(probe.y)
+        ) {
+            pickLayer.hidden = true;
+            return;
+        }
+
+        const rect = canvas.getBoundingClientRect();
+
+        const x = (probe.x + 1) * rect.width / 2;
+
+        const y = (1 - probe.y) * rect.height / 2;
+
+        const size = spriteSizeDevicePixels(index, distance);
+
+        const radius = Math.max(
+            7,
+            spritePickRadius(size ?? 3, renderer.getPixelRatio()) + 4
+        );
+
+        pickRing.style.transform =
+            "translate(" + (x - radius) + "px," + (y - radius) + "px)";
+
+        pickRing.style.width = (radius * 2) + "px";
+
+        pickRing.style.height = (radius * 2) + "px";
+
+        pickHint.style.transform =
+            "translate(" + (x + radius + 6) + "px," + (y - 9) + "px)";
+
+        pickLayer.hidden = false;
+
+    }
+
+    /* ===== Liste de candidats ===== */
+
+    const candidateBox = document.getElementById("pick-candidates");
+
+    const candidateList = document.getElementById("pick-candidate-list");
+
+    const candidateNote = document.getElementById("pick-candidate-note");
+
+    const candidateCache = new Map();
+
+    function candidateLabel(info) {
+
+        const parts = [];
+
+        if (info.apparentMagnitude !== null) {
+            parts.push("G " + info.apparentMagnitude.toLocaleString(
+                "fr-FR",
+                { maximumFractionDigits: 2 }
+            ));
+        } else {
+            parts.push("magnitude inconnue");
+        }
+
+        // La distance affichee est celle du catalogue, demandee a l'API
+        // ci-dessous. Tant qu'elle n'est pas arrivee, la ligne garde sa
+        // magnitude et son ecart au curseur : aucun chiffre invente.
+        return parts.join(" · ");
+
+    }
+
+    function clearCandidates() {
+
+        if (candidateBox) {
+            candidateBox.hidden = true;
+        }
+
+        if (candidateList) {
+            candidateList.replaceChildren();
+        }
+
+    }
+
+    function renderCandidates(pick) {
+
+        if (
+            !candidateBox ||
+            !candidateList ||
+            !pick ||
+            pick.candidates.length < 2
+        ) {
+            clearCandidates();
+            return;
+        }
+
+        const targetDepth = pick.candidates[0].depth;
+
+        candidateList.replaceChildren();
+
+        for (const candidate of pick.candidates) {
+
+            const info = describeCandidate(candidate.index);
+
+            const row = document.createElement("button");
+
+            row.type = "button";
+            row.className = "pick-item";
+            row.dataset.index = String(candidate.index);
+
+            const isTarget = candidate.index === pick.target;
+
+            row.setAttribute("aria-pressed", isTarget ? "true" : "false");
+
+            const idElement = document.createElement("span");
+
+            idElement.className = "pick-id";
+
+            idElement.textContent = "#" + (candidate.index + 1);
+
+            const metaElement = document.createElement("span");
+
+            metaElement.className = "pick-meta";
+
+            const delta = Math.round(candidate.pixelDistance * 10) / 10;
+
+            const relation = candidate.index === pick.target
+                ? "cible"
+                : depthRelation(candidate.depth, targetDepth);
+
+            metaElement.textContent =
+                candidateLabel(info) +
+                " · " + delta.toLocaleString("fr-FR") + " px" +
+                " · " + relation;
+
+            row.append(idElement, metaElement);
+
+            row.addEventListener("click", () => {
+
+                selectSource(candidate.index);
+
+                renderCandidates({
+                    ...pick,
+                    target: candidate.index
+                });
+
+            });
+
+            candidateList.append(row);
+
+            // Identifiant Gaia et distance publiee, demandes a l'API pour la
+            // seule poignee de candidats affiches. Une erreur laisse le
+            // numero d'ordre : elle n'empeche ni la selection ni la lecture.
+            const cached = candidateCache.get(candidate.index);
+
+            if (cached) {
+
+                idElement.textContent = cached;
+
+            } else {
+
+                fetchCatalogue("/api/source/" + candidate.index)
+                    .then(response => validateApiResponse(response))
+                    .then(response => response.json())
+                    .then(data => {
+
+                        const text = "Gaia " + data.source_id;
+
+                        candidateCache.set(candidate.index, text);
+
+                        idElement.textContent = text;
+
+                        const distance = Number(data.distance_pc);
+
+                        if (Number.isFinite(distance)) {
+
+                            metaElement.textContent =
+                                candidateLabel(info) +
+                                " · " + distance.toLocaleString(
+                                    "fr-FR",
+                                    { maximumFractionDigits: 1 }
+                                ) + " pc" +
+                                " · " + delta.toLocaleString("fr-FR") + " px" +
+                                " · " + relation;
+
+                        }
+
+                        idElement.title = text;
+
+                    })
+                    .catch(() => {
+                        idElement.title = "Identifiant indisponible";
+                    });
 
             }
 
         }
 
-        return bestIndex;
+        if (candidateNote) {
+
+            const hidden = pick.candidates.length;
+
+            candidateNote.textContent =
+                hidden + " étoiles sous le curseur, de la plus proche de la " +
+                "caméra à la plus lointaine. Le clic a retenu la première ; " +
+                "les autres restent sélectionnables ici.";
+
+        }
+
+        candidateBox.hidden = false;
 
     }
 
@@ -685,6 +1267,8 @@ return true;
 
     centerButton.disabled = true;
 
+    clearCandidates();
+
     notifySelection(null);
 
     hrDiagram?.setSelectedSource(null);
@@ -727,6 +1311,40 @@ return true;
         pointerStart = null;
     });
 
+    canvas.addEventListener("pointermove", event => {
+
+        if (!hoverPreview) {
+            return;
+        }
+
+        if (
+            pointerStart ||
+            navigation.isFlightMode() ||
+            navigation.isLooking() ||
+            event.altKey
+        ) {
+            clearHover();
+            return;
+        }
+
+        const clientX = event.clientX;
+        const clientY = event.clientY;
+
+        clearTimeout(hoverTimer);
+
+        // Le survol attend l'arret du curseur : la construction de l'index
+        // coute deux parcours lineaires, elle ne doit pas suivre chaque pixel.
+        hoverTimer = setTimeout(() => {
+            updateHoverFrom(clientX, clientY);
+        }, 90);
+
+    });
+
+    canvas.addEventListener("pointerleave", () => {
+        clearTimeout(hoverTimer);
+        clearHover();
+    });
+
 
     canvas.addEventListener("pointerup", event => {
 
@@ -762,19 +1380,47 @@ return true;
 
         const start = performance.now();
 
-        const index = findNearestSource(
+        const pick = candidateAt(
             event.clientX,
             event.clientY
         );
 
         console.log(
-            "Recherche source :",
-            (performance.now() - start).toFixed(2),
-            "ms"
+            "Selection : " +
+            pick.candidates.length +
+            " candidat(s), " +
+            pick.latencyMs.toFixed(2) +
+            " ms (index " +
+            pick.buildMs.toFixed(2) +
+            " ms)"
         );
 
-        if (index >= 0) {
-            selectSource(index);
+        // Verdict expose pour la validation navigateur : nombre de
+        // candidats, cible, latence et cout de l'index.
+        window.__gaiaPick = {
+            target: pick.target,
+            candidates: pick.candidates.map(
+                item => ({
+                    index: item.index,
+                    pixelDistance: item.pixelDistance,
+                    radiusPx: item.radiusPx,
+                    depth: item.depth
+                })
+            ),
+            covering: pick.covering,
+            latencyMs: pick.latencyMs,
+            buildMs: pick.buildMs,
+            elapsedMs: performance.now() - start
+        };
+
+        clearHover();
+
+        if (pick.target !== null && pick.target >= 0) {
+
+            selectSource(pick.target);
+
+            renderCandidates(pick);
+
         }
 
     });
@@ -811,7 +1457,77 @@ return true;
     });
 
 
+    /* ===== Reglages de la selection (DR4-09) ===== */
+
+    function applyPreciseMode(value) {
+
+        preciseMode = Boolean(value);
+
+        writePreference("precisePick", preciseMode);
+
+        const box = document.getElementById("precise-pick");
+
+        if (box) {
+            box.checked = preciseMode;
+        }
+
+        // La tolerance change : l'apercu courant n'est plus valable.
+        clearHover();
+
+        return preciseMode;
+
+    }
+
+    function applyHoverPreview(value) {
+
+        hoverPreview = Boolean(value);
+
+        writePreference("hoverPreview", hoverPreview);
+
+        const box = document.getElementById("hover-pick");
+
+        if (box) {
+            box.checked = hoverPreview;
+        }
+
+        if (!hoverPreview) {
+            clearTimeout(hoverTimer);
+            clearHover();
+        }
+
+        return hoverPreview;
+
+    }
+
+    const preciseBox = document.getElementById("precise-pick");
+
+    const hoverBox = document.getElementById("hover-pick");
+
+    if (preciseBox) {
+
+        preciseBox.checked = preciseMode;
+
+        preciseBox.addEventListener(
+            "change",
+            () => applyPreciseMode(preciseBox.checked)
+        );
+
+    }
+
+    if (hoverBox) {
+
+        hoverBox.checked = hoverPreview;
+
+        hoverBox.addEventListener(
+            "change",
+            () => applyHoverPreview(hoverBox.checked)
+        );
+
+    }
+
     function update() {
+
+    updateHoverMarker();
 
     if (
         selectedIndex === null ||
@@ -921,6 +1637,32 @@ return {
 
     getSphereVisible() {
         return sphereVisible;
+    },
+
+    // DR4-09 : selection precise et apercu au survol. Les deux reglages sont
+    // des preferences d'affichage, relues au chargement suivant.
+    setPreciseMode(value) {
+        return applyPreciseMode(value);
+    },
+
+    getPreciseMode() {
+        return preciseMode;
+    },
+
+    setHoverPreview(value) {
+        return applyHoverPreview(value);
+    },
+
+    getHoverPreview() {
+        return hoverPreview;
+    },
+
+    getPickReport() {
+        return {
+            ...lastPick,
+            preciseMode,
+            hoverPreview
+        };
     },
 
     getSelected() {

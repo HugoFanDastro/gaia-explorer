@@ -686,8 +686,12 @@ async function main() {
     }
 
     // Reperes de distance : cercles exacts dans le plan XZ du catalogue.
+    // La hauteur du canvas est passee au module pour que les etiquettes
+    // gardent une taille en pixels CSS a toute distance (DR4-09).
 
-    const distanceRings = setupDistanceRings(scene);
+    const distanceRings = setupDistanceRings(scene, {
+        height: () => renderer.domElement.clientHeight
+    });
 
     const navigation = setupNavigation(
         camera,
@@ -763,6 +767,8 @@ async function main() {
         trajectories?.update();
 
         updateSun();
+
+        distanceRings.update(camera);
 
         annotation?.update();
 
@@ -999,6 +1005,25 @@ async function main() {
         timeController,
         trajectories
     );
+
+    // Acces de diagnostic, uniquement sur demande explicite (`?diag=1`).
+    // Il sert a mesurer l'ancien algorithme de selection sur les memes
+    // images que le nouveau, sans le laisser dans le chemin normal.
+    if (
+        new URLSearchParams(window.location.search).has("diag") &&
+        typeof window !== "undefined"
+    ) {
+
+        window.__gaiaDiag = {
+            stars,
+            camera,
+            timeController,
+            material,
+            distanceRings,
+            newVector: () => new THREE.Vector3()
+        };
+
+    }
 
     setupSearch(
         selection,

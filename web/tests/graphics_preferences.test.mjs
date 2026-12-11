@@ -69,7 +69,15 @@ test("Preferences graphiques : valeurs par defaut sur un stockage vide", () => {
         // DR4-08 : le panneau release est ouvert au premier lancement, et le
         // rendu commence en mode exploration.
         releasePanelOpen: true,
-        renderMode: "exploration"
+        renderMode: "exploration",
+        // DR4-09 : selection precise desactivee, apercu au survol actif (il
+        // n'agit qu'apres l'arret du curseur), saturation non comprimee et
+        // densite en rendu stellaire sur echelle automatique.
+        precisePick: false,
+        hoverPreview: true,
+        saturationGuard: 0,
+        densityAnalytic: false,
+        densityScaleLock: false
     });
 
 });

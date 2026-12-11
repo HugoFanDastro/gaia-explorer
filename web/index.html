@@ -243,7 +243,32 @@
                     ou utilisez la recherche.
                 </p>
 
+                <div class="pick-toggles">
+                    <label class="sw">
+                        <span>Sélection précise</span>
+                        <input type="checkbox" id="precise-pick">
+                    </label>
+                    <label class="sw">
+                        <span>Aperçu au survol</span>
+                        <input type="checkbox" id="hover-pick" checked>
+                    </label>
+                </div>
+
+                <p class="note pick-help" id="pick-help">
+                    Le clic retient l’étoile visible au premier plan, pas celle
+                    dont le centre passe au pixel du curseur. En sélection
+                    précise, la liste des étoiles sous le curseur reste ouverte.
+                </p>
+
                 <div id="source-details" aria-live="polite"></div>
+
+                <div id="pick-candidates" class="pick-cand" hidden>
+                    <p class="lab" style="margin-top:16px">
+                        <span>Autres étoiles à cet endroit</span>
+                    </p>
+                    <div id="pick-candidate-list" class="pick-list"></div>
+                    <p class="note" id="pick-candidate-note"></p>
+                </div>
 
                 <p class="lab" style="margin-top:20px">
                     <span>Désignations et identifiants</span>
@@ -584,6 +609,15 @@
             <div class="lab"><span>Visibilité des étoiles faibles</span><span id="faint-visibility-label">35 %</span></div>
             <input type="range" id="faint-visibility" min="0" max="100" step="1" value="35" aria-label="Visibilité des étoiles faibles">
 
+            <div class="lab"><span>Compression de saturation <em>(exploration)</em></span><span id="saturation-guard-label">0 %</span></div>
+            <input type="range" id="saturation-guard" min="0" max="100" step="1" value="0" aria-label="Compression de saturation">
+
+            <p class="note" id="saturation-guard-note">
+                Réduit la contribution des sprites saturés au mélange additif,
+                sans retirer aucune étoile. Transformation illustrative, jamais
+                une mesure photométrique.
+            </p>
+
             <div class="lab" style="margin-top:14px"><span>Mode de rendu</span></div>
 
             <select id="render-mode" aria-label="Mode de rendu">
@@ -620,6 +654,33 @@
                 <p class="note" id="density-legend-meta"></p>
 
             </div>
+
+            <label class="sw">
+                <span>Rendu analytique <em>(couleur = densité)</em></span>
+                <input type="checkbox" id="density-analytic">
+            </label>
+
+            <label class="sw">
+                <span>Verrouiller l’échelle <em>(comparaison)</em></span>
+                <input type="checkbox" id="density-scale-lock">
+            </label>
+
+            <div id="density-scale-fields" class="density-lock" hidden>
+
+                <label class="lab" for="density-scale-min"><span>Borne basse</span></label>
+                <input type="number" id="density-scale-min" min="0" step="any" inputmode="decimal">
+
+                <label class="lab" for="density-scale-max"><span>Borne haute</span></label>
+                <input type="number" id="density-scale-max" min="0" step="any" inputmode="decimal">
+
+            </div>
+
+            <p class="note" id="density-analytic-note">
+                Le rendu analytique fixe la taille et l’opacité de chaque point
+                et colore la densité sans mélange additif : la couleur ne
+                dépend plus de l’exposition stellaire. Il ne remplace pas la
+                densité du catalogue sélectionné par une densité physique.
+            </p>
 
             <p class="eyebrow" style="margin:18px 0 8px">Navigation</p>
 
@@ -820,6 +881,13 @@
         <button type="button" class="btn sm" id="imm-exit">Quitter · Échap</button>
     </div>
 
+</div>
+
+<!-- Calque de sélection (DR4-09) : anneau et étiquette de la cible au
+     survol. Au-dessus du canvas, jamais cliquable. -->
+<div id="pick-layer" class="pick-layer" hidden aria-hidden="true">
+    <div id="pick-ring" class="pick-ring"></div>
+    <div id="pick-hint" class="pick-hint mono"></div>
 </div>
 
 </body>

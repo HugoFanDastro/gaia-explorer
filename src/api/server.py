@@ -822,6 +822,7 @@ EXPLORER_FILES = frozenset({
     "explorer.js",
     "release_selector.js",
     "selection.js",
+    "picking.js",
     "search.js",
     "navigation.js",
     "orbital_navigation.js",
