@@ -374,10 +374,11 @@ the full snapshots, the DR3 and DR4 catalogues, the caches, the scientific
 validations, the ACQ02 enrichment, the useful intermediate states, and a
 verified copy of every snapshot removed from `G:`.
 
-Capacity is the limit of `J:`. At 3.8 GB used for 10 GB, `J:` holds the full
-catalogue set and roughly ten full snapshots; a new full snapshot needs about
-1.1 GB, so `J:` has room for the next missions but not for a long accumulation
-of intermediate states. The first response to pressure is to remove
+Capacity is the limit of `J:`. On 11 December 2026 it used 3.87 GB of 10 GB:
+three full snapshots with the catalogues (932, 989 and 990 MB) and seventeen
+compact ones. A new full snapshot needs about 1 GB, so `J:` holds about six of
+them, or many more compact ones. It has room for the next missions, not for a
+long accumulation of intermediate states. The first response to pressure is to remove
 intermediate states whose content is already in a later snapshot, never a
 catalogue, never ACQ02, never the history archive.
 
