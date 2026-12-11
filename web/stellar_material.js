@@ -88,6 +88,24 @@ export function createStellarMaterial(renderer) {
                 value: 1.0
             },
 
+            // Compression de saturation (DR4-09). A zero, rien ne change : le
+            // rendu reste celui de DR4-08. Au-dela, la contribution d'un
+            // sprite sature est reduite avant le melange additif, ce qui
+            // limite l'empilement lumineux au coeur des regions denses. C'est
+            // une transformation illustrative : elle ne cree ni ne retire
+            // aucune etoile et ne modifie aucune magnitude.
+            uSaturationGuard: {
+                value: 0.0
+            },
+
+            // Rendu analytique des densites (DR4-09). A 1, la taille et
+            // l'opacite d'un point sont fixes et sa couleur vient de la seule
+            // rampe de densite : la luminosite stellaire n'entre plus dans la
+            // couleur affichee.
+            uDensityAnalytic: {
+                value: 0.0
+            },
+
             ...Object.fromEntries(
                 Object.entries(profile).map(
                     ([name, value]) => [name, { value }]
@@ -153,6 +171,10 @@ export function createStellarMaterial(renderer) {
             uniform float uFaintSize;
 
             uniform float uFieldGain;
+
+            uniform float uSaturationGuard;
+
+            uniform float uDensityAnalytic;
 
             varying vec3 vColor;
 
@@ -281,6 +303,25 @@ export function createStellarMaterial(renderer) {
 
                     }
 
+                    // Compression de saturation : seule la partie saturee de
+                    // l'opacite est compressee. Une etoile faible garde son
+                    // opacite, un coeur brillant en perd une part.
+                    if (uSaturationGuard > 0.0) {
+
+                        vOpacity = vOpacity /
+                            (1.0 + uSaturationGuard * 3.0 * vOpacity);
+
+                    }
+
+                    // Rendu analytique : taille et opacite fixes, donc la
+                    // couleur seule porte la densite.
+                    if (uDensityAnalytic > 0.5) {
+
+                        gl_PointSize = 3.0 * uPixelRatio;
+                        vOpacity = 0.40;
+
+                    }
+
                     if (
                         apparentMagnitude >
                         uMagnitudeLimit
@@ -328,6 +369,8 @@ export function createStellarMaterial(renderer) {
             uniform float uHaloWarmth;
 
             uniform float uDensityMode;
+
+            uniform float uDensityAnalytic;
 
             varying vec3 vColor;
 
@@ -486,7 +529,13 @@ export function createStellarMaterial(renderer) {
                             smoothstep(0.85, 1.0, level)
                         );
 
-                        mixed = mix(mixed, ramp, 0.85);
+                        // Analytique : la rampe remplace la couleur
+                        // stellaire, elle ne la teinte pas. Le melange
+                        // additif est alors desactive cote JavaScript, donc
+                        // deux points superposes ne s'additionnent plus.
+                        mixed = uDensityAnalytic > 0.5
+                            ? ramp
+                            : mix(mixed, ramp, 0.85);
 
                     }
 

@@ -14,6 +14,7 @@ import {
     angularDensityClasses,
     densityClasses,
     densityClassesFor,
+    densityValueForBounds,
     volumetricDensityClasses
 } from "../density_mode.js";
 
@@ -222,5 +223,106 @@ test("Densité locale : lue seulement quand un mode est actif", () => {
     setCurrentDensity(null);
 
     assert.equal(currentDensityAt(0), null);
+
+});
+
+/* ===== DR4-09 : echelle de densite verrouillee ===== */
+
+
+test("Echelle verrouillee : les bornes remplacent le maximum des donnees", () => {
+
+    const counts = new Float64Array([0, 1, 10, 100, 1000]);
+
+    // Sans bornes : le maximum des donnees (1000) fixe le sommet.
+    const auto = densityClasses(counts);
+
+    assert.equal(auto[0], 0);
+    assert.equal(auto[4], 255);
+
+    // Bornes 10 a 100 : 1 passe sous la borne basse, 1000 au-dessus du sommet.
+    const locked = densityClasses(counts, { min: 10, max: 100 });
+
+    assert.equal(locked[0], 0);
+    assert.equal(locked[1], 1);
+    assert.equal(locked[3], 255);
+    assert.equal(locked[4], 255);
+
+    // Aucune source n'est retiree : toute valeur positive reste coloree.
+    assert.ok(locked[2] > 0);
+    assert.ok(locked[2] < 255);
+
+});
+
+test("Echelle verrouillee : deux jeux de donnees se comparent sur la meme echelle", () => {
+
+    const small = new Float64Array([1, 2, 3]);
+
+    const large = new Float64Array([1, 200, 400]);
+
+    const bounds = { min: 0.5, max: 400 };
+
+    const a = densityClasses(small, bounds);
+
+    const b = densityClasses(large, bounds);
+
+    // Meme valeur de densite, meme classe, quel que soit le jeu de donnees.
+    assert.equal(a[0], b[0]);
+
+    assert.ok(b[2] > a[2]);
+
+});
+
+test("Echelle verrouillee : bornes inutilisables, echelle automatique", () => {
+
+    const counts = new Float64Array([1, 100]);
+
+    assert.deepEqual(
+        Array.from(densityClasses(counts, { min: 5, max: 0 })),
+        Array.from(densityClasses(counts))
+    );
+
+    assert.deepEqual(
+        Array.from(densityClasses(counts, { min: "x", max: "y" })),
+        Array.from(densityClasses(counts))
+    );
+
+});
+
+test("Echelle verrouillee : la legende inverse exactement la classe", () => {
+
+    // Classe 255 = sommet de l'echelle, classe 0 = borne basse.
+    assert.ok(
+        Math.abs(densityValueForBounds(0, 1000, 255) - 1000) < 1e-6
+    );
+
+    assert.equal(densityValueForBounds(0, 1000, 0), 0);
+
+    const middle = densityValueForBounds(0, 1000, 128);
+
+    assert.ok(middle > 1 && middle < 1000);
+
+    // Une classe intermediaire retrouve la meme classe apres inversion.
+    const value = densityValueForBounds(10, 100, 200);
+
+    const classes = densityClasses(new Float64Array([value]), { min: 10, max: 100 });
+
+    assert.ok(Math.abs(classes[0] - 200) <= 1);
+
+});
+
+test("Densite angulaire : les bornes sont conservees dans la grille", () => {
+
+    const data = positions([[10, 0, 0], [20, 0, 0], [30, 0, 0]]);
+
+    const grid = angularDensity(data, 3, 1, { bounds: { min: 1, max: 50 } });
+
+    assert.deepEqual(grid.bounds, { min: 1, max: 50 });
+
+    assert.ok(grid.maximum >= grid.minimum);
+
+    // Sans bornes, la grille reste en echelle automatique.
+    const auto = angularDensity(data, 3, 1);
+
+    assert.equal(auto.bounds, null);
 
 });

@@ -1,22 +1,37 @@
 /**
- * Controle du mode densite (DR4-07, legende et surface reelle en DR4-08).
+ * Controle du mode densite (DR4-07, legende et surface reelle en DR4-08,
+ * rendu analytique et echelle verrouillee en DR4-09).
  *
- * Le mode ne change ni les positions, ni les tailles, ni les opacites : il
- * remplace la couleur BP-RP par une rampe de densite, et il ecrit une classe
- * par source dans l'attribut `densityClass`. La densite complete est gardee en
- * memoire, pour la legende et pour l'inspecteur.
+ * Trois rendus, une seule mesure :
  *
- * La population de reference est celle du profil actif, **avant** les filtres :
- * changer un filtre ne recalcule pas la carte, et la legende affiche l'effectif
- * exact sur lequel le calcul a ete fait.
+ * - **stellaire** (defaut) : la couleur BP-RP vient du catalogue, la rampe de
+ *   densite la teinte seulement ;
+ * - **analytique** : la couleur vient de la seule rampe de densite, la taille
+ *   et l'opacite d'un point sont fixes et le melange additif est desactive.
+ *   Deux points superposes ne s'additionnent donc plus : la couleur ne monte
+ *   plus vers le blanc et ne depend plus de l'exposition stellaire ;
+ * - **echelle verrouillee** : les classes sont calculees sur des bornes
+ *   choisies au lieu du maximum des donnees, ce qui permet de comparer deux
+ *   profils ou deux releases sur la meme echelle.
+ *
+ * Ce que le mode ne fait pas : il ne change ni les positions, ni les tailles
+ * scientifiques, ni les effectifs, et il ne confond jamais la densite du
+ * catalogue selectionne avec la densite physique d'une population stellaire.
  */
+
+import * as THREE from "three";
 
 import {
     DENSITY_RAMP,
     densityGridFor,
-    densityValueOfClass,
+    densityValueForBounds,
     setCurrentDensity
 } from "./density_mode.js";
+
+import {
+    readPreference,
+    writePreference
+} from "./graphics_preferences.js";
 
 const NOTES = {
     off: "Couleur scientifique BP−RP. Aucune densité n'est calculée.",
@@ -26,8 +41,8 @@ const NOTES = {
         "prouve pas une structure en volume.",
     volumetric:
         "Densité volumique estimée : sources par parsec cube, voxels de 5 pc, " +
-        "d'après la parallaxe non corrigée. Une concentration n'est pas une " +
-        "structure astrophysique."
+        "d'après la parallaxe non corrigée. Une concentration ne démontre pas " +
+        "à elle seule l'existence d'une structure astrophysique."
 };
 
 function formatDensity(value) {
@@ -71,11 +86,102 @@ export function setupDensityControls(
 
     const legendMeta = document.getElementById("density-legend-meta");
 
+    const analyticBox = document.getElementById("density-analytic");
+
+    const lockBox = document.getElementById("density-scale-lock");
+
+    const lockFields = document.getElementById("density-scale-fields");
+
+    const minInput = document.getElementById("density-scale-min");
+
+    const maxInput = document.getElementById("density-scale-max");
+
     const cache = new Map();
 
     const population = Number.isFinite(metadata.source_count)
         ? metadata.source_count
         : count;
+
+    let analytic = readPreference("densityAnalytic") === true;
+
+    let locked = readPreference("densityScaleLock") === true;
+
+    let normalBlending = false;
+
+    if (analyticBox) {
+        analyticBox.checked = analytic;
+    }
+
+    if (lockBox) {
+        lockBox.checked = locked;
+    }
+
+    if (lockFields) {
+        lockFields.hidden = !locked;
+    }
+
+    /** Bornes lues dans les deux champs, ou `null` si elles sont inutilisables. */
+    function readBounds() {
+
+        if (!locked) {
+            return null;
+        }
+
+        const min = Number(minInput?.value);
+
+        const max = Number(maxInput?.value);
+
+        if (!Number.isFinite(max) || max <= 0) {
+            return null;
+        }
+
+        return {
+            min: Number.isFinite(min) && min > 0 ? min : 0,
+            max: Math.max(Number.isFinite(min) && min > 0 ? min : 0, max)
+        };
+
+    }
+
+    function gridFor(mode) {
+
+        const bounds = readBounds();
+
+        const key = mode + "|" + (bounds
+            ? bounds.min + "|" + bounds.max
+            : "auto");
+
+        let grid = cache.get(key);
+
+        if (!grid) {
+
+            grid = densityGridFor(mode, positions, count, { bounds });
+
+            cache.set(key, grid);
+
+        }
+
+        return grid;
+
+    }
+
+    function applyBlending(useNormal) {
+
+        if (!material || normalBlending === useNormal) {
+            return;
+        }
+
+        normalBlending = useNormal;
+
+        // Deux pixels superposes s'additionnent en melange additif ; en melange
+        // normal, le dernier ecrit remplace : aucune couleur trompeuse par
+        // accumulation. Le changement recompile le shader une fois.
+        material.blending = useNormal
+            ? THREE.NormalBlending
+            : THREE.AdditiveBlending;
+
+        material.needsUpdate = true;
+
+    }
 
     function renderLegend(grid) {
 
@@ -84,13 +190,17 @@ export function setupDensityControls(
         }
 
         if (!grid) {
+
             legend.hidden = true;
+
             return;
+
         }
 
         legend.hidden = false;
 
         if (legendBar) {
+
             const stops = DENSITY_RAMP.map(
                 (color, index) =>
                     "rgb(" + color.map(
@@ -101,7 +211,14 @@ export function setupDensityControls(
 
             legendBar.style.background =
                 "linear-gradient(90deg, " + stops.join(", ") + ")";
+
         }
+
+        const bounds = grid.bounds;
+
+        const low = bounds ? bounds.min : 0;
+
+        const high = bounds ? bounds.max : grid.maximum;
 
         if (legendTicks) {
 
@@ -112,7 +229,7 @@ export function setupDensityControls(
                 const tick = document.createElement("span");
 
                 tick.textContent = formatDensity(
-                    densityValueOfClass(null, grid.maximum, level)
+                    densityValueForBounds(low, high, level)
                 );
 
                 legendTicks.append(tick);
@@ -125,15 +242,24 @@ export function setupDensityControls(
 
             legendMeta.textContent =
                 grid.unit +
-                " · échelle logarithmique (0 → " +
-                formatDensity(grid.maximum) + ")" +
+                " · échelle logarithmique (" +
+                formatDensity(low) + " → " + formatDensity(high) + ")" +
+                (bounds
+                    ? " · échelle verrouillée : valeurs sous la borne basse " +
+                      "au bas de l'échelle, valeurs au-dessus du sommet au " +
+                      "sommet, aucune source retirée"
+                    : " · échelle automatique sur le maximum des données") +
                 " · " + grid.area +
                 " · " + grid.cells.toLocaleString("fr-FR") +
                 " mailles occupées" +
                 " · population de référence : " +
                 population.toLocaleString("fr-FR") +
                 " sources (" + (metadata.profile_label ?? "profil actif") +
-                "), avant filtres.";
+                "), avant filtres" +
+                (analytic
+                    ? " · rendu analytique : couleur de densité seule, taille " +
+                      "et opacité fixes, sans mélange additif"
+                    : " · rendu stellaire : la rampe teinte la couleur BP−RP");
 
         }
 
@@ -142,6 +268,14 @@ export function setupDensityControls(
     function apply() {
 
         const mode = select?.value ?? "off";
+
+        analytic = analyticBox ? analyticBox.checked : analytic;
+
+        locked = lockBox ? lockBox.checked : locked;
+
+        if (lockFields) {
+            lockFields.hidden = !locked;
+        }
 
         if (note) {
             note.textContent = NOTES[mode] ?? NOTES.off;
@@ -155,6 +289,12 @@ export function setupDensityControls(
 
             material.uniforms.uDensityMode.value = 0.0;
 
+            if (material.uniforms.uDensityAnalytic) {
+                material.uniforms.uDensityAnalytic.value = 0.0;
+            }
+
+            applyBlending(false);
+
             setCurrentDensity(null);
 
             renderLegend(null);
@@ -163,15 +303,7 @@ export function setupDensityControls(
 
         }
 
-        let grid = cache.get(mode);
-
-        if (!grid) {
-
-            grid = densityGridFor(mode, positions, count);
-
-            cache.set(mode, grid);
-
-        }
+        const grid = gridFor(mode);
 
         const attribute = geometry.attributes.densityClass;
 
@@ -189,6 +321,12 @@ export function setupDensityControls(
 
         material.uniforms.uDensityMode.value = 1.0;
 
+        if (material.uniforms.uDensityAnalytic) {
+            material.uniforms.uDensityAnalytic.value = analytic ? 1.0 : 0.0;
+        }
+
+        applyBlending(analytic);
+
         setCurrentDensity(grid, population);
 
         renderLegend(grid);
@@ -199,11 +337,60 @@ export function setupDensityControls(
 
     select?.addEventListener("change", apply);
 
+    analyticBox?.addEventListener("change", () => {
+
+        analytic = analyticBox.checked;
+
+        writePreference("densityAnalytic", analytic);
+
+        apply();
+
+    });
+
+    lockBox?.addEventListener("change", () => {
+
+        locked = lockBox.checked;
+
+        writePreference("densityScaleLock", locked);
+
+        // Premier verrouillage : les bornes affichees sont celles du mode
+        // courant, donc l'image ne change pas tant que l'utilisateur ne les
+        // modifie pas.
+        if (locked && minInput && maxInput) {
+
+            const grid = gridFor(select?.value ?? "off");
+
+            if (grid && !minInput.value) {
+
+                minInput.value = String(
+                    Number((grid.minimum || 0).toPrecision(3))
+                );
+
+                maxInput.value = String(
+                    Number((grid.maximum || 1).toPrecision(3))
+                );
+
+            }
+
+        }
+
+        apply();
+
+    });
+
+    for (const input of [minInput, maxInput]) {
+
+        input?.addEventListener("change", apply);
+
+    }
+
     apply();
 
     return {
         apply,
-        getMode: () => select?.value ?? "off"
+        getMode: () => select?.value ?? "off",
+        isAnalytic: () => analytic,
+        isLocked: () => locked
     };
 
 }

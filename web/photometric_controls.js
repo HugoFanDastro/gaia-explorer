@@ -36,6 +36,17 @@ export function setupPhotometricControls(material, options = {}) {
         "faint-visibility-label"
     );
 
+    // Compression de saturation (DR4-09) : elle n'agit que sur la part
+    // saturee de l'opacite, donc sur l'empilement lumineux des regions
+    // denses. A zero, le rendu est celui de DR4-08, sans modification.
+    const saturation = document.getElementById(
+        "saturation-guard"
+    );
+
+    const saturationLabel = document.getElementById(
+        "saturation-guard-label"
+    );
+
     // DA10 : les trois reglages photometriques sont relus avant la premiere
     // image. Une valeur absente, illisible ou hors plage retombe sur sa
     // valeur par defaut (mode actif, exposition 0, magnitude 18).
@@ -49,6 +60,10 @@ export function setupPhotometricControls(material, options = {}) {
 
     if (faint) {
         faint.value = String(preferences.faintVisibility);
+    }
+
+    if (saturation) {
+        saturation.value = String(preferences.saturationGuard);
     }
 
     function update() {
@@ -84,6 +99,22 @@ export function setupPhotometricControls(material, options = {}) {
             faintLabel.textContent = faintValue.toFixed(0) + " %";
         }
 
+        // 0 a 100 % : 0 laisse le melange inchange, 100 compresse fortement
+        // les coeurs satures. Purement illustratif, jamais photometrique.
+        const saturationValue = saturation
+            ? Number(saturation.value)
+            : 0;
+
+        if (material.uniforms.uSaturationGuard) {
+            material.uniforms.uSaturationGuard.value =
+                saturationValue / 100;
+        }
+
+        if (saturationLabel) {
+            saturationLabel.textContent =
+                saturationValue.toFixed(0) + " %";
+        }
+
         exposure.disabled = !enabled;
 
         magnitude.disabled = !enabled;
@@ -113,6 +144,10 @@ export function setupPhotometricControls(material, options = {}) {
             writePreference("faintVisibility", faint.value);
         }
 
+        if (saturation) {
+            writePreference("saturationGuard", saturation.value);
+        }
+
     }
 
     mode.addEventListener("change", () => {
@@ -133,6 +168,10 @@ export function setupPhotometricControls(material, options = {}) {
     faint?.addEventListener("input", update);
 
     faint?.addEventListener("change", persist);
+
+    saturation?.addEventListener("input", update);
+
+    saturation?.addEventListener("change", persist);
 
     update();
     persist();

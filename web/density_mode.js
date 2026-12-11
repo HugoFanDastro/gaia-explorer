@@ -25,8 +25,9 @@
  * servent uniquement a colorer les points : aucune position, aucune taille et
  * aucune opacite ne change.
  *
- * Une concentration n'est pas une structure astrophysique : le mode densite
- * montre ou les sources sont nombreuses, il ne dit pas pourquoi.
+ * Une concentration ne demontre pas a elle seule l'existence d'une structure
+ * astrophysique : le mode densite montre ou les sources sont nombreuses, il
+ * ne dit pas pourquoi.
  */
 
 export const DENSITY_MODES = Object.freeze(["off", "angular", "volumetric"]);
@@ -54,8 +55,39 @@ export const DENSITY_RAMP = Object.freeze([
     [1.00, 0.95, 0.86]
 ]);
 
-/** Classe 0..255, echelle logarithmique, depuis un tableau de valeurs. */
-export function densityClasses(counts) {
+/**
+ * Classe 0..255, echelle logarithmique, depuis un tableau de valeurs.
+ *
+ * `bounds` (DR4-09) verrouille l'echelle : `{ min, max }` dans l'unite du
+ * mode. Sans bornes, le maximum des donnees fixe le sommet, comme avant. Avec
+ * bornes, deux profils ou deux releases se comparent sur la meme echelle.
+ * Traitement hors echelle : une valeur sous `min` est ramenee a la classe 1
+ * (visible, en bas d'echelle), une valeur au-dessus de `max` a la classe 255.
+ * Aucune valeur n'est supprimee par le verrouillage.
+ */
+/** Bornes valides, ou `null` : une borne illisible ne verrouille rien. */
+function boundedOrNull(bounds) {
+
+    if (!bounds) {
+        return null;
+    }
+
+    const min = Number(bounds.min);
+
+    const max = Number(bounds.max);
+
+    if (!Number.isFinite(max) || max <= 0) {
+        return null;
+    }
+
+    return {
+        min: Number.isFinite(min) && min > 0 ? min : 0,
+        max
+    };
+
+}
+
+export function densityClasses(counts, bounds = null) {
 
     const classes = new Uint8Array(counts.length);
 
@@ -67,11 +99,27 @@ export function densityClasses(counts) {
         }
     }
 
-    if (maximum <= 0) {
+    const lockedTop = bounds && Number.isFinite(Number(bounds.max))
+        ? Number(bounds.max)
+        : 0;
+
+    // Une borne haute inutilisable annule le verrouillage : la borne basse
+    // seule ne doit jamais decaler une echelle automatique.
+    const lockedFloor = lockedTop > 0 && bounds && Number.isFinite(Number(bounds.min))
+        ? Math.max(0, Number(bounds.min))
+        : 0;
+
+    const top = lockedTop > 0 ? lockedTop : maximum;
+
+    if (!(top > 0)) {
         return classes;
     }
 
-    const scale = Math.log1p(maximum);
+    const logTop = Math.log1p(top);
+
+    const logFloor = Math.log1p(lockedFloor);
+
+    const span = logTop - logFloor;
 
     for (let i = 0; i < counts.length; i++) {
 
@@ -80,14 +128,34 @@ export function densityClasses(counts) {
             continue;
         }
 
+        const level = span > 0
+            ? (Math.log1p(counts[i]) - logFloor) / span
+            : 1;
+
         classes[i] = Math.max(
             1,
-            Math.min(255, Math.round(255 * Math.log1p(counts[i]) / scale))
+            Math.min(255, Math.round(255 * level))
         );
 
     }
 
     return classes;
+}
+
+/**
+ * Valeur de densite d'une classe, sur une echelle bornee.
+ * Inverse exact de `densityClasses(counts, { min, max })`.
+ */
+export function densityValueForBounds(min, max, level) {
+
+    const floor = Math.log1p(Math.max(0, Number(min) || 0));
+
+    const top = Math.log1p(Math.max(0, Number(max) || 0));
+
+    const share = Math.min(255, Math.max(0, Number(level) || 0)) / 255;
+
+    return Math.expm1(floor + (top - floor) * share);
+
 }
 
 /** Valeur d'une classe, pour les bornes de la legende. */
@@ -158,7 +226,12 @@ export function cellAreaDeg2(cellDeg, decLow, decHigh) {
 }
 
 /** Densite angulaire complete : classes, densites par source, bornes. */
-export function angularDensity(positions, count, cellDeg = DENSITY_DEFAULT_CELL_DEG) {
+export function angularDensity(
+    positions,
+    count,
+    cellDeg = DENSITY_DEFAULT_CELL_DEG,
+    options = {}
+) {
 
     if (!(positions instanceof Float32Array) || positions.length < count * 3) {
         throw new Error("Positions invalides pour la densite angulaire.");
@@ -232,7 +305,7 @@ export function angularDensity(positions, count, cellDeg = DENSITY_DEFAULT_CELL_
 
     }
 
-    const classes = densityClasses(cellDensity);
+    const classes = densityClasses(cellDensity, boundedOrNull(options.bounds));
 
     const values = new Float32Array(count);
 
@@ -259,6 +332,7 @@ export function angularDensity(positions, count, cellDeg = DENSITY_DEFAULT_CELL_
         cellDeg,
         cellsX,
         cellsY,
+        bounds: boundedOrNull(options.bounds),
         unit: DENSITY_UNITS.angular,
         area:
             "cellule de " + cellDeg + "° × " + cellDeg +
@@ -275,7 +349,8 @@ export function volumetricDensity(
     positions,
     count,
     voxelPc = DENSITY_DEFAULT_VOXEL_PC,
-    radiusPc = 100.0
+    radiusPc = 100.0,
+    options = {}
 ) {
 
     if (!(positions instanceof Float32Array) || positions.length < count * 3) {
@@ -326,7 +401,7 @@ export function volumetricDensity(
         cellDensity[key] = counts[key] / volume;
     }
 
-    const classes = densityClasses(cellDensity);
+    const classes = densityClasses(cellDensity, boundedOrNull(options.bounds));
 
     const values = new Float32Array(count);
 
@@ -353,6 +428,7 @@ export function volumetricDensity(
         voxelPc,
         radiusPc,
         side,
+        bounds: boundedOrNull(options.bounds),
         unit: DENSITY_UNITS.volumetric,
         area:
             "voxel cubique de " + voxelPc + " pc de côté, grille de " +
@@ -392,7 +468,8 @@ export function densityGridFor(mode, positions, count, options = {}) {
         return angularDensity(
             positions,
             count,
-            options.cellDeg ?? DENSITY_DEFAULT_CELL_DEG
+            options.cellDeg ?? DENSITY_DEFAULT_CELL_DEG,
+            options
         );
 
     }
@@ -403,7 +480,8 @@ export function densityGridFor(mode, positions, count, options = {}) {
             positions,
             count,
             options.voxelPc ?? DENSITY_DEFAULT_VOXEL_PC,
-            options.radiusPc ?? 100.0
+            options.radiusPc ?? 100.0,
+            options
         );
 
     }
