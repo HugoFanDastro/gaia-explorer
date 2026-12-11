@@ -54,6 +54,7 @@ web/atlas.css                  Design system: tokens, local fonts, components
 web/atlas_shell.js             UI state: rail, panels, chips, timeline, immersive
 web/camera_autopilot.js        Camera transitions and auto-rotation (DOM-free)
 web/distance_rings.js          Distance references in the catalogue XZ plane
+web/picking.js                 Screen index and candidate ranking for star selection (DOM-free)
 web/star_annotation.js         Star annotation overlay (one projection per frame)
 web/scene_scale.js             Pixels -> world conversion, bounded marker sizes (DOM-free)
 web/graphics_preferences.js    Persisted graphics settings, validation and fallback (DOM-free)

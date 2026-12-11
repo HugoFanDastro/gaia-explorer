@@ -633,3 +633,31 @@ The overdensity measurements live in a collapsed disclosure, under the
 inspector: a ten-row table plus two caveats (origin not established;
 parallax-derived distance). Nothing is drawn on the map and nothing opens by
 default.
+
+## DR4-09 — selection, inspector and rendering
+
+The full description, the measured values and the manual protocol are in
+[dr4_09.md](dr4_09.md). This section only records what the interface shows.
+
+**Star selection.** A click keeps the star whose sprite covers the cursor and
+stands nearest to the camera, not the star whose centre passes closest to the
+cursor. After the pointer stops, an amber ring and a label (`G <magnitude> ·
+<distance> pc`) preview the target. Two switches sit above the star sheet:
+"Selection precise" (wider tolerance, up to eight candidates) and "Aperçu au
+survol". When two stars are under the cursor, the sheet lists them under
+"Autres étoiles à cet endroit": identifier, apparent magnitude, catalogue
+distance, cursor offset and depth relation.
+
+**Star sheet.** Two bounded columns replace the elastic grid: labels wrap at
+word boundaries, values may break inside a long identifier, and the panel keeps
+its scroll area. No row and no value was removed.
+
+**Rendering panel.** Photometry gains "Compression de saturation" (0–100 %,
+default 0). Density gains "Rendu analytique" (colour from the ramp alone, fixed
+size and opacity, normal blending) and "Verrouiller l'échelle" with two bound
+fields; the legend then states the unit, the logarithmic scale, its bounds, the
+treatment outside the scale, the resolution, the reference population and the
+rendering in use.
+
+**Distance rings.** Brighter lines, outlined labels, constant size in CSS
+pixels, labels always readable. The existing toggle hides them.
