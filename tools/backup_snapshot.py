@@ -33,6 +33,7 @@ invalide.
 import argparse
 import csv
 import hashlib
+import itertools
 import os
 import shutil
 import sys
@@ -400,6 +401,27 @@ def manifest_path(snapshot_dir):
     return Path(snapshot_dir) / MANIFEST_NAME
 
 
+def _normalise_relative(relative):
+    """Normalise un chemin relatif sans retirer de point initial.
+
+    `lstrip("./")` retirait tout point et tout separateur de tete : il
+    transformait `.gitignore` en `gitignore`, `.github/x.yml` en
+    `github/x.yml` et `.env.example` en `env.example`. Le prefixe `./` est
+    desormais retire comme un tout ; aucun autre caractere n'est touche.
+    """
+
+    if relative is None:
+
+        raise ManifestError("chemin vide")
+
+    candidate = str(relative).replace("\\", "/")
+
+    while candidate.startswith("./"):
+        candidate = candidate[2:]
+
+    return _validate_relative(candidate)
+
+
 def _validate_relative(relative):
 
     if not relative:
@@ -449,8 +471,13 @@ def write_manifest(entries, path):
 
         for entry in entries:
 
+            # Un chemin relatif invalide ne doit jamais entrer dans un
+            # manifeste : il serait refuse a la relecture, ou pire, ecrit
+            # hors du dossier de restauration.
+            relative = _validate_relative(entry.relative)
+
             writer.writerow([
-                entry.relative.replace("/", "\\"),
+                relative.replace("/", "\\"),
                 entry.size,
                 entry.sha256.upper()
             ])
@@ -513,12 +540,14 @@ def _read_historical_manifest(path, rows):
             )
 
         category = _first(record, MANIFEST_CATEGORY_KEYS)
-        relative = str(name).replace("\\", "/").lstrip("./")
+        relative = _normalise_relative(name)
 
-        if category and not relative.startswith(str(category) + "/"):
-            relative = f"{category}/{relative}"
+        if category:
 
-        relative = _validate_relative(relative)
+            prefix = _normalise_relative(category)
+
+            if relative != prefix and not relative.startswith(prefix + "/"):
+                relative = f"{prefix}/{relative}"
 
         if relative in seen:
 
@@ -695,6 +724,84 @@ def _scan_snapshot(snapshot_dir):
     return found
 
 
+# Un manifeste ancien a perdu le point initial de certains noms de fichier.
+# La resolution tente de le remettre, jamais en aveugle : elle exige une seule
+# correspondance, l'empreinte reste verifiee, et l'ecart est rapporte. Deux
+# fichiers possibles signifient une ambiguite, pas un choix.
+LOST_DOT_MAX_SEGMENTS = 3
+
+LOST_DOT_MAX_VARIANTS = 128
+
+
+def _lost_dot_candidates(relative):
+    """Chemins voisins ou un point de tete a ete perdu sur 1 a 3 segments."""
+
+    parts = relative.split("/")
+
+    positions = [
+        index for index, part in enumerate(parts)
+        if part and not part.startswith(".")
+    ]
+
+    if not positions:
+
+        return []
+
+    variants = []
+    limit = min(LOST_DOT_MAX_SEGMENTS, len(positions))
+
+    for count in range(1, limit + 1):
+
+        for combination in itertools.combinations(positions, count):
+
+            candidate = list(parts)
+
+            for index in combination:
+                candidate[index] = "." + candidate[index]
+
+            variants.append("/".join(candidate))
+
+            if len(variants) >= LOST_DOT_MAX_VARIANTS:
+                return variants
+
+    return variants
+
+
+def _resolve_lost_dots(expected, found):
+    """Remet un point initial perdu, seulement si la correspondance est unique."""
+
+    naming = []
+    ambiguous = []
+
+    for relative in sorted(set(expected) - set(found)):
+
+        matches = [
+            candidate
+            for candidate in _lost_dot_candidates(relative)
+            if candidate in found and candidate not in expected
+        ]
+
+        if not matches:
+
+            continue
+
+        if len(matches) > 1:
+
+            ambiguous.append({
+                "manifest": relative,
+                "files": sorted(matches)
+            })
+            continue
+
+        candidate = matches[0]
+
+        expected[candidate] = expected.pop(relative)
+
+        naming.append({"manifest": relative, "file": candidate})
+
+    return naming, ambiguous
+
+
 def verify_snapshot(snapshot_dir, stream=None):
 
     """Verifie un dossier de sauvegarde contre son manifeste."""
@@ -721,17 +828,7 @@ def verify_snapshot(snapshot_dir, stream=None):
     # Certains anciens manifestes ont perdu le point initial d'un nom de
     # fichier (`.gitignore` ecrit `gitignore`). L'appariement est explicite,
     # l'empreinte reste verifiee, et l'ecart est rapporte.
-    naming = []
-
-    for relative in sorted(set(expected) - set(found)):
-
-        head, _, tail = relative.rpartition("/")
-        candidate = f"{head}/.{tail}" if head else f".{tail}"
-
-        if candidate in found:
-            expected[candidate] = expected[relative]
-            del expected[relative]
-            naming.append({"manifest": relative, "file": candidate})
+    naming, ambiguous = _resolve_lost_dots(expected, found)
 
     missing = sorted(set(expected) - set(found))
 
@@ -775,7 +872,8 @@ def verify_snapshot(snapshot_dir, stream=None):
         "corrupt": corrupt,
         "links": links,
         "naming": naming,
-        "valid": not (missing or extra or corrupt or links)
+        "ambiguous": ambiguous,
+        "valid": not (missing or extra or corrupt or links or ambiguous)
     }
 
     if stream is not None:
@@ -798,11 +896,20 @@ def report_verification(report, stream=sys.stdout):
             file=stream
         )
 
+    for entry in report.get("ambiguous", []):
+
+        print(
+            "Ambiguite de nommage, non resolue : "
+            f"{entry['manifest']} -> {', '.join(entry['files'])}",
+            file=stream
+        )
+
     print(f"Fichiers au manifeste : {report['files']}", file=stream)
     print(f"Absents : {len(report['missing'])}", file=stream)
     print(f"Supplementaires : {len(report['extra'])}", file=stream)
     print(f"Corrompus : {len(report['corrupt'])}", file=stream)
     print(f"Liens : {len(report['links'])}", file=stream)
+    print(f"Ambiguites : {len(report.get('ambiguous', []))}", file=stream)
 
     for label, key in (
         ("ABSENTS", "missing"),

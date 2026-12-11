@@ -126,6 +126,47 @@ Paths are relative to the snapshot root, with `\` separators and uppercase
 hexadecimal digests. This is the convention of the earlier manual backups, so
 an old manifest can still be read and verified.
 
+### Hidden names and relative paths (11 December 2026)
+
+An older reader normalised a manifest path with `lstrip("./")`. That removes
+**every** leading `.` and `/`, not the two-character `./` prefix: `.gitignore`
+became `gitignore`, `.github/workflows/ci.yml` became
+`github/workflows/ci.yml` and `.env.example` became `env.example`. Three
+historical manifests lost the dot that way — `2026-11-28_182116`,
+`2026-11-28_192154` and `2026-11-29_121810`, which write the dot in a
+`Fichier` / `RelativePath` column next to a category. The four newer
+`Path/Size/SHA256` manifests were never affected, because their path starts
+with the category and not with a dot.
+
+The reader now removes the `./` prefix as a whole (`_normalise_relative`),
+then joins the category, then validates the result. The writer validates every
+path before writing it, so a generated manifest can never hold a path that the
+reader would refuse.
+
+| Input | Result |
+| --- | --- |
+| `.gitignore` | `.gitignore`, unchanged |
+| `./.github/workflows/ci.yml` | `.github/workflows/ci.yml` |
+| `project\.gitignore` | `project/.gitignore` |
+| `project\..\evil.txt` | rejected: `..` component |
+| `/etc/passwd`, `C:\Windows\x` | rejected: absolute path, drive letter |
+| `.config/./settings.json` | rejected: `.` component inside the path |
+
+A manifest written by the defect is never rewritten: the three files stay as
+they are. The verifier tries to put a lost dot back, under four rules:
+
+1. an exact match always wins, so `gitignore` never takes the place of
+   `.gitignore` when both exist;
+2. at most one candidate is accepted — the dot may be added to one, two or
+   three components of the path;
+3. the size and the digest are still compared, so a resolved name never hides
+a different content;
+4. every resolution is printed and listed in the report.
+
+If two files could match, nothing is chosen: the entry stays in **missing**,
+the pair is listed as an **ambiguity**, and the snapshot is reported as not
+valid. A human decides.
+
 ## Verifying a snapshot
 
 ```powershell
@@ -143,9 +184,10 @@ The verifier reads the four manifest formats found on the volumes:
 `Path/Size/SHA256`, `Fichier/Octets/SHA256_Source/…`,
 `Categorie/Fichier/Taille_octets/SHA256_source` and
 `Category/RelativePath/SizeBytes/SHA256`. The columns are found by name, and a
-category column is joined to the path. Two older manifests lost the leading dot
-of `.gitignore`; the pair is reported as a **naming difference** and the hash is
-still compared.
+category column is joined to the path. Three historical manifests show a lost
+leading dot (`gitignore` where the file is `.gitignore`); the pair is reported
+as a **naming difference** and the hash is still compared. A pair with two
+possible files is reported as an **ambiguity** and is never resolved.
 
 Two different statements are kept apart, and never merged:
 
@@ -254,8 +296,8 @@ verified recovery point, not a guarantee against every form of data loss.
   parallelism, so a large catalogue takes as long as the disk allows.
 - `--with-dependencies` needs Internet. It is not part of the offline
   validation, which only reads the restored files.
-- No retention policy is implemented: nothing is deleted, and deciding when to
-  remove an old snapshot is the owner's call.
+- Retention is a policy, not a feature of the tool: the policy below decides
+  what may be removed, and nothing is removed without an explicit order.
 - The backup is not encrypted by the tool. Encrypting the volume is the
   owner's responsibility.
 
@@ -302,6 +344,57 @@ snapshot is never deleted automatically.
 
 No automatic deletion. A snapshot is removed only after an explicit decision,
 and never while it is the only copy of something.
+
+### Retention policy (11 December 2026)
+
+The policy is permanent until the owner changes it. It fixes what each volume
+must hold, what may rotate, and what a removal costs.
+
+**`G:` — the copy that survives the computer.** It keeps:
+
+| Kept | Detail |
+| --- | --- |
+| History archive | One `tar.xz` of every state up to the first Git commit, with its `.sha256`, its inventory and its restore note |
+| Major milestones | Every state validated scientifically or technically: the closing state of each DR4, ACQ02, MR and PERF mission |
+| Current critical copy | The newest verified `--critical-only` snapshot |
+| Git history | `.git/` inside that snapshot: objects, refs, configuration, index |
+| Rebuild material | Code, tests, configuration, documentation, acquisition and rebuild scripts |
+| Irreplaceable data | `data/manifests`, `data/audits`, and the ACQ02 enrichment, which is expensive to reconstruct |
+
+The three most recent current critical snapshots rotate. A state already kept
+as a major milestone is not counted twice: if the newest snapshot is also a
+milestone, the rotation takes the two previous ones.
+
+Free space on `G:` is kept at or above **500 MiB**, or one complete critical
+snapshot plus 64 MiB, whichever is larger. Irreplaceable data wins over this
+target: the policy never trades a milestone or the history archive for space.
+
+**`J:` — the local copy.** It keeps the history archive and its control files,
+the full snapshots, the DR3 and DR4 catalogues, the caches, the scientific
+validations, the ACQ02 enrichment, the useful intermediate states, and a
+verified copy of every snapshot removed from `G:`.
+
+Capacity is the limit of `J:`. At 3.8 GB used for 10 GB, `J:` holds the full
+catalogue set and roughly ten full snapshots; a new full snapshot needs about
+1.1 GB, so `J:` has room for the next missions but not for a long accumulation
+of intermediate states. The first response to pressure is to remove
+intermediate states whose content is already in a later snapshot, never a
+catalogue, never ACQ02, never the history archive.
+
+`J:` sits on the same physical disk as the working data. It protects against a
+mistake, a bad script or a corrupted file, not against the failure of that
+disk. Only `G:` does.
+
+**Before any removal**, in this order:
+
+1. check that the remaining copies exist and are readable;
+2. list the contents that exist only in the candidate, and keep them elsewhere;
+3. prove that a restoration is possible from what remains;
+4. compare the fingerprints of the remaining copies;
+5. obtain the explicit authorisation of the owner.
+
+No script removes a snapshot. No removal is decided on age alone. A snapshot
+kept on one volume only is never a candidate.
 
 ### Migrating snapshots between volumes
 
