@@ -468,6 +468,8 @@ if (timeController && selectedPosition) {
 
     let hoverTimer = null;
 
+    let hoverSignature = "";
+
     let preciseMode = readPreference("precisePick") === true;
 
     let hoverPreview = readPreference("hoverPreview") !== false;
@@ -726,7 +728,10 @@ if (timeController && selectedPosition) {
         const pixelRatio = stars.material.uniforms?.uPixelRatio?.value ??
             renderer.getPixelRatio();
 
-        const candidates = [];
+        // Premier passage : distance au curseur seulement. La taille exacte
+        // d'un sprite coute un logarithme et une puissance ; dans un coeur
+        // tres dense, des centaines de sources tombent dans la maille.
+        const rough = [];
 
         for (let k = 0; k < nearby.length; k++) {
 
@@ -749,6 +754,23 @@ if (timeController && selectedPosition) {
                 continue;
             }
 
+            rough.push({ index: i, pixelDistance });
+
+        }
+
+        // Deuxieme passage : taille exacte des seules sources les plus proches
+        // du curseur. Le rayon maximal d'un sprite vaut 9 px CSS (taille 27 px
+        // du tampon a 1,5) : une source plus loin que ce rayon ne peut pas
+        // couvrir le curseur, et 96 candidats deja indiscernables a l'ecran
+        // bornent le travail par clic.
+        rough.sort((a, b) => a.pixelDistance - b.pixelDistance);
+
+        const candidates = [];
+
+        for (const item of rough.slice(0, 96)) {
+
+            const i = item.index;
+
             const size = spriteSizeDevicePixels(i, depth[i]);
 
             if (size === null) {
@@ -757,7 +779,7 @@ if (timeController && selectedPosition) {
 
             candidates.push({
                 index: i,
-                pixelDistance,
+                pixelDistance: item.pixelDistance,
                 radiusPx: spritePickRadius(size, pixelRatio),
                 depth: depth[i],
                 visible: true
@@ -845,6 +867,15 @@ if (timeController && selectedPosition) {
         }
 
         if (navigation.isFlightMode() || navigation.isLooking()) {
+            clearHover();
+            return;
+        }
+
+        // L'index coute un parcours du catalogue : on ne le reconstruit pas
+        // pendant que la camera bouge. Si elle a bouge depuis l'armement du
+        // survol, l'apercu est abandonne et le prochain mouvement du curseur
+        // le redemandera, camera stable.
+        if (hoverSignature !== pickSignatureNow()) {
             clearHover();
             return;
         }
@@ -1329,6 +1360,8 @@ return true;
 
         const clientX = event.clientX;
         const clientY = event.clientY;
+
+        hoverSignature = pickSignatureNow();
 
         clearTimeout(hoverTimer);
 
