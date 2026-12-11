@@ -416,6 +416,124 @@ category column to the path, and reports a lost leading dot (`.gitignore`
 written `gitignore`) as a naming difference, not as corruption. When a manifest
 cannot be mapped to the files, it says so and relies on the copy hashes only.
 
+## History archive of the pre-Git states (11 December 2026)
+
+The states written before the first Git commit are not in Git and cannot be
+rebuilt from it. They are kept as one standard archive on both volumes:
+`<volume>:\GAIA_History_2026-12-01\`, holding
+`GAIA_Explorer_history_2026-12-01.tar.xz`, its `.sha256` file, a CSV inventory
+and a restore note.
+
+| Measure | Value |
+| --- | ---: |
+| States in the archive | 13 |
+| Files | 4 761 |
+| Logical bytes | 734 267 211 |
+| Distinct contents | 721, for 63 380 605 bytes |
+| Archive bytes | 84 554 416 |
+| SHA-256 | `334a0a39…c28a75f` |
+
+`tar --format=posix --sort=name`, then `xz -9 -e -T0`. No proprietary format
+and no home-made deduplication: the archive can be opened by any `tar` that
+reads `xz`. Each state sits under its own directory, with `project/` and
+`data/` below it, exactly as the volume layout had it.
+
+The thirteenth state is `GAIA_Explorer_2026-12-01_171647`. It already has a Git
+repository, but 503 of its 604 repository files are not in the first commit:
+the state is not reconstructible from GitHub either, so it belongs to the
+archive.
+
+### Verifying the archive
+
+`xz -t` proves that the compressed stream is intact. It does not prove that
+the content is the content of the sources. The complete check is:
+
+1. `xz -t` on the copy;
+2. extract into an isolated temporary directory;
+3. compare every row of the inventory: path, size and SHA-256.
+
+That check was run from the `G:` copy: 4 761 files extracted, 0 missing,
+0 size difference, 0 digest difference. A stream check alone is never reported
+as a proof of restoration.
+
+### Never run a Git command inside a historical state
+
+`git status` looks read-only and is not. In a state whose `.git/index` is
+older than its working tree, it refreshes the index and writes a new file. One
+run on `G:\…2026-12-01_171647` replaced its index (`3CD182EC…` became
+`5B23AF59…`). The index was restored from the second copy and the state was
+re-verified, 604 files of 604.
+
+The rule that follows: a historical state is read as files only. Any Git
+inspection runs on an extracted copy in a temporary directory, or on the
+current repository. The commands to avoid on a backup are `git status`,
+`git add`, `git diff`, `git gc`, `git fsck`, and anything else that may write
+the index, the logs or the packfiles.
+
+### Two kinds of integrity
+
+| Kind | Source of truth | What it proves |
+| --- | --- | --- |
+| Historical integrity | The manifest written with the snapshot | The files are the files that were copied then |
+| Current integrity | A fresh hash of source and copy | The copy equals the source now |
+
+An archive with no manifest gives the second one only, and says so. The two
+statements are never merged, and a missing manifest is never repaired after
+the fact.
+
+### Distinct contents are not a compression limit
+
+Three numbers describe this archive, and they answer different questions:
+
+- 734 267 211 bytes of files, the logical size;
+- 63 380 605 bytes of distinct content, the floor if every repeated byte were
+  stored once;
+- 84 554 416 bytes of archive, what `xz` produced in one pass.
+
+The archive is 8.68 times smaller than the logical size, because the 13 states
+share most of their files. It is 133.4 % of the distinct-content floor,
+because `xz` compresses each file on its own and cannot reach a deduplicated
+floor. Neither ratio measures the quality of `xz`, and the floor is not a
+target: a tool that promised the floor would be a home-made deduplication
+store, which this archive deliberately is not.
+
+### Volume markers do not identify a volume
+
+The marker `GAIA_BACKUP_VOLUME` is an empty file, and both volumes carry one
+with the same name and the same content. It proves that the directory is meant
+as a backup destination; it does not tell `G:` from `J:`, and it does not
+detect a swapped or duplicated volume. Before a removal, a volume is
+identified by its size, its free space and a hash of a file it holds — never by
+the marker alone.
+
+### Removing the originals from `G:` (11 December 2026)
+
+The 13 states were removed from `G:` only after: both archives checked by hash
+and by stream; both inventories and restore notes present; the 4 761 files of
+the `G:` originals matching the inventory exactly; the 13 originals on `J:`
+compared file by file with the same inventory (0 difference); no reparse point
+anywhere in the 13 trees; and the restored index verified.
+
+| Measure | Value |
+| --- | ---: |
+| Directories removed | 13, each named explicitly |
+| Free space before | 117 497 856 bytes |
+| Free space after | 862 687 232 bytes |
+| Recovered | 745 189 376 bytes |
+| Expected from allocated sizes | 745 408 512 bytes |
+
+The 219 136 bytes of difference are allocation that no file owned: the sum of
+the allocated sizes overestimates what the file system returns as free space.
+The measured free space is the figure that counts.
+
+After the removal, `G:` holds six snapshots and the history archive; `J:` keeps
+the 13 originals, unchanged and re-verified, plus its 20 snapshots. The archive
+is a third copy of the history, not a replacement for a verified original.
+
+A removal never follows a pattern, a date or a script. Each path is named,
+checked to be a plain directory inside the expected root, and removed one by
+one; the script that does it refuses to run when one check fails.
+
 ### Result of the first migration (9 December 2026)
 
 Fifteen snapshots were copied from `G:` to `J:`: 15 of 15 verified, 0 failure,
