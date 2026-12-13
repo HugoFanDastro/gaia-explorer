@@ -618,6 +618,19 @@
                 une mesure photométrique.
             </p>
 
+            <!-- DR4-09-B : accumulation lumineuse en haute dynamique, puis
+                 transformation globale de la luminance. La scène est d'abord
+                 dessinée dans un tampon flottant, donc les intensités
+                 supérieures à 1 ne sont plus écrêtées avant traitement. -->
+            <div class="lab" style="margin-top:14px"><span>Courbe de luminance <em>(exploration)</em></span></div>
+
+            <select id="tone-mapping" aria-label="Courbe de luminance">
+                <option value="filmic">Filmique (ACES approché)</option>
+            </select>
+
+            <p class="note" id="tone-mapping-note"></p>
+            <p class="note" id="tone-mapping-status"></p>
+
             <div class="lab" style="margin-top:14px"><span>Mode de rendu</span></div>
 
             <select id="render-mode" aria-label="Mode de rendu">
@@ -652,6 +665,13 @@
                 <div class="density-legend-ticks" id="density-legend-ticks" aria-hidden="true"></div>
 
                 <p class="note" id="density-legend-meta"></p>
+
+                <!-- DR4-09-B : la légende garde une ligne principale courte ;
+                     le détail méthodologique reste accessible d'un clic. -->
+                <details class="density-legend-details" id="density-legend-details">
+                    <summary>Méthode, échelle et limites</summary>
+                    <p class="note" id="density-legend-detail-text"></p>
+                </details>
 
             </div>
 
@@ -854,6 +874,11 @@
                 Hypothèse : vitesse radiale nulle pour les sources partielles ;
                 leur trajectoire n'est correcte que dans le plan tangent.
             </span>
+
+            <!-- DR4-09-B : l'epoque absolue memorisee est conservee d'un
+                 catalogue a l'autre ; ce message décrit l'adaptation si la
+                 date demandee sort de l'horizon du catalogue charge. -->
+            <span id="time-adaptation" hidden></span>
 
         </div>
 

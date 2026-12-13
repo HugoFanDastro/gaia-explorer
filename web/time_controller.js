@@ -12,7 +12,8 @@ import {
 export function setupTimeController(
     geometry,
     material,
-    metadata
+    metadata,
+    options = {}
 ) {
 
     const positions = geometry.attributes.position;
@@ -32,6 +33,13 @@ export function setupTimeController(
     const activeLabel = get("time-active");
     const fixedLabel = get("time-fixed");
     const warningLabel = get("time-warning");
+
+    // DR4-09-B : message d'adaptation quand l'epoque demandee n'existe pas
+    // dans le catalogue charge (horizon plus court, par exemple).
+    const adaptationLabel = get("time-adaptation");
+
+    // DR4-09-B : message d'adaptation quand l'epoque demandee n'existe pas
+    // dans le catalogue charge (horizon plus court, par exemple).
 
         const formatYears = value =>
         value.toLocaleString("fr-FR");
@@ -126,6 +134,35 @@ export function setupTimeController(
                 .toLocaleString("fr-FR");
 
         warningLabel.hidden = !includePartial;
+
+    }
+
+    function showAdaptation(adaptation) {
+
+        if (!adaptationLabel) {
+            return;
+        }
+
+        if (!adaptation) {
+
+            adaptationLabel.hidden = true;
+            adaptationLabel.textContent = "";
+
+            return;
+
+        }
+
+        adaptationLabel.hidden = false;
+
+        adaptationLabel.textContent =
+            "Époque demandée J" +
+            Number(adaptation.requestedYear).toFixed(1) +
+            " hors limites de ce catalogue (±" +
+            formatYears(adaptation.horizonYears) +
+            " ans autour de J" +
+            Number(adaptation.referenceYear).toFixed(1) +
+            ") : appliquée à J" +
+            Number(adaptation.appliedYear).toFixed(1) + ".";
 
     }
 
@@ -282,6 +319,42 @@ export function setupTimeController(
 
     }
 
+    // DR4-09-B : reprise de l'etat temporel memorise avant le rechargement.
+    // L'epoque appliquee est deja convertie en decalage du catalogue courant :
+    // la date absolue est conservee, pas la position du curseur.
+    const restore = options.restore ?? null;
+
+    if (restore && Number.isFinite(restore.deltaYears)) {
+
+        try {
+            deltaYears = validateEpoch(restore.deltaYears);
+        } catch {
+            deltaYears = 0;
+        }
+
+        includePartial = Boolean(restore.includePartial);
+        partialInput.checked = includePartial;
+
+        direction = restore.direction === -1 ? -1 : 1;
+        playing = Boolean(restore.playing);
+
+        if (Number.isFinite(restore.speed)) {
+
+            const value = String(restore.speed);
+
+            if (
+                Array.from(speedInput.options)
+                    .some(option => option.value === value)
+            ) {
+                speedInput.value = value;
+            }
+
+        }
+
+        showAdaptation(restore.epochAdaptation);
+
+    }
+
         synchronize();
 
     slider.disabled = false;
@@ -299,6 +372,16 @@ export function setupTimeController(
     setEpoch,
 
         getPosition,
+
+        // Etat complet de la frise, pour le figer avant un rechargement.
+        getState: () => ({
+            deltaYears,
+            epochYear: REFERENCE_EPOCH + deltaYears,
+            playing,
+            direction,
+            speed: Number(speedInput.value),
+            includePartial
+        }),
 
         getEpoch: () => deltaYears,
 

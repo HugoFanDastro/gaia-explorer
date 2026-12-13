@@ -4,6 +4,8 @@ import {
     OrbitControls
 } from "three/addons/controls/OrbitControls.js";
 import {
+    MAX_SIMULATION_YEARS,
+    REFERENCE_EPOCH,
     configureTimeScience,
     referenceEpochLabel
 } from "./time_science.js";
@@ -44,6 +46,14 @@ import {
     setupReleaseSelector,
     loadOverdensityNote
 } from "./release_selector.js";
+import {
+    captureViewState,
+    readViewState,
+    restoreViewState,
+    writeViewState
+} from "./view_state.js";
+import { createHdrPipeline } from "./hdr_pipeline.js";
+import { setupToneControls } from "./tone_controls.js";
 
 import {
     SUN_CORE_RADIUS_PC,
@@ -163,16 +173,33 @@ async function main() {
     // comparables d'une version a l'autre.
     performance.mark("gaia:bootstrap");
 
+    // Etat de vue memorise avant le dernier rechargement (DR4-09-B). Le
+    // changement de release et de profil recharge la page : sans ce plan, la
+    // camera repartait de (150, 100, 150) et l'epoque de reference du nouveau
+    // catalogue, ce qui interdisait toute comparaison a point de vue fixe.
+    const savedView = readViewState();
+
+    const viewPlan = savedView
+        ? restoreViewState(savedView, {
+            minDistance: 0.1,
+            maxDistance: 600
+        })
+        : null;
+
     const scene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(
-        60,
+        viewPlan ? viewPlan.fov : 60,
         window.innerWidth / window.innerHeight,
         0.01,
         2000
     );
 
-    camera.position.set(150, 100, 150);
+    if (viewPlan) {
+        camera.position.fromArray(viewPlan.position);
+    } else {
+        camera.position.set(150, 100, 150);
+    }
 
     // Canvas transparent : le ciel (degrade statique de la feuille de style)
     // est peint par le compositeur, sans cout par image.
@@ -192,6 +219,14 @@ async function main() {
     );
 
     renderer.setClearAlpha(0);
+
+    // DR4-09-B : accumulation lumineuse en haute dynamique, puis tone
+    // mapping. Sans tampon flottant dessinable, le pipeline reste inactif et
+    // la scene est dessinee directement, comme avant.
+    const hdr = createHdrPipeline(renderer, {
+        width: Math.round(window.innerWidth * renderer.getPixelRatio()),
+        height: Math.round(window.innerHeight * renderer.getPixelRatio())
+    });
 
     renderer.domElement.id = "sky";
 
@@ -312,6 +347,13 @@ async function main() {
     controls.dampingFactor = 0.08;
     controls.minDistance = 0.1;
     controls.maxDistance = 600;
+
+    // Le pivot est repose avant la premiere image : OrbitControls en deduit
+    // l'orientation, donc le cadrage revient exactement.
+    if (viewPlan) {
+        controls.target.fromArray(viewPlan.target);
+        controls.update();
+    }
 
     // Catalogue : metadonnees, puis les trois flux de la premiere image.
     //
@@ -574,7 +616,14 @@ async function main() {
     // Mode de rendu : le gain d'opacite depend de l'effectif servi, donc du
     // profil. Il est applique des la creation du materiau, avant la premiere
     // image, pour qu'aucune image intermediaire ne soit sous-exposee.
-    setupRenderMode(material, metadata);
+    const renderMode = setupRenderMode(material, metadata, {
+        onChange: mode => hdr.setEnabled(mode === "exploration")
+    });
+
+    // Le tone mapping est reglable, et son etat reel est affiche.
+    const toneControls = setupToneControls(hdr);
+
+    hdr.setEnabled(renderMode.getMode() === "exploration");
 
     // Mode densite : il ne change que la couleur d'affichage.
     setupDensityControls(
@@ -689,15 +738,63 @@ async function main() {
     // La hauteur du canvas est passee au module pour que les etiquettes
     // gardent une taille en pixels CSS a toute distance (DR4-09).
 
+    // DR4-09-B : une etiquette de repere ne doit pas tomber sous un panneau.
+    // Les zones occupees sont mesurees dans le DOM, pas supposees.
+    const panelRects = () => {
+
+        const rects = [];
+
+        for (const id of ["dock", "hud", "rail", "insp", "release-panel"]) {
+
+            const node = document.getElementById(id);
+
+            if (!node || node.hidden || node.offsetParent === null) {
+                continue;
+            }
+
+            const rect = node.getBoundingClientRect();
+
+            if (rect.width > 0 && rect.height > 0) {
+                rects.push(rect);
+            }
+
+        }
+
+        return rects;
+
+    };
+
     const distanceRings = setupDistanceRings(scene, {
-        height: () => renderer.domElement.clientHeight
+        height: () => renderer.domElement.clientHeight,
+        width: () => renderer.domElement.clientWidth,
+        blockedAreas: panelRects
     });
+
+    // Vitesse de vol memorisee : `setupNavigation` la lit a sa creation.
+    const flightSpeedInput = document.getElementById("flight-speed");
+
+    if (viewPlan && viewPlan.flightSpeed !== null && flightSpeedInput) {
+        flightSpeedInput.value = String(viewPlan.flightSpeed);
+    }
 
     const navigation = setupNavigation(
         camera,
         renderer,
         controls
     );
+
+    // Le mode de navigation revient aussi : un vol libre restaure en mode
+    // orbital aurait rendu la main a OrbitControls et reoriente la vue.
+    if (viewPlan && viewPlan.mode === "flight") {
+
+        navigation.setMode("flight");
+        camera.quaternion.fromArray(viewPlan.quaternion);
+
+    } else if (viewPlan && viewPlan.mode === "orbit_free") {
+
+        navigation.setMode("orbit_free");
+
+    }
 
     const autopilot = createCameraAutopilot(
         camera,
@@ -774,7 +871,7 @@ async function main() {
 
         shell?.update();
 
-        renderer.render(scene, camera);
+        hdr.render(scene, camera);
 
         frames++;
 
@@ -806,7 +903,7 @@ async function main() {
     // scientifiques, qui pesent les deux tiers du catalogue.
 
     if (!contextLost) {
-        renderer.render(scene, camera);
+        hdr.render(scene, camera);
     }
 
     performance.mark("gaia:first-frame");
@@ -952,10 +1049,20 @@ async function main() {
         scientificFilters
     );
 
+    // Epoque absolue memorisee, convertie dans le decalage propre au
+    // catalogue charge : DR3 et DR4 n'ont pas la meme epoque de reference.
+    const epochPlan = savedView
+        ? restoreViewState(savedView, {
+            referenceEpoch: REFERENCE_EPOCH,
+            maxYears: MAX_SIMULATION_YEARS
+        })
+        : null;
+
     timeController = setupTimeController(
         geometry,
         material,
-        metadata
+        metadata,
+        { restore: epochPlan }
     );
 
     scientificFilters.setTimeController(
@@ -1017,9 +1124,14 @@ async function main() {
         window.__gaiaDiag = {
             stars,
             camera,
+            controls,
+            navigation,
             timeController,
             material,
             distanceRings,
+            hdr,
+            toneControls,
+            renderMode,
             newVector: () => new THREE.Vector3()
         };
 
@@ -1096,6 +1208,35 @@ async function main() {
 
     // Adaptation de la fenetre
 
+    // Etat de vue fige juste avant tout rechargement, y compris celui que
+    // declenche un changement de release ou de profil. `pagehide` couvre le
+    // rechargement, la navigation et la fermeture de l'onglet.
+    window.addEventListener("pagehide", () => {
+
+        const timeState = timeController ? timeController.getState() : null;
+
+        const state = captureViewState({
+            position: camera.position.toArray(),
+            quaternion: camera.quaternion.toArray(),
+            target: controls.target.toArray(),
+            fov: camera.fov,
+            mode: navigation.getMode(),
+            speed: timeState ? timeState.speed : null,
+            flightSpeed: Number(flightSpeedInput?.value ?? 1),
+            epochYear: timeState ? timeState.epochYear : REFERENCE_EPOCH,
+            playing: timeState ? timeState.playing : false,
+            direction: timeState ? timeState.direction : 1,
+            includePartial: timeState ? timeState.includePartial : false,
+            release: catalogueRelease,
+            profile: metadata.profile ?? null
+        });
+
+        if (state) {
+            writeViewState(state);
+        }
+
+    });
+
     window.addEventListener("resize", () => {
 
         camera.aspect =
@@ -1108,11 +1249,18 @@ async function main() {
             window.innerHeight
         );
 
+        hdr.resize(
+            Math.round(window.innerWidth * renderer.getPixelRatio()),
+            Math.round(window.innerHeight * renderer.getPixelRatio())
+        );
+
+        toneControls?.refresh();
+
     });
 
     // Image complete : les outils scientifiques sont branches.
     if (!contextLost) {
-        renderer.render(scene, camera);
+        hdr.render(scene, camera);
     }
 
     performance.mark("gaia:science-ready");

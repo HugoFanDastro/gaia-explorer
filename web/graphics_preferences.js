@@ -48,7 +48,11 @@ export const GRAPHICS_PREFERENCE_KEYS = Object.freeze({
 
     // DR4-09 : rendu analytique des densites et verrouillage de l'echelle.
     densityAnalytic: "gaia.density-analytic",
-    densityScaleLock: "gaia.density-scale-lock"
+    densityScaleLock: "gaia.density-scale-lock",
+
+    // DR4-09-B : operateur de tone mapping applique apres l'accumulation
+    // lumineuse.
+    toneMapping: "gaia.tone-mapping"
 
 });
 
@@ -179,6 +183,22 @@ const DEFINITIONS = Object.freeze({
         key: GRAPHICS_PREFERENCE_KEYS.densityScaleLock,
         kind: "boolean",
         fallback: false
+    }),
+
+    // La courbe filmique est le choix par defaut : elle preserve les coeurs
+    // brillants sans ecreter les regions denses.
+    toneMapping: Object.freeze({
+        key: GRAPHICS_PREFERENCE_KEYS.toneMapping,
+        kind: "choice",
+        values: Object.freeze([
+            "linear",
+            "reinhard",
+            "reinhard-white",
+            "log",
+            "filmic",
+            "shoulder"
+        ]),
+        fallback: "filmic"
     })
 
 });

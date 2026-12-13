@@ -77,7 +77,10 @@ test("Preferences graphiques : valeurs par defaut sur un stockage vide", () => {
         hoverPreview: true,
         saturationGuard: 0,
         densityAnalytic: false,
-        densityScaleLock: false
+        densityScaleLock: false,
+        // DR4-09-B : courbe filmique par defaut, appliquee apres
+        // l'accumulation lumineuse en haute dynamique.
+        toneMapping: "filmic"
     });
 
 });

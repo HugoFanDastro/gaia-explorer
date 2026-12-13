@@ -829,6 +829,23 @@ export function setupAtlasShell(options) {
 
     });
 
+    // La vitesse memorisee peut differer de celle ecrite dans la coque : les
+    // boutons suivent le select, jamais l'inverse (DR4-09-B).
+    if (speedGroup && speedSelect) {
+
+        for (const button of speedGroup.querySelectorAll("[data-speed]")) {
+
+            button.setAttribute(
+                "aria-checked",
+                button.dataset.speed === speedSelect.value
+                    ? "true"
+                    : "false"
+            );
+
+        }
+
+    }
+
     speedGroup?.addEventListener("click", event => {
 
         const button = event.target.closest("[data-speed]");

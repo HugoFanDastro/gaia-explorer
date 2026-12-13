@@ -56,7 +56,7 @@ export function fieldGainFor(sourceCount) {
 
 }
 
-export function setupRenderMode(material, metadata) {
+export function setupRenderMode(material, metadata, options = {}) {
 
     const select = document.getElementById("render-mode");
 
@@ -81,6 +81,10 @@ export function setupRenderMode(material, metadata) {
         if (select) {
             select.value = mode;
         }
+
+        // DR4-09-B : le tone mapping ne s'applique qu'au rendu d'exploration.
+        // Le rendu de reference garde ses conventions photometriques.
+        options.onChange?.(mode);
 
         if (note) {
             note.textContent = NOTES[mode] +

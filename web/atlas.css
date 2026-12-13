@@ -1683,6 +1683,12 @@ tr[aria-selected="true"] td {
     font-size: 11px;
 }
 
+/* DR4-09-B : adaptation d'epoque signalee, jamais silencieuse. */
+#time-adaptation {
+    color: var(--amber);
+    font-size: 11px;
+}
+
 #dock.col .ruler,
 #dock.col .warn,
 #dock.col .time-meta {
@@ -2724,6 +2730,27 @@ html:not([data-type="a"]) #brand i {
 
 .density-legend-ticks span:last-child {
     text-align: right;
+}
+
+/* DR4-09-B : volet repliable du detail methodologique. */
+.density-legend-details {
+    margin-top: 6px;
+}
+
+.density-legend-details summary {
+    cursor: pointer;
+    font-family: var(--f-mono);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    color: var(--ash);
+}
+
+.density-legend-details summary:hover {
+    color: var(--moon);
+}
+
+.density-legend-details[open] summary {
+    margin-bottom: 4px;
 }
 
 .density-legend p {
