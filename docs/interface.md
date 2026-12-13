@@ -603,7 +603,11 @@ panel is scrolled away.
 A change is applied by reloading the page after the server confirmed the new
 state: the selector writes `release` and `profile` into the query string, so a
 refresh reproduces the same catalogue. In-flight requests are dropped by the
-navigation, and no number on screen survives from the previous release.
+navigation, and no number on screen survives from the previous release. Since
+DR4-09-B the camera and the **absolute** epoch survive that reload: they are
+written to `sessionStorage` on `pagehide` and restored before the first image
+(see [dr4_09b.md](dr4_09b.md) §1 and §2). Only a new tab, a cleared storage or
+an explicit reset command starts from the default camera.
 
 The inspector adds four blocks to the existing sheet, in the same row style:
 `quality` (RUWE, excess noise, visibility periods, covariance), `photometry`
@@ -661,3 +665,33 @@ rendering in use.
 
 **Distance rings.** Brighter lines, outlined labels, constant size in CSS
 pixels, labels always readable. The existing toggle hides them.
+
+## DR4-09-B — continuity, tone mapping, legibility
+
+The full description, the measured values and the manual protocol are in
+[dr4_09b.md](dr4_09b.md). What the interface shows:
+
+**Release and profile change.** The page still reloads, because the server
+rebuilds the catalogue, but the camera comes back at the same position,
+orientation, pivot, field of view, mode and flight speed, and the timeline
+comes back at the same absolute year. The slider offset is recomputed from the
+reference epoch of the new catalogue (J2016.0 for DR3, J2017.5 for DR4); an
+epoch outside the new horizon is clamped and `#time-adaptation` states the
+applied year. The reset button of the timeline and the centring action remain
+the only ways to move the camera on purpose.
+
+**Rendering panel.** A "Courbe de luminance" select appears in Photometry, with
+six operators (`linear`, `reinhard`, `reinhard-white`, `log`, `filmic`,
+`shoulder`), default `filmic`, persisted under `gaia.tone-mapping`. A status
+line gives the path in use: HDR accumulation with the buffer size, or the direct
+path and its reason when the float target is unavailable. "Référence
+photométrique" disables the curve entirely.
+
+**Density legend.** One compact line (`sources par degré carré · low → high ·
+population`) and a closed disclosure, "Méthode, échelle et limites", that holds
+the method, the scale, the out-of-range treatment, the reference population and
+the categorical warning. The warning text is unchanged.
+
+**Distance rings.** Each label now slides **along its own circle** to avoid the
+inspector, the dock, the rail and the release panel, so the label/circle pair
+is never broken and no label disappears under a panel.

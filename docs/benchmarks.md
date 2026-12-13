@@ -361,6 +361,49 @@ engine), the step 2 figures (raw samples, warm and cold, last API response and,
 when it was armed in time, the scene availability), and the state of the filters
 and of the timeline for S3 and S4.
 
+## Local campaign tool (DR4-09-B)
+
+`tools/bench_explorer.py` automates a campaign on the development server, in
+the installed Edge, headless, without taking the owner's window:
+
+```
+./.venv/Scripts/python.exe tools/bench_explorer.py --quick
+./.venv/Scripts/python.exe tools/bench_explorer.py --out report.json --channel msedge
+```
+
+It forces each release and profile through `POST /api/release`, waits for
+`window.__gaiaReady`, samples the intervals between `requestAnimationFrame`
+callbacks, and writes the engine string, the device pixel ratio, the HDR
+availability, the frame count, P50/P95/max and a JavaScript heap sample per
+configuration. It exits non-zero on a page error. The scenarios reuse the
+DR4-09 settings: rest and rotation, the four profiles, faint visibility 0, 35
+and 100 %, photometric reference, the linear curve and the three density modes.
+
+Campaign of 13 configurations, 13 December 2026, 1440 × 900, device pixel
+ratio 1, headless Edge on ANGLE/D3D11 with a real GPU (Intel Arc 140V,
+16 GB):
+
+| Configuration | FPS | P50 ms | P95 ms | Max ms | Heap MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| DR4 raw, rest | 60.0 | 16.7 | 17.9 | 18.5 | 232 |
+| DR4 raw, rotation | 57.4 | 16.7 | 21.9 | 77.7 | 233 |
+| DR4 standard | 60.0 | 16.7 | 17.6 | 18.6 | 82 |
+| DR4 strict | 60.0 | 16.7 | 17.5 | 20.4 | 39 |
+| DR3 raw | 60.0 | 16.7 | 17.4 | 19.6 | 64 |
+| DR4 raw, faint 0 % | 60.0 | 16.7 | 17.6 | 18.3 | 268 |
+| DR4 raw, faint 35 % | 60.0 | 16.7 | 18.0 | 19.0 | 235 |
+| DR4 raw, faint 100 % | 58.9 | 16.7 | 21.0 | 36.6 | 234 |
+| DR4 raw, photometric reference | 60.0 | 16.6 | 18.0 | 19.2 | 234 |
+| DR4 raw, linear curve | 58.3 | 16.7 | 25.1 | 46.3 | 438 |
+| DR4 raw, angular density | 57.5 | 16.5 | 24.0 | 102.0 | 250 |
+| DR4 raw, volumetric density | 54.8 | 16.5 | 39.7 | 102.4 | 178 |
+| DR4 raw, analytic density | 60.0 | 16.6 | 17.9 | 19.1 | 237 |
+
+The HDR path is active in every exploration row. These are headless
+measurements on one machine: they show that no scenario collapses and that
+the HDR pass costs no frame at this resolution; they do not isolate GPU time,
+and a cadence locked at 60 Hz hides the headroom.
+
 ## TF02-FINAL results — Intel Arc 140V
 
 Measured by the owner on 6 December 2026, manually, with the reference graphics

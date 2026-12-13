@@ -64,7 +64,12 @@ unless stated otherwise.
 - Scientific filters: distance, absolute magnitude, colour index, parallax
   signal-to-noise, availability of proper motion and of radial velocity.
 - Time control over ±100,000 years with stellar trajectories.
+- Camera and **absolute epoch** kept across a release or profile change, which
+  reloads the page; only an explicit reset moves the camera.
 - Rankings of close encounters and of space velocities.
+- HDR accumulation (`RGBA16F`) in exploration mode, with a selectable luminance
+  curve (linear, Reinhard, Reinhard-white, logarithmic, filmic, shoulder) and an
+explicit fallback to the direct path.
 
 **API**
 

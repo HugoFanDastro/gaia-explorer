@@ -163,6 +163,31 @@ Details, the component mapping, the four owner corrections, the measured
 geometry at 1366×768 and 1920×1080, the accessible names and the remaining
 limitations are in [interface.md](interface.md).
 
+### View state across a reload (DR4-09-B)
+
+A release or profile change reloads the page, because the server rebuilds the
+catalogue and every buffer. The camera and the epoch live only in memory, so
+they were lost. `web/view_state.js` (DOM-free, tested in
+`web/tests/view_state.test.mjs`) captures the camera, the pivot, the field of
+view, the render mode and the flight speed, serialises them as a versioned
+record, and writes it to `sessionStorage` (`gaia.view-state`, version 2) on
+`pagehide`. `explorer.js` reads it before the first frame and applies it, so
+the first presented image is already at the previous pose.
+
+The timeline stores the **absolute Julian year**, never the slider offset: the
+reference epoch belongs to the catalogue (J2016.0 for DR3, J2017.5 for DR4), and
+`epochDeltaFor` recomputes the offset after the reload. An epoch outside the
+horizon of the new catalogue is clamped and reported in `#time-adaptation`.
+
+### HDR path (DR4-09-B)
+
+`web/hdr_pipeline.js` draws the scene into an `RGBA16F` render target and
+applies one full-screen pass through `web/tone_mapping.js`, in exploration
+mode only. In photometric reference mode, or when the float target is not
+drawable (WebGL 1, no `EXT_color_buffer_float`), the pipeline reports
+`path: "direct"` with its reason and the scene is drawn straight to the
+canvas. The operator is a preference (`gaia.tone-mapping`, default `filmic`).
+
 ## Binary protocol
 
 All large arrays travel as raw little-endian bytes with sizes and dtypes
