@@ -86,6 +86,10 @@ export function setupDensityControls(
 
     const legendMeta = document.getElementById("density-legend-meta");
 
+    // DR4-09-B : le detail methodologique est replie. La ligne principale
+    // garde ce qui sert a lire la carte : unite, bornes, population.
+    const legendDetail = document.getElementById("density-legend-detail-text");
+
     const analyticBox = document.getElementById("density-analytic");
 
     const lockBox = document.getElementById("density-scale-lock");
@@ -242,16 +246,24 @@ export function setupDensityControls(
 
             legendMeta.textContent =
                 grid.unit +
-                " · échelle logarithmique (" +
-                formatDensity(low) + " → " + formatDensity(high) + ")" +
+                " · " + formatDensity(low) + " → " + formatDensity(high) +
+                " · " + population.toLocaleString("fr-FR") + " sources";
+
+        }
+
+        if (legendDetail) {
+
+            legendDetail.textContent =
+                "Cellules : " + grid.area +
+                " · " + grid.cells.toLocaleString("fr-FR") +
+                " mailles occupées" +
+                " · échelle logarithmique (" + formatDensity(low) +
+                " → " + formatDensity(high) + ")" +
                 (bounds
                     ? " · échelle verrouillée : valeurs sous la borne basse " +
                       "au bas de l'échelle, valeurs au-dessus du sommet au " +
                       "sommet, aucune source retirée"
                     : " · échelle automatique sur le maximum des données") +
-                " · " + grid.area +
-                " · " + grid.cells.toLocaleString("fr-FR") +
-                " mailles occupées" +
                 " · population de référence : " +
                 population.toLocaleString("fr-FR") +
                 " sources (" + (metadata.profile_label ?? "profil actif") +
@@ -259,7 +271,9 @@ export function setupDensityControls(
                 (analytic
                     ? " · rendu analytique : couleur de densité seule, taille " +
                       "et opacité fixes, sans mélange additif"
-                    : " · rendu stellaire : la rampe teinte la couleur BP−RP");
+                    : " · rendu stellaire : la rampe teinte la couleur BP−RP") +
+                " · densité des sources sélectionnées, pas densité physique " +
+                "d'une population stellaire.";
 
         }
 

@@ -37,6 +37,125 @@ const LABEL_HEIGHT_PX = 20;
 /** Couleur des traits, choisie pour rester lisible sur le fond de nuit. */
 const RING_COLOR = 0x4d6b9c;
 
+/** Angle prefere d'une etiquette sur son cercle, en radians (45 degres). */
+export const LABEL_PREFERRED_ANGLE = Math.PI / 4;
+
+/** Pas de recherche d'un emplacement libre, en radians (15 degres). */
+export const LABEL_ANGLE_STEP = Math.PI / 12;
+
+/** Marge autour des panneaux de l'interface, en pixels CSS. */
+export const LABEL_PANEL_MARGIN = 6;
+
+/**
+ * Penalite d'un point d'etiquette : 0 s'il est libre, sinon la surface
+ * recouverte par les panneaux (et une penalite forte hors de la fenetre).
+ *
+ * Le point reste sur son cercle : deplacer l'etiquette le long du repere ne
+ * rompt pas son association avec le repere spatial, contrairement a un
+ * deplacement arbitraire dans l'ecran.
+ */
+export function labelPenalty(point, blocked, view = {}) {
+
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+        return Number.POSITIVE_INFINITY;
+    }
+
+    const width = Number(view.width);
+    const height = Number(view.height);
+
+    let penalty = 0;
+
+    if (Number.isFinite(width) && Number.isFinite(height)) {
+
+        const margin = 8;
+
+        if (
+            point.x < margin ||
+            point.x > width - margin ||
+            point.y < margin ||
+            point.y > height - margin
+        ) {
+            penalty += 1e6;
+        }
+
+    }
+
+    if (!Array.isArray(blocked)) {
+        return penalty;
+    }
+
+    for (const rect of blocked) {
+
+        if (!rect) {
+            continue;
+        }
+
+        const left = rect.left - LABEL_PANEL_MARGIN;
+        const right = rect.right + LABEL_PANEL_MARGIN;
+        const top = rect.top - LABEL_PANEL_MARGIN;
+        const bottom = rect.bottom + LABEL_PANEL_MARGIN;
+
+        const overlapX = Math.min(right, point.x + 30) - Math.max(left, point.x - 30);
+        const overlapY = Math.min(bottom, point.y + 10) - Math.max(top, point.y - 10);
+
+        if (overlapX > 0 && overlapY > 0) {
+            penalty += overlapX * overlapY;
+        }
+
+    }
+
+    return penalty;
+
+}
+
+/**
+ * Angle retenu pour une etiquette : celui qui la place hors des panneaux,
+ * au plus pres de l'angle prefere.
+ *
+ * `project(angle)` rend les coordonnees ecran du point du cercle a cet angle,
+ * ou `null` si le point est derriere la camera.
+ */
+export function chooseLabelAngle(project, blocked, view = {}) {
+
+    const steps = Math.round(2 * Math.PI / LABEL_ANGLE_STEP);
+
+    let best = null;
+    let bestPenalty = Number.POSITIVE_INFINITY;
+
+    for (let offset = 0; offset <= steps / 2; offset++) {
+
+        const candidates = offset === 0
+            ? [0]
+            : [-offset * LABEL_ANGLE_STEP, offset * LABEL_ANGLE_STEP];
+
+        for (const delta of candidates) {
+
+            const angle = LABEL_PREFERRED_ANGLE + delta;
+            const point = project(angle);
+
+            if (!point) {
+                continue;
+            }
+
+            const penalty = labelPenalty(point, blocked, view);
+
+            if (penalty < bestPenalty) {
+                bestPenalty = penalty;
+                best = angle;
+            }
+
+            if (bestPenalty === 0) {
+                return best;
+            }
+
+        }
+
+    }
+
+    return best ?? LABEL_PREFERRED_ANGLE;
+
+}
+
 function createLabelTexture(text) {
 
     const canvas = document.createElement("canvas");
@@ -89,9 +208,20 @@ export function setupDistanceRings(scene, options = {}) {
 
     const labels = [];
 
+    const scratch = new THREE.Vector3();
+
     const canvasHeight = typeof options.height === "function"
         ? options.height
         : () => (typeof window === "undefined" ? 900 : window.innerHeight);
+
+    const canvasWidth = typeof options.width === "function"
+        ? options.width
+        : () => (typeof window === "undefined" ? 1440 : window.innerWidth);
+
+    // Panneaux qui peuvent masquer une etiquette (DR4-09-B).
+    const blockedAreas = typeof options.blockedAreas === "function"
+        ? options.blockedAreas
+        : () => [];
 
     for (const radius of RADII_PC) {
 
@@ -157,7 +287,7 @@ export function setupDistanceRings(scene, options = {}) {
 
             group.add(sprite);
 
-            labels.push(sprite);
+            labels.push({ sprite, radius });
 
             disposables.push(texture, spriteMaterial);
 
@@ -179,7 +309,15 @@ export function setupDistanceRings(scene, options = {}) {
 
         const height = Math.max(1, canvasHeight());
 
-        for (const sprite of labels) {
+        const width = Math.max(1, canvasWidth());
+
+        const blocked = blockedAreas();
+
+        const view = { width, height };
+
+        for (const entry of labels) {
+
+            const sprite = entry.sprite;
 
             const distance = camera.position.distanceTo(sprite.position);
 
@@ -197,6 +335,40 @@ export function setupDistanceRings(scene, options = {}) {
                 LABEL_WIDTH_PX * 2 * worldPerPixel,
                 LABEL_HEIGHT_PX * 2 * worldPerPixel,
                 1
+            );
+
+            // Emplacement : le long du cercle, jamais hors de sa portee. Un
+            // repere dont l'etiquette tombe sous le panneau temporel change
+            // d'angle, il ne change pas de cercle.
+            const angle = chooseLabelAngle(
+                candidate => {
+
+                    scratch.set(
+                        entry.radius * Math.cos(candidate),
+                        0,
+                        entry.radius * Math.sin(candidate)
+                    );
+
+                    scratch.project(camera);
+
+                    if (!(scratch.z <= 1)) {
+                        return null;
+                    }
+
+                    return {
+                        x: (scratch.x + 1) * 0.5 * width,
+                        y: (1 - scratch.y) * 0.5 * height
+                    };
+
+                },
+                blocked,
+                view
+            );
+
+            sprite.position.set(
+                entry.radius * Math.cos(angle),
+                0,
+                entry.radius * Math.sin(angle)
             );
 
         }
