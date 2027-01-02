@@ -78,6 +78,9 @@ test("Preferences graphiques : valeurs par defaut sur un stockage vide", () => {
         saturationGuard: 0,
         densityAnalytic: false,
         densityScaleLock: false,
+        // DR4-09-B : mode densite desactive par defaut ; il est desormais
+        // memorise avec les autres reglages.
+        densityMode: "off",
         // DR4-09-B : courbe filmique par defaut, appliquee apres
         // l'accumulation lumineuse en haute dynamique.
         toneMapping: "filmic"

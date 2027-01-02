@@ -1,6 +1,7 @@
 /**
  * Controle du mode densite (DR4-07, legende et surface reelle en DR4-08,
- * rendu analytique et echelle verrouillee en DR4-09).
+ * rendu analytique et echelle verrouillee en DR4-09, persistance de l'etat
+ * en DR4-09-B).
  *
  * Trois rendus, une seule mesure :
  *
@@ -13,6 +14,13 @@
  * - **echelle verrouillee** : les classes sont calculees sur des bornes
  *   choisies au lieu du maximum des donnees, ce qui permet de comparer deux
  *   profils ou deux releases sur la meme echelle.
+ *
+ * Persistance (DR4-09-B) : le mode, le rendu analytique, le verrou et les
+ * bornes verrouillees de chaque mode survivent au rechargement du changement de
+ * release ou de profil. Les densites restent recalculees pour la population
+ * active : seules les bornes sont conservees, pas les classes ni les grilles.
+ * Une borne memorisee en sources/deg² n'est jamais relue en sources/pc³ : le
+ * stockage est separe par mode (`density_state.js`).
  *
  * Ce que le mode ne fait pas : il ne change ni les positions, ni les tailles
  * scientifiques, ni les effectifs, et il ne confond jamais la densite du
@@ -32,6 +40,14 @@ import {
     readPreference,
     writePreference
 } from "./graphics_preferences.js";
+
+import {
+    boundsForLockedMode,
+    boundsFromInputs,
+    persistDensityBounds,
+    persistDensityMode,
+    readDensityState
+} from "./density_state.js";
 
 const NOTES = {
     off: "Couleur scientifique BP−RP. Aucune densité n'est calculée.",
@@ -106,11 +122,24 @@ export function setupDensityControls(
         ? metadata.source_count
         : count;
 
-    let analytic = readPreference("densityAnalytic") === true;
+    // DR4-09-B : etat relu avant la premiere image. Le mode revient avec sa
+    // valeur memorisee, et chaque mode retrouve ses propres bornes.
+    const restored = readDensityState();
 
-    let locked = readPreference("densityScaleLock") === true;
+    let analytic = restored.analytic;
+
+    let locked = restored.locked;
+
+    const saved = {
+        angular: locked ? restored.bounds.angular : null,
+        volumetric: locked ? restored.bounds.volumetric : null
+    };
 
     let normalBlending = false;
+
+    if (select) {
+        select.value = restored.mode;
+    }
 
     if (analyticBox) {
         analyticBox.checked = analytic;
@@ -124,31 +153,70 @@ export function setupDensityControls(
         lockFields.hidden = !locked;
     }
 
-    /** Bornes lues dans les deux champs, ou `null` si elles sont inutilisables. */
-    function readBounds() {
+    function currentMode() {
 
-        if (!locked) {
-            return null;
-        }
-
-        const min = Number(minInput?.value);
-
-        const max = Number(maxInput?.value);
-
-        if (!Number.isFinite(max) || max <= 0) {
-            return null;
-        }
-
-        return {
-            min: Number.isFinite(min) && min > 0 ? min : 0,
-            max: Math.max(Number.isFinite(min) && min > 0 ? min : 0, max)
-        };
+        return select?.value ?? "off";
 
     }
 
-    function gridFor(mode) {
+    function showBounds(bounds) {
 
-        const bounds = readBounds();
+        if (minInput) {
+            minInput.value = bounds ? String(bounds.min) : "";
+        }
+
+        if (maxInput) {
+            maxInput.value = bounds ? String(bounds.max) : "";
+        }
+
+    }
+
+    /** Grille en echelle automatique, pour connaitre les bornes de la population active. */
+    function autoBoundsFor(mode) {
+
+        const grid = gridFor(mode, null);
+
+        return grid
+            ? { minimum: grid.minimum, maximum: grid.maximum }
+            : null;
+
+    }
+
+    /**
+     * Aligne les champs sur l'etat verrouille du mode courant. Sans borne
+     * memorisee pour CE mode, capture les bornes automatiques de la population
+     * active et les persiste : jamais celles de l'autre mode.
+     */
+    function syncBounds(mode) {
+
+        if (!locked || mode === "off") {
+            showBounds(null);
+            return;
+        }
+
+        const resolved = boundsForLockedMode(
+            mode,
+            saved[mode],
+            saved[mode] ? null : autoBoundsFor(mode)
+        );
+
+        if (!resolved.bounds) {
+            saved[mode] = null;
+            showBounds(null);
+            return;
+        }
+
+        saved[mode] = resolved.bounds;
+
+        showBounds(resolved.bounds);
+
+        if (resolved.persist) {
+            persistDensityBounds(mode, resolved.bounds);
+        }
+
+    }
+
+    function gridFor(mode, bounds) {
 
         const key = mode + "|" + (bounds
             ? bounds.min + "|" + bounds.max
@@ -281,7 +349,7 @@ export function setupDensityControls(
 
     function apply() {
 
-        const mode = select?.value ?? "off";
+        const mode = currentMode();
 
         analytic = analyticBox ? analyticBox.checked : analytic;
 
@@ -317,7 +385,15 @@ export function setupDensityControls(
 
         }
 
-        const grid = gridFor(mode);
+        // Un verrou actif sans bornes pour ce mode capture celles de la
+        // population active dans ce mode, avant de calculer la grille.
+        if (locked && !saved[mode]) {
+            syncBounds(mode);
+        }
+
+        const bounds = locked ? saved[mode] ?? null : null;
+
+        const grid = gridFor(mode, bounds);
 
         const attribute = geometry.attributes.densityClass;
 
@@ -349,7 +425,20 @@ export function setupDensityControls(
 
     }
 
-    select?.addEventListener("change", apply);
+    select?.addEventListener("change", () => {
+
+        const mode = currentMode();
+
+        // Le mode choisi survit au rechargement. Les bornes sont celles du
+        // nouveau mode : memorisees, ou capturees sur sa propre population.
+        // Aucune borne n'est transferee d'une unite a l'autre.
+        persistDensityMode(mode);
+
+        syncBounds(mode);
+
+        apply();
+
+    });
 
     analyticBox?.addEventListener("change", () => {
 
@@ -367,24 +456,23 @@ export function setupDensityControls(
 
         writePreference("densityScaleLock", locked);
 
-        // Premier verrouillage : les bornes affichees sont celles du mode
-        // courant, donc l'image ne change pas tant que l'utilisateur ne les
-        // modifie pas.
-        if (locked && minInput && maxInput) {
+        if (!locked) {
 
-            const grid = gridFor(select?.value ?? "off");
+            // Deverrouille : echelle automatique sur la population active.
+            // Les bornes memorisees sont oubliees, pour qu'un verrouillage
+            // ulterieur ne ressuscite pas une ancienne echelle.
+            saved.angular = null;
+            saved.volumetric = null;
+            persistDensityBounds("angular", null);
+            persistDensityBounds("volumetric", null);
+            showBounds(null);
 
-            if (grid && !minInput.value) {
+        } else {
 
-                minInput.value = String(
-                    Number((grid.minimum || 0).toPrecision(3))
-                );
-
-                maxInput.value = String(
-                    Number((grid.maximum || 1).toPrecision(3))
-                );
-
-            }
+            // Premier verrouillage du mode courant : les bornes affichees sont
+            // celles de la population active dans ce mode, donc l'image ne
+            // change pas tant que l'utilisateur ne les modifie pas.
+            syncBounds(currentMode());
 
         }
 
@@ -394,15 +482,49 @@ export function setupDensityControls(
 
     for (const input of [minInput, maxInput]) {
 
-        input?.addEventListener("change", apply);
+        input?.addEventListener("change", () => {
 
+            const mode = currentMode();
+
+            if (locked && mode !== "off") {
+
+                const parsed = boundsFromInputs(
+                    minInput?.value,
+                    maxInput?.value
+                );
+
+                if (parsed) {
+
+                    saved[mode] = parsed;
+                    persistDensityBounds(mode, parsed);
+
+                } else {
+
+                    // Saisie inutilisable : l'etat memorise n'est pas corrompu
+                    // et les champs reviennent aux dernieres bornes valides.
+                    showBounds(saved[mode] ?? null);
+
+                }
+
+            }
+
+            apply();
+
+        });
+
+    }
+
+    // Etat initial : les bornes du mode restaure sont reaffichees avant la
+    // premiere image, comme le mode lui-meme.
+    if (locked) {
+        syncBounds(currentMode());
     }
 
     apply();
 
     return {
         apply,
-        getMode: () => select?.value ?? "off",
+        getMode: () => currentMode(),
         isAnalytic: () => analytic,
         isLocked: () => locked
     };

@@ -40,6 +40,7 @@ def client():
     "/explorer/stellar_profiles.js",
     "/explorer/scene_scale.js",
     "/explorer/graphics_preferences.js",
+    "/explorer/density_state.js",
     "/explorer/photometric_controls.js",
     "/explorer/scientific_filters.js",
     "/explorer/hr_diagram.js",

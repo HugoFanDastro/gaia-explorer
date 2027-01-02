@@ -50,6 +50,11 @@ export const GRAPHICS_PREFERENCE_KEYS = Object.freeze({
     densityAnalytic: "gaia.density-analytic",
     densityScaleLock: "gaia.density-scale-lock",
 
+    // DR4-09-B : mode densite (off, angular, volumetric). Il revenait a
+    // « desactive » a chaque rechargement. Les bornes verrouillees sont
+    // stockees a part, par mode (voir density_state.js).
+    densityMode: "gaia.density-mode",
+
     // DR4-09-B : operateur de tone mapping applique apres l'accumulation
     // lumineuse.
     toneMapping: "gaia.tone-mapping"
@@ -185,6 +190,13 @@ const DEFINITIONS = Object.freeze({
         fallback: false
     }),
 
+    densityMode: Object.freeze({
+        key: GRAPHICS_PREFERENCE_KEYS.densityMode,
+        kind: "choice",
+        values: Object.freeze(["off", "angular", "volumetric"]),
+        fallback: "off"
+    }),
+
     // La courbe filmique est le choix par defaut : elle preserve les coeurs
     // brillants sans ecreter les regions denses.
     toneMapping: Object.freeze({
@@ -245,6 +257,23 @@ export function writeStoredValue(key, value, storage = null) {
 
     try {
         target.setItem(key, String(value));
+        return true;
+    } catch {
+        return false;
+    }
+
+}
+
+export function removeStoredValue(key, storage = null) {
+
+    const target = resolveStorage(storage);
+
+    if (!target) {
+        return false;
+    }
+
+    try {
+        target.removeItem(key);
         return true;
     } catch {
         return false;

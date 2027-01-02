@@ -837,6 +837,7 @@ EXPLORER_FILES = frozenset({
     "photometric_controls.js",
     "scientific_filters.js",
     "density_mode.js",
+    "density_state.js",
     "density_controls.js",
     "visibility_stats.js",
     "effectifs.js",
