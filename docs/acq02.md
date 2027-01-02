@@ -1,5 +1,18 @@
 # ACQ02 — Enrichment of the local DR4 catalogue by identifier
 
+> **Erratum (2 January 2027, DR4-10-A inventory).** Section 2 and section 3
+> below state that `astrometric_sigma5d_max` and `astrometric_gof_al` are
+> published only for AGIS and crowded-field rows and null for the other
+> origins. The measured inventory of the 1 864 797 rows corrects the second
+> part: `astrometric_gof_al` is also published for the 11 796
+> `nss_two_body_orbit` rows and the single `nss_vim_fl` row (799 996 published
+> rows in total); it is missing only for `gaia_source_environment`
+> (1 061 587) and `nss_multiple_orbits` (3 214), 1 064 801 rows.
+> `astrometric_sigma5d_max` remains restricted to AGIS and crowded field
+> (1 076 598 missing). The historical text below is preserved unchanged for
+> traceability. See the corrected measurement in
+> [dr4_10.md](dr4_10.md) §5.
+
 One acquisition: add four columns to the 1 864 797 local DR4 rows, without
 re-downloading the catalogue and without touching the existing files. The tool
 is written and tested; the run itself waits for the backup and for a human
