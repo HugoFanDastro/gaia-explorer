@@ -58,6 +58,7 @@ web/picking.js                 Screen index and candidate ranking for star selec
 web/star_annotation.js         Star annotation overlay (one projection per frame)
 web/scene_scale.js             Pixels -> world conversion, bounded marker sizes (DOM-free)
 web/graphics_preferences.js    Persisted graphics settings, validation and fallback (DOM-free)
+web/density_state.js           Persisted density mode and per-mode locked bounds (DOM-free)
 web/stellar_profiles.js        The four rendering variants as plain numbers (DOM-free)
 web/fonts/                     Self-hosted woff2 subsets and their OFL notices
 tests/                         pytest suite

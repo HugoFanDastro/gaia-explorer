@@ -695,3 +695,19 @@ the categorical warning. The warning text is unchanged.
 **Distance rings.** Each label now slides **along its own circle** to avoid the
 inspector, the dock, the rail and the release panel, so the label/circle pair
 is never broken and no label disappears under a panel.
+
+**Density settings.** The density mode, the analytic rendering, the scale lock
+and the locked bounds now survive a reload and a release or profile change.
+The state lives in `localStorage` under its own keys: `gaia.density-mode`
+(`off`, `angular`, `volumetric`), `gaia.density-analytic`,
+`gaia.density-scale-lock`, and one bounds entry per mode,
+`gaia.density-bounds-angular` and `gaia.density-bounds-volumetric`. The two
+bounds entries are separate because the units differ: a bound in sources/deg²
+is never read as a bound in sources/pc³. When the mode changes while locked,
+the new mode shows its own remembered bounds, or captures the automatic scale
+of the active population if it has none. Unlocking clears the remembered
+bounds, so the scale returns to the automatic maximum of the active
+population. An invalid entry reverts to the last valid bounds and changes
+nothing stored. The densities are always recomputed for the loaded
+population; only the mode and the bounds are remembered. The full contract and
+the browser checks are in [dr4_09b.md](dr4_09b.md) §10.
