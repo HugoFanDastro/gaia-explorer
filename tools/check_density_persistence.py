@@ -418,6 +418,170 @@ def main():
                 and after_failure["legendHidden"] is False
                 and after_failure["keys"] == rapid["keys"])
 
+        # --- Scenario 11 : verrou inter-catalogues, densite volumique. ---
+        # DR4 Brut -> DR3 Brut -> DR4 Brut, bornes personnalisees 12 -> 180.
+        # Les classes sont lues dans densityClass : sous la borne basse (12),
+        # toute densite de DR3 (maximum 5,02) tombe en classe 1, alors que DR4
+        # depasse 180 et atteint la classe 255. C'est la preuve que la
+        # classification chromatique utilise bien les bornes verrouillees.
+        post_release(base, "DR4", "raw")
+        open_page(page, base, "DR4", "raw")
+        set_mode(page, "volumetric")
+        set_analytic(page, True)
+        set_lock(page, True)
+        set_bounds(page, 12, 180)
+        lock_dr4 = snapshot(page)
+        c.check("Verrou volumique DR4 : bornes 12 -> 180, classes et moteur",
+                lock_dr4["mode"] == "volumetric"
+                and lock_dr4["analytic"] is True
+                and lock_dr4["locked"] is True
+                and (lock_dr4["min"], lock_dr4["max"]) == ("12", "180")
+                and "12 → 180" in lock_dr4["legendMeta"]
+                and "parsec cube" in lock_dr4["legendMeta"]
+                and lock_dr4["population"] == 1864797
+                and lock_dr4["maxClass"] == 255
+                and lock_dr4["nonZero"] > 0
+                and lock_dr4["uDensityMode"] == 1.0
+                and lock_dr4["uDensityAnalytic"] == 1.0
+                and lock_dr4["blending"] == NORMAL_BLENDING
+                and json.loads(lock_dr4["keys"].get("gaia.density-bounds-volumetric", "{}"))
+                == {"min": 12, "max": 180},
+                lock_dr4)
+
+        post_release(base, "DR3", "raw")
+        open_page(page, base, "DR3", "raw")
+        lock_dr3 = snapshot(page)
+        c.check("Verrou volumique DR3 : memes bornes, mode et verrou conserves",
+                lock_dr3["mode"] == "volumetric"
+                and lock_dr3["analytic"] is True
+                and lock_dr3["locked"] is True
+                and (lock_dr3["min"], lock_dr3["max"]) == ("12", "180")
+                and "12 → 180" in lock_dr3["legendMeta"]
+                and "parsec cube" in lock_dr3["legendMeta"]
+                and lock_dr3["population"] == 372226
+                and json.loads(lock_dr3["keys"].get("gaia.density-bounds-volumetric", "{}"))
+                == {"min": 12, "max": 180}
+                and lock_dr3["uDensityMode"] == 1.0
+                and lock_dr3["uDensityAnalytic"] == 1.0
+                and lock_dr3["blending"] == NORMAL_BLENDING,
+                lock_dr3)
+        c.check("Verrou volumique DR3 : classification sous borne basse (classe 1)",
+                lock_dr3["maxClass"] == 1 and lock_dr3["nonZero"] > 0,
+                (lock_dr3["maxClass"], lock_dr3["nonZero"]))
+        c.check("Verrou volumique : densites recalculees pour DR3",
+                lock_dr3["sum"] != lock_dr4["sum"]
+                and lock_dr3["nonZero"] != lock_dr4["nonZero"],
+                (lock_dr4["sum"], lock_dr3["sum"]))
+
+        post_release(base, "DR4", "raw")
+        open_page(page, base, "DR4", "raw")
+        lock_back = snapshot(page)
+        c.check("Verrou volumique DR4 -> DR3 -> DR4 : retour identique",
+                lock_back["mode"] == "volumetric"
+                and lock_back["locked"] is True
+                and (lock_back["min"], lock_back["max"]) == ("12", "180")
+                and lock_back["population"] == 1864797
+                and lock_back["sum"] == lock_dr4["sum"]
+                and lock_back["weighted"] == lock_dr4["weighted"]
+                and lock_back["nonZero"] == lock_dr4["nonZero"]
+                and lock_back["maxClass"] == 255,
+                (lock_dr4["sum"], lock_back["sum"]))
+
+        # Deverrouillage : retour aux bornes automatiques de la population active.
+        set_lock(page, False)
+        vol_auto = snapshot(page)
+        c.check("Verrou volumique : deverrouillage -> bornes automatiques",
+                vol_auto["locked"] is False
+                and vol_auto["min"] == "" and vol_auto["max"] == ""
+                and "gaia.density-bounds-volumetric" not in vol_auto["keys"]
+                and "échelle automatique" in vol_auto["legendDetail"]
+                and "12 → 180" not in vol_auto["legendMeta"]
+                and vol_auto["sum"] != lock_back["sum"],
+                (vol_auto["keys"], vol_auto["legendMeta"]))
+
+        # --- Scenario 12 : verrou inter-catalogues, densite angulaire. ---
+        set_mode(page, "angular")
+        set_lock(page, True)
+        set_bounds(page, 20, 5000)
+        lock_ang4 = snapshot(page)
+        c.check("Verrou angulaire DR4 : bornes 20 -> 5000, unite degre carre",
+                lock_ang4["mode"] == "angular"
+                and lock_ang4["locked"] is True
+                and (lock_ang4["min"], lock_ang4["max"]) == ("20", "5000")
+                and "20 → 5" in lock_ang4["legendMeta"]
+                and "échelle verrouillée" in lock_ang4["legendDetail"]
+                and "degré carré" in lock_ang4["legendMeta"]
+                and lock_ang4["population"] == 1864797
+                and lock_ang4["maxClass"] == 255
+                and lock_ang4["nonZero"] > 0
+                and json.loads(lock_ang4["keys"].get("gaia.density-bounds-angular", "{}"))
+                == {"min": 20, "max": 5000},
+                lock_ang4)
+
+        post_release(base, "DR3", "raw")
+        open_page(page, base, "DR3", "raw")
+        lock_ang3 = snapshot(page)
+        c.check("Verrou angulaire DR3 : memes bornes, mode et verrou conserves",
+                lock_ang3["mode"] == "angular"
+                and lock_ang3["locked"] is True
+                and (lock_ang3["min"], lock_ang3["max"]) == ("20", "5000")
+                and "20 → 5" in lock_ang3["legendMeta"]
+                and "échelle verrouillée" in lock_ang3["legendDetail"]
+                and "degré carré" in lock_ang3["legendMeta"]
+                and lock_ang3["population"] == 372226
+                and json.loads(lock_ang3["keys"].get("gaia.density-bounds-angular", "{}"))
+                == {"min": 20, "max": 5000}
+                and lock_ang3["nonZero"] > 0,
+                lock_ang3)
+        c.check("Verrou angulaire : densites recalculees pour DR3",
+                lock_ang3["sum"] != lock_ang4["sum"]
+                and lock_ang4["maxClass"] == 255
+                and lock_ang3["maxClass"] == 170,
+                (lock_ang4["sum"], lock_ang3["sum"],
+                 lock_ang4["maxClass"], lock_ang3["maxClass"]))
+
+        post_release(base, "DR4", "raw")
+        open_page(page, base, "DR4", "raw")
+        lock_ang_back = snapshot(page)
+        c.check("Verrou angulaire DR4 -> DR3 -> DR4 : retour identique",
+                lock_ang_back["mode"] == "angular"
+                and lock_ang_back["locked"] is True
+                and (lock_ang_back["min"], lock_ang_back["max"]) == ("20", "5000")
+                and lock_ang_back["population"] == 1864797
+                and lock_ang_back["sum"] == lock_ang4["sum"]
+                and lock_ang_back["weighted"] == lock_ang4["weighted"],
+                (lock_ang4["sum"], lock_ang_back["sum"]))
+
+        # Volumique verrouille sans borne memorisee (effacee au deverrouillage) :
+        # capture sa propre echelle, jamais les bornes angulaires 20 -> 5000.
+        set_mode(page, "volumetric")
+        cross = snapshot(page)
+        c.check("Angulaire -> volumique : aucune borne 20 -> 5000 reprise",
+                cross["mode"] == "volumetric"
+                and "parsec cube" in cross["legendMeta"]
+                and "20 → 5" not in cross["legendMeta"]
+                and "échelle verrouillée" in cross["legendDetail"]
+                and cross["min"] != "20"
+                and json.loads(cross["keys"].get("gaia.density-bounds-angular", "{}"))
+                == {"min": 20, "max": 5000}
+                and "gaia.density-bounds-volumetric" in cross["keys"],
+                (cross["min"], cross["max"], cross["legendMeta"]))
+
+        # Retour en angulaire puis deverrouillage : bornes automatiques deg².
+        set_mode(page, "angular")
+        set_lock(page, False)
+        ang_auto = snapshot(page)
+        c.check("Verrou angulaire : deverrouillage -> bornes automatiques",
+                ang_auto["mode"] == "angular"
+                and ang_auto["locked"] is False
+                and ang_auto["min"] == "" and ang_auto["max"] == ""
+                and "gaia.density-bounds-angular" not in ang_auto["keys"]
+                and "gaia.density-bounds-volumetric" not in ang_auto["keys"]
+                and "échelle automatique" in ang_auto["legendDetail"]
+                and "20 → 5" not in ang_auto["legendMeta"]
+                and ang_auto["sum"] != lock_ang_back["sum"],
+                (ang_auto["keys"], ang_auto["legendMeta"]))
+
         # L'echec de changement volontaire (scenario 10) produit une ligne
         # reseau 400 attendue : elle n'est pas une erreur de l'application.
         unexpected = [text for text in console_errors if "status of 400" not in text]
