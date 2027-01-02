@@ -930,11 +930,14 @@ The faint visibility floor is capped at 1.6 px, which bounds the covered area at
 2.56 times a one-pixel point instead of 5.8 times at 2.4 px. The frame rate of
 the point cloud is bound by these fragments, not by the vertex count.
 
-## 22. DR4-10-A: provenance inventory and experimental protocol
+## 22. DR4-10-A and DR4-10-B: inventory, protocol, geometry and astrometry
 
-Only the first phase of the DR4-10 investigation was executed. The full
-document is [dr4_10.md](dr4_10.md); Phases B–E were not started and wait for
-the scientific validation of the protocol. No causal conclusion is drawn.
+DR4-10-A is the provenance inventory and pre-registered protocol in
+[dr4_10.md](dr4_10.md). DR4-10-B executed phases B and C (synthetic
+calibration, HEALPix maps L4–L7, detection, three-dimensional geometry,
+controls and astrometry) with the mandatory amendments of §9A; its report is
+[dr4_10b.md](dr4_10b.md). Phases C–E of the protocol (DR4-10-C to DR4-10-E)
+were not started. No causal conclusion is drawn.
 
 `tools/dr4_10a_inventory.py` is read-only, makes no network request and writes
 its JSON report outside the repository, under `<DATA_DIR>/audits/dr4_10a/`.
@@ -959,6 +962,18 @@ One earlier statement is corrected by measurement: `astrometric_gof_al` is not
 restricted to AGIS and crowded field. It is published for 799 996 rows (AGIS,
 crowded field, `nss_two_body_orbit` and `nss_vim_fl`) and missing for 1 064 801
 rows (Source Environment and `nss_multiple_orbits`).
+
+DR4-10-B measures: measured-coordinate NESTED HEALPix maps agree with the
+`source_id`-encoded cells for 99.987 % of rows at L5; the calibrated local
+negative-binomial rule (q = 0.05, n_min = 10, contrast 5×) detects 14 cells
+in DR4 raw, grouped into 3 compact concentrations of at least 500 sources,
+while the densest galactic-centre cells fail the local test and are kept as
+an exploratory ridge tier; all geometries give a line-of-sight axis
+(`A ≈ 1`) also for matched real and synthetic controls, so alignment is
+mechanical; the compact groups show strong astrometric-quality differences
+(RUWE, excess noise, sigma5d, gof_al) while colour and radial velocity are
+mostly unpublished. `tools/dr4_10b_synthetic.py` and
+`tools/dr4_10b_analysis.py` write under `<DATA_DIR>/audits/dr4_10b/`.
 
 Definitions, official references consulted on 2 January 2027 (ESA DR4
 documentation, known issues, DR4 papers), hypotheses H1–H9, the pre-registered

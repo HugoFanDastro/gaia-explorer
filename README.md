@@ -384,9 +384,11 @@ Environment profile, the faint-star readability work and the density mode are
 in [docs/dr4_07.md](docs/dr4_07.md); the DR4-08 consolidation — panel
 ergonomics, four distinct counts, exploration and reference rendering, real cell
 areas for the density map, prepared-state cache and the browser validation — is
-in [docs/dr4_08.md](docs/dr4_08.md). The opening phase of the DR4-10 scientific
-investigation — DR4-10-A: provenance audit, data inventory and pre-registered
-protocol; Phases B–E not started — is in [docs/dr4_10.md](docs/dr4_10.md).
+in [docs/dr4_08.md](docs/dr4_08.md). The DR4-10 scientific investigation —
+DR4-10-A: provenance audit, data inventory and pre-registered protocol; then
+DR4-10-B: synthetic validation, HEALPix maps, detection, 3-D geometry,
+controls and astrometry; phases C–E not started — is in
+[docs/dr4_10.md](docs/dr4_10.md) and [docs/dr4_10b.md](docs/dr4_10b.md).
 The HTTP interface is described in
 [docs/api.md](docs/api.md), data provenance and licensing in
 [docs/data.md](docs/data.md). Acquisition journals, verified manifests,

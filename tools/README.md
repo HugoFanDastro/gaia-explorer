@@ -86,6 +86,36 @@ python -m tools.dr4_10a_inventory --dry-run
 
 Protocol and results: [docs/dr4_10.md](../docs/dr4_10.md).
 
+### `dr4_10b_synthetic`
+
+DR4-10-B synthetic validation (step B1). Builds isotropic and galactic-gradient
+null maps, injects compact clusters, radial/transverse structures, cone
+selections, outliers and a contaminated background; calibrates the primary
+detection rule (q\*, `n_min`) and records every parameter and seed. No network
+access; writes `<DATA_DIR>/audits/dr4_10b/synthetic_validation.json`.
+
+```bash
+python -m tools.dr4_10b_synthetic
+python -m tools.dr4_10b_synthetic --dry-run
+```
+
+### `dr4_10b_analysis`
+
+DR4-10-B real-catalogue analysis (stages `maps`, `geometry`, `astrometry`,
+`figures` or `all`). Verifies the three input fingerprints, builds measured
+HEALPix maps L4–L7, runs the calibrated detection, segmentations, 3-D
+geometry, real and synthetic controls, matched astrometric comparisons
+S1/S2/S3 and writes figures, tables, per-source lists and a SHA-256 manifest
+outside the repository under `<DATA_DIR>/audits/dr4_10b/`. Read-only on the
+inputs; requires `synthetic_validation.json` from the previous tool.
+
+```bash
+python -m tools.dr4_10b_analysis --stage all
+python -m tools.dr4_10b_analysis --stage maps --output <AUDIT_DIR>
+```
+
+Report: [docs/dr4_10b.md](../docs/dr4_10b.md).
+
 ### `backup_snapshot`
 
 Copies the project and the data root into a timestamped, verified snapshot with
