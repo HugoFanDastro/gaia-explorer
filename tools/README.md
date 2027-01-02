@@ -70,6 +70,22 @@ python -m tools.benchmark_kinematics
 python -m tools.benchmark_kinematics --catalogue D:/gaia/raw/custom.parquet
 ```
 
+### `dr4_10a_inventory`
+
+DR4-10-A provenance audit and data inventory. Read-only, no network access:
+it verifies the DR4, ACQ02 and DR3 fingerprints, inventories every column
+(type, unit, definition, availability, missing rate, missing rate by
+astrometric origin), reproduces the documented profile populations and checks
+the selection. The JSON report is written outside the repository, under
+`<DATA_DIR>/audits/dr4_10a/`.
+
+```bash
+python -m tools.dr4_10a_inventory
+python -m tools.dr4_10a_inventory --dry-run
+```
+
+Protocol and results: [docs/dr4_10.md](../docs/dr4_10.md).
+
 ### `backup_snapshot`
 
 Copies the project and the data root into a timestamped, verified snapshot with

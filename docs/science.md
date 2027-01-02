@@ -929,3 +929,38 @@ printed in the panel, so no reader can mistake it for a photometric result.
 The faint visibility floor is capped at 1.6 px, which bounds the covered area at
 2.56 times a one-pixel point instead of 5.8 times at 2.4 px. The frame rate of
 the point cloud is bound by these fragments, not by the vertex count.
+
+## 22. DR4-10-A: provenance inventory and experimental protocol
+
+Only the first phase of the DR4-10 investigation was executed. The full
+document is [dr4_10.md](dr4_10.md); Phases B–E were not started and wait for
+the scientific validation of the protocol. No causal conclusion is drawn.
+
+`tools/dr4_10a_inventory.py` is read-only, makes no network request and writes
+its JSON report outside the repository, under `<DATA_DIR>/audits/dr4_10a/`.
+It verifies the three input fingerprints, inventories every column (type,
+unit, definition, availability, missing rate, missing rate by astrometric
+origin), splits the populations by `astrometry_origin`, reproduces the four
+profiles and checks the selection.
+
+Measured on 2 January 2027: DR4 1 864 797 rows and 37 columns, SHA-256
+`537637d4…fc768`; ACQ02 1 864 797 rows, SHA-256 `049c3f43…63290`, complete
+int64 join; DR3 372 226 rows, SHA-256 `72b12fff…4f18`. Every row satisfies
+`parallax ≥ 10 mas`, `parallax_over_error ≥ 10`, `ref_epoch = J2017.5`, with
+no duplicate identifier. Profiles: raw 1 864 797, standard 538 251, strict
+245 316, custom 463 753. Origins: AGIS 788 188, Source Environment 1 061 587,
+NSS two-body 11 796, NSS multiple orbits 3 214, crowded field 11, NSS VIM 1.
+Missing values are kept apart from zeros: `ruwe` and excess noise are missing
+for 1 076 609 rows (57.7333 %), both only absent outside AGIS; the zero of
+`visibility_periods_used` for Source Environment and NSS rows is a
+not-computed marker, not a measurement.
+
+One earlier statement is corrected by measurement: `astrometric_gof_al` is not
+restricted to AGIS and crowded field. It is published for 799 996 rows (AGIS,
+crowded field, `nss_two_body_orbit` and `nss_vim_fl`) and missing for 1 064 801
+rows (Source Environment and `nss_multiple_orbits`).
+
+Definitions, official references consulted on 2 January 2027 (ESA DR4
+documentation, known issues, DR4 papers), hypotheses H1–H9, the pre-registered
+protocol of Phases B–F, the missing data and a proposed targeted acquisition
+are in [dr4_10.md](dr4_10.md).
