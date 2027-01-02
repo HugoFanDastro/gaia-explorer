@@ -490,3 +490,83 @@ def test_largest_remainder_allocates_the_exact_total():
     allocations = acq03._largest_remainder(10, [1, 1, 1])
     assert allocations.tolist() == [4, 3, 3]
     assert int(allocations.sum()) == 10
+
+
+def test_b_two_step_queries_preserve_exact_ids_and_unmatched_rows(monkeypatch):
+    from tools import acq03
+
+    ids = np.array([9007199254740993, 8114090870908672], dtype="int64")
+    key = {
+        "metadata": [{"name": name} for name in core.KEY_COLUMNS],
+        "data": [[8114090870908672, 8114090870908673],
+                 [9007199254740993, 9007199254741100]]
+    }
+    env = {
+        "metadata": [{"name": name} for name in core.ENV_COLUMNS],
+        "data": [[8114090870908673, 8114090870908600, 2, 1]]
+    }
+    responses = [
+        FakeResponse(503, b"<html>busy</html>", {"Retry-After": "1"}),
+        FakeResponse(200, __import__("json").dumps(key).encode()),
+        FakeResponse(200, __import__("json").dumps(env).encode())
+    ]
+    queries = []
+    sleeps = []
+    calls = {"n": 0}
+
+    def fake_post(url, data=None, timeout=None):
+        queries.append(data["QUERY"])
+        calls["n"] += 1
+        return responses[calls["n"] - 1]
+
+    monkeypatch.setattr(acq03.requests, "post", fake_post)
+    monkeypatch.setattr(acq03.time, "sleep", lambda seconds: sleeps.append(seconds))
+    payload, meta = acq03.fetch_batch("b", ids, retries=4, backoff=5.0)
+    assert calls["n"] == 3
+    assert sleeps == [1.0]
+    assert meta["queries"] == 2
+    assert meta["attempts"] == 3
+    assert "winning_source_id_astro" in queries[1]
+    assert "gaia_source_environment" in queries[2]
+    assert "JOIN" not in queries[2]
+    assert "9007199254741100" in queries[2]
+    frame, report = parse_batch(payload, ids, "b")
+    assert report["missing"] == 0
+    assert report["se_matched"] == 1
+    assert report["se_unmatched"] == 1
+    assert frame["source_id"].tolist() == sorted(int(v) for v in ids)
+    assert frame.loc[0, "winning_source_id_astro"] == 8114090870908673
+    assert frame.loc[0, "parent_source_id"] == 8114090870908600
+    assert pd.isna(frame.loc[1, "parent_source_id"])
+    assert pd.isna(frame.loc[1, "matched_to_parent"])
+
+
+def test_b_key_missing_or_env_inconsistent_fails_the_batch():
+    ids = np.array([13, 42], dtype="int64")
+    key_missing = {
+        "metadata": [{"name": name} for name in core.KEY_COLUMNS],
+        "data": [[13, 13]]
+    }
+    with pytest.raises(ACQ03Error, match="sans gagnant"):
+        core.parse_key_payload(key_missing, ids)
+    with pytest.raises(ACQ03Error, match="doublon"):
+        core.parse_key_payload({
+            "metadata": [{"name": name} for name in core.KEY_COLUMNS],
+            "data": [[13, 13], [13, 13]]
+        }, np.array([13], dtype="int64"))
+    with pytest.raises(ACQ03Error, match="non demande"):
+        core.parse_environment_payload({
+            "metadata": [{"name": name} for name in core.ENV_COLUMNS],
+            "data": [[99, 1, 0, 1]]
+        }, np.array([13], dtype="int64"))
+    with pytest.raises(ACQ03Error, match="hors domaine"):
+        core.parse_environment_payload({
+            "metadata": [{"name": name} for name in core.ENV_COLUMNS],
+            "data": [[13, 1, 7, 1]]
+        }, np.array([13], dtype="int64"))
+    frame, report = core.parse_environment_payload({
+        "metadata": [{"name": name} for name in core.ENV_COLUMNS],
+        "data": []
+    }, np.array([13, 42], dtype="int64"))
+    assert report["missing"] == 2
+    assert len(frame) == 0

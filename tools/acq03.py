@@ -29,18 +29,23 @@ from src.catalogs.acq03 import (
     arrow_schema,
     A_MISSING,
     B_COLUMNS,
+    B_SOURCE_COLUMNS,
     B_MISSING,
     DEFAULT_BATCH_SIZE,
     ENVIRONMENT_TABLE,
     SOURCE_TABLE,
     ACQ03Error,
     batch_name,
+    build_environment_query,
+    build_key_query,
     build_query,
     catalogue_ids,
     columns,
     existing_batches,
     merge_batches,
     parse_batch,
+    parse_environment_payload,
+    parse_key_payload,
     plan_batches,
     read_batch,
     sha256_file,
@@ -96,18 +101,16 @@ def _sha_or_none(path):
     return sha256_file(path) if path.is_file() else None
 
 
-def fetch_batch(
-    part,
-    ids,
+def _tap_query(
+    query,
     endpoint=TAP_ENDPOINT,
     retries=RETRIES,
     timeout=TIMEOUT,
     backoff=BACKOFF,
     max_backoff=MAX_BACKOFF
 ):
-    """Une requete TAP, tentatives transitoires, aucune ecriture."""
+    """Une requete TAP synchrone, tentatives transitoires, aucune ecriture."""
 
-    query = build_query(part, ids)
     url = endpoint.rstrip("/") + "/sync"
     last = None
     attempts = 0
@@ -170,6 +173,85 @@ def fetch_batch(
     )
 
 
+def fetch_batch(
+    part,
+    ids,
+    endpoint=TAP_ENDPOINT,
+    retries=RETRIES,
+    timeout=TIMEOUT,
+    backoff=BACKOFF,
+    max_backoff=MAX_BACKOFF
+):
+    """Une requete pour ACQ03a ; deux requetes indexees pour ACQ03b.
+
+    La jointure SQL LEFT JOIN sur gaia_source/gaia_source_environment coute
+    ~60 s par lot de 5 000 ids sur TAP ESA. ACQ03b interroge donc separement
+    le pont officiel (gaia_source.winning_source_id_astro) puis la table SE
+    par identifiants exacts, et reconstitue la relation cote client.
+    """
+
+    kwargs = {
+        "endpoint": endpoint,
+        "retries": retries,
+        "timeout": timeout,
+        "backoff": backoff,
+        "max_backoff": max_backoff
+    }
+    if part == "a":
+        return _tap_query(build_query("a", ids), **kwargs)
+    if part != "b":
+        raise ACQ03Error(f"partie inconnue : {part}")
+
+    key_payload, key_meta = _tap_query(build_key_query(ids), **kwargs)
+    key_frame = parse_key_payload(key_payload, ids)
+    winning = np.unique(
+        key_frame["winning_source_id_astro"].to_numpy(dtype="int64")
+    )
+    env_payload, env_meta = _tap_query(
+        build_environment_query(winning), **kwargs
+    )
+    env_frame, _ = parse_environment_payload(env_payload, winning)
+    env_by_id = {}
+    for record in env_frame.itertuples(index=False, name=None):
+        env_by_id[int(record[0])] = (
+            int(record[0]),
+            None if pd.isna(record[1]) else int(record[1]),
+            None if pd.isna(record[2]) else int(record[2]),
+            None if pd.isna(record[3]) else int(record[3])
+        )
+
+    rows = []
+    se_unmatched = 0
+    for local_id, winning_id in zip(
+        key_frame["source_id"].tolist(),
+        key_frame["winning_source_id_astro"].tolist()
+    ):
+        local_id = int(local_id)
+        winning_id = int(winning_id)
+        linked = env_by_id.get(winning_id)
+        if linked is None:
+            se_unmatched += 1
+            rows.append([local_id, winning_id, None, None, None, None])
+        else:
+            rows.append([
+                local_id, winning_id, linked[0], linked[1], linked[2], linked[3]
+            ])
+
+    payload = {
+        "metadata": [{"name": name} for name in B_SOURCE_COLUMNS],
+        "data": rows
+    }
+    meta = {
+        "seconds": key_meta["seconds"] + env_meta["seconds"],
+        "bytes": key_meta["bytes"] + env_meta["bytes"],
+        "attempts": key_meta["attempts"] + env_meta["attempts"],
+        "status": 200,
+        "queries": 2,
+        "se_unmatched": int(se_unmatched)
+    }
+    return payload, meta
+
+
 def _record_failure(path, part, name, ids, error):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
@@ -227,6 +309,12 @@ def _schema_payload(part):
             {"name": "parent_env_flag", "type": "int16", "unit": "code"}
         ],
         "candidate_fields_absent": B_MISSING,
+        "method": (
+            "two indexed queries per batch: gaia_source bridge "
+            "source_id -> winning_source_id_astro, then "
+            "gaia_source_environment by exact winning ids; left relation "
+            "rebuilt client-side"
+        ),
         "join": (
             "local source_id = gaiadr4.gaia_source.source_id; "
             "gaia_source.winning_source_id_astro = "

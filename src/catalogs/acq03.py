@@ -56,6 +56,15 @@ B_SOURCE_COLUMNS = [
     "parent_env_flag"
 ]
 
+KEY_COLUMNS = ["source_id", "winning_source_id_astro"]
+
+ENV_COLUMNS = [
+    "source_id",
+    "parent_source_id",
+    "matched_to_parent",
+    "parent_env_flag"
+]
+
 B_COLUMNS = [
     "source_id",
     "winning_source_id_astro",
@@ -149,6 +158,26 @@ def build_query_b(ids) -> str:
         f"LEFT JOIN {ENVIRONMENT_TABLE} AS se "
         f"ON se.source_id = gs.winning_source_id_astro "
         f"WHERE gs.source_id IN ({identifier_list(ids)})"
+    )
+
+
+def build_key_query(ids) -> str:
+    """Pont officiel : identifiant local -> gagnant astrometrique DR4."""
+
+    columns = "source_id, winning_source_id_astro"
+    return (
+        f"SELECT {columns} FROM {SOURCE_TABLE} "
+        f"WHERE source_id IN ({identifier_list(ids)})"
+    )
+
+
+def build_environment_query(ids) -> str:
+    """Relations Source Environment pour des identifiants SE exacts."""
+
+    columns = ", ".join(ENV_COLUMNS)
+    return (
+        f"SELECT {columns} FROM {ENVIRONMENT_TABLE} "
+        f"WHERE source_id IN ({identifier_list(ids)})"
     )
 
 
@@ -273,6 +302,17 @@ def coerce_a(frame) -> pd.DataFrame:
     return frame.reset_index(drop=True)
 
 
+def _validate_b_domains(frame):
+    known = frame["matched_to_parent"].dropna()
+    invalid = sorted(set(int(v) for v in known) - set(MATCHED_TO_PARENT_VALUES))
+    if invalid:
+        raise ACQ03Error(f"matched_to_parent hors domaine : {invalid}")
+    flags = frame["parent_env_flag"].dropna()
+    invalid_flags = sorted(set(int(v) for v in flags) - set(PARENT_ENV_FLAG_VALUES))
+    if invalid_flags:
+        raise ACQ03Error(f"parent_env_flag hors domaine : {invalid_flags}")
+
+
 def coerce_b(frame) -> pd.DataFrame:
     missing = [name for name in B_SOURCE_COLUMNS if name not in frame.columns]
     if missing:
@@ -289,6 +329,7 @@ def coerce_b(frame) -> pd.DataFrame:
         expected = frame.loc[present, "winning_source_id_astro"].to_numpy()
         if not (matched_values == expected).all():
             raise ACQ03Error("se_source_id differe de winning_source_id_astro")
+    frame["se_source_id"] = se_values
     frame["parent_source_id"] = _exact_int(
         frame["parent_source_id"], "parent_source_id", nullable=True
     )
@@ -298,14 +339,7 @@ def coerce_b(frame) -> pd.DataFrame:
     frame["parent_env_flag"] = _nullable_int16(
         frame["parent_env_flag"], "parent_env_flag"
     )
-    known = frame["matched_to_parent"].dropna()
-    invalid = sorted(set(int(v) for v in known) - set(MATCHED_TO_PARENT_VALUES))
-    if invalid:
-        raise ACQ03Error(f"matched_to_parent hors domaine : {invalid}")
-    flags = frame["parent_env_flag"].dropna()
-    invalid_flags = sorted(set(int(v) for v in flags) - set(PARENT_ENV_FLAG_VALUES))
-    if invalid_flags:
-        raise ACQ03Error(f"parent_env_flag hors domaine : {invalid_flags}")
+    _validate_b_domains(frame)
     return frame[list(B_COLUMNS)].reset_index(drop=True)
 
 
@@ -325,6 +359,77 @@ def payload_to_frame(payload, part) -> pd.DataFrame:
     # un DataFrame numpy les convertirait silencieusement en flottants.
     frame = pd.DataFrame(rows, columns=names, dtype=object)
     return frame
+
+
+def _tap_frame(payload, required):
+    if not isinstance(payload, dict) or "metadata" not in payload or "data" not in payload:
+        raise ACQ03Error("reponse TAP sans metadata/data (VOTable ou HTML ?)")
+    names = [entry["name"] for entry in payload["metadata"]]
+    missing = [name for name in required if name not in names]
+    if missing:
+        raise ACQ03Error("colonnes absentes de la reponse : " + ", ".join(missing))
+    rows = payload["data"]
+    for row in rows:
+        if len(row) != len(names):
+            raise ACQ03Error("ligne TAP de largeur inattendue")
+    return pd.DataFrame(rows, columns=names, dtype=object)
+
+
+def parse_key_payload(payload, requested) -> pd.DataFrame:
+    """Pont local -> gagnant astrometrique : couverture exacte exigee."""
+
+    requested = np.sort(np.asarray(requested, dtype="int64"))
+    frame = _tap_frame(payload, KEY_COLUMNS)[list(KEY_COLUMNS)].copy()
+    frame["source_id"] = _exact_int(frame["source_id"], "source_id")
+    frame["winning_source_id_astro"] = _exact_int(
+        frame["winning_source_id_astro"], "winning_source_id_astro"
+    )
+    if frame["source_id"].duplicated().any():
+        raise ACQ03Error("identifiant local en doublon dans le pont astrometrique")
+    returned = frame["source_id"].to_numpy(dtype="int64")
+    unexpected = np.setdiff1d(returned, requested)
+    if len(unexpected):
+        raise ACQ03Error(f"{len(unexpected)} identifiant(s) local(aux) non demande(s)")
+    missing = np.setdiff1d(requested, returned)
+    if len(missing):
+        raise ACQ03Error(
+            f"{len(missing)} identifiant(s) local(aux) sans gagnant astrometrique"
+        )
+    return frame.sort_values("source_id").reset_index(drop=True)
+
+
+def parse_environment_payload(payload, requested) -> tuple:
+    """Relations SE ; une relation absente est un non-appariement, pas un null force."""
+
+    requested = np.sort(np.asarray(requested, dtype="int64"))
+    frame = _tap_frame(payload, ENV_COLUMNS)[list(ENV_COLUMNS)].copy()
+    frame["source_id"] = _exact_int(frame["source_id"], "source_id")
+    frame["parent_source_id"] = _exact_int(
+        frame["parent_source_id"], "parent_source_id", nullable=True
+    )
+    frame["matched_to_parent"] = _nullable_int16(
+        frame["matched_to_parent"], "matched_to_parent"
+    )
+    frame["parent_env_flag"] = _nullable_int16(
+        frame["parent_env_flag"], "parent_env_flag"
+    )
+    _validate_b_domains(frame)
+    if frame["source_id"].duplicated().any():
+        raise ACQ03Error("source_id SE en doublon dans la reponse")
+    returned = frame["source_id"].to_numpy(dtype="int64")
+    unexpected = np.setdiff1d(returned, requested)
+    if len(unexpected):
+        raise ACQ03Error(f"{len(unexpected)} identifiant(s) SE non demande(s)")
+    frame = frame.sort_values("source_id").reset_index(drop=True)
+    missing = np.setdiff1d(requested, returned)
+    report = {
+        "requested": int(len(requested)),
+        "returned": int(len(frame)),
+        "missing": int(len(missing)),
+        "duplicates": 0,
+        "unexpected": 0
+    }
+    return frame, report
 
 
 def parse_batch(raw, requested, part) -> tuple:
